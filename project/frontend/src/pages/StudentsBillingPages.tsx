@@ -50,6 +50,7 @@ export function StudentsPage({ user }: { user: User }) {
     password?: string;
     message: string;
   } | null>(null);
+  const [provisionErr, setProvisionErr] = useState('');
 
   const studentsQuery = useQuery({ queryKey: ['students', q], queryFn: () => api.students(q) });
   const classesQuery = useQuery({ queryKey: ['classes'], queryFn: () => api.classes() });
@@ -109,6 +110,7 @@ export function StudentsPage({ user }: { user: User }) {
   const provisionMutation = useMutation({
     mutationFn: (studentId: string) => api.provisionStudentAccount(studentId),
     onSuccess: (res) => {
+      setProvisionErr('');
       setProvisionResult({
         email: String(res.account.email),
         password: res.temporaryPassword,
@@ -116,6 +118,9 @@ export function StudentsPage({ user }: { user: User }) {
       });
       void qc.invalidateQueries({ queryKey: ['students'] });
       void qc.invalidateQueries({ queryKey: ['accounts'] });
+    },
+    onError: (err) => {
+      setProvisionErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cấp tài khoản học viên lúc này.');
     },
   });
 
@@ -160,9 +165,12 @@ export function StudentsPage({ user }: { user: User }) {
         }
       />
 
+      {provisionErr && <NoticeBanner tone="coral">{provisionErr}</NoticeBanner>}
+
       <div className="hm-card">
         <div className="hm-toolbar">
           <SegmentedFilter
+            ariaLabel="Chế độ danh sách học viên hoặc tư vấn"
             value={tab}
             options={[
               { value: 'STUDENTS', label: `Hồ sơ học viên (${students.length})` },
@@ -175,9 +183,10 @@ export function StudentsPage({ user }: { user: User }) {
           />
           {tab === 'STUDENTS' && (
             <input
+              aria-label="Tìm học viên theo mã HV, họ tên hoặc số điện thoại"
               className="hm-input"
-              style={{ width: 280 }}
-              placeholder="Tìm mã HV, họ tên, số điện thoại..."
+              style={{ width: 280, maxWidth: '100%' }}
+              placeholder="Tìm mã HV, họ tên, số điện thoại…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -185,6 +194,13 @@ export function StudentsPage({ user }: { user: User }) {
         </div>
 
         {tab === 'STUDENTS' ? (
+          studentsQuery.isPending ? (
+            <NoticeBanner>Đang tải danh sách học viên…</NoticeBanner>
+          ) : studentsQuery.isError ? (
+            <NoticeBanner tone="coral" onRetry={() => void studentsQuery.refetch()}>
+              Chưa tải được danh sách học viên.
+            </NoticeBanner>
+          ) : (
           <div className="hm-table-wrap">
             <table className="hm-table hm-table-responsive">
               <thead>
@@ -256,6 +272,13 @@ export function StudentsPage({ user }: { user: User }) {
               </tbody>
             </table>
           </div>
+          )
+        ) : waitlistQuery.isPending ? (
+          <NoticeBanner>Đang tải danh sách tư vấn & chờ lớp…</NoticeBanner>
+        ) : waitlistQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void waitlistQuery.refetch()}>
+            Chưa tải được danh sách tư vấn & chờ lớp.
+          </NoticeBanner>
         ) : (
           <div style={{ display: 'grid', gap: 24 }}>
             <div>
@@ -358,21 +381,21 @@ export function StudentsPage({ user }: { user: User }) {
       <Modal open={addOpen} onCancel={() => setAddOpen(false)} footer={null} title="Tạo hồ sơ học viên mới">
         <div style={{ display: 'grid', gap: 12, paddingTop: 8 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Họ tên học viên *</label>
-            <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="VD: Trần Minh Tâm" />
+            <label htmlFor="s-fullname" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Họ tên học viên *</label>
+            <Input id="s-fullname" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="VD: Trần Minh Tâm" />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Người đại diện / Phụ huynh</label>
-            <Input value={contactName} onChange={(e) => setContactName(e.target.value)} placeholder="Để trống nếu tự liên hệ" />
+            <label htmlFor="s-contact" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Người đại diện / Phụ huynh</label>
+            <Input id="s-contact" value={contactName} onChange={(e) => setContactName(e.target.value)} placeholder="Để trống nếu tự liên hệ" />
           </div>
           <div className="hm-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số điện thoại *</label>
-              <Input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="0909 xxx xxx" />
+              <label htmlFor="s-phone" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số điện thoại *</label>
+              <Input id="s-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="0909 …" />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Quan hệ</label>
-              <Input value={relationship} onChange={(e) => setRelationship(e.target.value)} />
+              <label htmlFor="s-rel" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Quan hệ</label>
+              <Input id="s-rel" value={relationship} onChange={(e) => setRelationship(e.target.value)} />
             </div>
           </div>
           {addErr && <NoticeBanner tone="coral">{addErr}</NoticeBanner>}
@@ -426,8 +449,9 @@ export function StudentsPage({ user }: { user: User }) {
           <div className="hm-split-2col" style={{ paddingTop: 10 }}>
             <div style={{ display: 'grid', gap: 12 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Học viên *</label>
+                <label htmlFor="enr-student" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Học viên *</label>
                 <Select
+                  id="enr-student"
                   showSearch
                   optionFilterProp="label"
                   style={{ width: '100%' }}
@@ -441,8 +465,9 @@ export function StudentsPage({ user }: { user: User }) {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Lớp đang tuyển sinh *</label>
+                <label htmlFor="enr-class" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Lớp đang tuyển sinh *</label>
                 <Select
+                  id="enr-class"
                   style={{ width: '100%' }}
                   value={selClassId || undefined}
                   onChange={setSelClassId}
@@ -454,14 +479,15 @@ export function StudentsPage({ user }: { user: User }) {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Người nộp tiền *</label>
-                <Input value={payerName} onChange={(e) => setPayerName(e.target.value)} />
+                <label htmlFor="enr-payer" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Người nộp tiền *</label>
+                <Input id="enr-payer" value={payerName} onChange={(e) => setPayerName(e.target.value)} />
               </div>
 
               <div className="hm-grid-2">
                 <div>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Hình thức thu</label>
+                  <label htmlFor="enr-method" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Hình thức thu</label>
                   <Select
+                    id="enr-method"
                     style={{ width: '100%' }}
                     value={paymentMethod}
                     onChange={(v) => setPaymentMethod(v)}
@@ -472,8 +498,9 @@ export function StudentsPage({ user }: { user: User }) {
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số tiền thực nhận (₫)</label>
+                  <label htmlFor="enr-amount" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số tiền thực nhận (₫)</label>
                   <InputNumber
+                    id="enr-amount"
                     style={{ width: '100%' }}
                     min={0}
                     step={100000}
@@ -485,8 +512,9 @@ export function StudentsPage({ user }: { user: User }) {
 
               {paymentMethod === 'BANK_TRANSFER' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mã giao dịch ngân hàng *</label>
+                  <label htmlFor="enr-bankref" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mã giao dịch ngân hàng *</label>
                   <Input
+                    id="enr-bankref"
                     placeholder="VD: VCB-20261121-123456"
                     value={bankReference}
                     onChange={(e) => setBankReference(e.target.value)}
@@ -611,6 +639,13 @@ export function BillingPage({ user }: { user: User }) {
           </div>
         </div>
 
+        {receiptsQuery.isPending ? (
+          <NoticeBanner>Đang tải danh sách phiếu thu…</NoticeBanner>
+        ) : receiptsQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void receiptsQuery.refetch()}>
+            Chưa tải được danh sách phiếu thu học phí.
+          </NoticeBanner>
+        ) : (
         <div className="hm-table-wrap">
           <table className="hm-table hm-table-responsive">
             <thead>
@@ -664,6 +699,7 @@ export function BillingPage({ user }: { user: User }) {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       <Modal open={Boolean(selectedReceipt)} onCancel={() => setSelectedReceipt(null)} footer={null} title="Phiếu thu học phí điện tử">
@@ -734,7 +770,13 @@ export function PendingFundsPage() {
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
       <div className="hm-card">
-        {funds.length === 0 ? (
+        {fundsQuery.isPending ? (
+          <NoticeBanner>Đang tải danh sách tiền chờ…</NoticeBanner>
+        ) : fundsQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void fundsQuery.refetch()}>
+            Chưa tải được danh sách tiền chờ xử lý.
+          </NoticeBanner>
+        ) : funds.length === 0 ? (
           <EmptyState title="Không có khoản tiền chờ xử lý nào" />
         ) : (
           <div className="hm-table-wrap">
@@ -808,7 +850,11 @@ export function PendingFundsPage() {
               Học viên: <strong>{String(allocTarget.studentName)}</strong> · Số dư:{' '}
               <strong>{formatVnd(Number(allocTarget.remainingBalance))}</strong>
             </p>
+            <label htmlFor="pf-target-class" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+              Chọn lớp còn chỗ để phân bổ
+            </label>
             <Select
+              id="pf-target-class"
               style={{ width: '100%' }}
               value={targetClassId || undefined}
               onChange={setTargetClassId}
@@ -839,9 +885,13 @@ export function PendingFundsPage() {
               Phiếu thu <strong>{String(refundTarget.receiptCode)}</strong> · Số tiền:{' '}
               <strong>{formatVnd(Number(refundTarget.remainingBalance))}</strong>
             </p>
+            <label htmlFor="pf-refund-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+              Lý do hoàn trả
+            </label>
             <Input.TextArea
+              id="pf-refund-reason"
               rows={3}
-              placeholder="Nhập lý do hoàn trả theo trao đổi với phụ huynh..."
+              placeholder="Nhập lý do hoàn trả theo trao đổi với phụ huynh…"
               value={refundReason}
               onChange={(e) => setRefundReason(e.target.value)}
             />

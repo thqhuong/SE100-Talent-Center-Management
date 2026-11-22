@@ -120,6 +120,7 @@ export function ClassesPage({ user }: { user: User }) {
       <div className="hm-card">
         <div className="hm-toolbar">
           <SegmentedFilter
+            ariaLabel="Lọc lớp theo hình thức học"
             value={modeFilter}
             options={[
               { value: 'ALL', label: `Tất cả (${(classesQuery.data ?? []).length})` },
@@ -134,7 +135,11 @@ export function ClassesPage({ user }: { user: User }) {
         </div>
 
         {classesQuery.isPending ? (
-          <NoticeBanner>Đang tải danh sách lớp...</NoticeBanner>
+          <NoticeBanner>Đang tải danh sách lớp…</NoticeBanner>
+        ) : classesQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void classesQuery.refetch()}>
+            Chưa tải được danh sách lớp học.
+          </NoticeBanner>
         ) : classes.length === 0 ? (
           <EmptyState title="Chưa có lớp học nào trong bộ lọc này" />
         ) : (
@@ -233,8 +238,9 @@ export function ClassesPage({ user }: { user: User }) {
         <div className="hm-split-2col" style={{ paddingTop: 10 }}>
           <div style={{ display: 'grid', gap: 12 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Chương trình đào tạo *</label>
+              <label htmlFor="cls-prog" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Chương trình đào tạo *</label>
               <Select
+                id="cls-prog"
                 style={{ width: '100%' }}
                 value={programId || undefined}
                 onChange={(v) => setProgramId(v)}
@@ -247,19 +253,20 @@ export function ClassesPage({ user }: { user: User }) {
 
             <div className="hm-grid-2-uneven">
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mã lớp *</label>
-                <Input placeholder="VD: PN-CB1-K18" value={classCode} onChange={(e) => setClassCode(e.target.value)} />
+                <label htmlFor="cls-code" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mã lớp *</label>
+                <Input id="cls-code" placeholder="VD: PN-CB1-K18" value={classCode} onChange={(e) => setClassCode(e.target.value)} />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Tên lớp hiển thị *</label>
-                <Input placeholder="VD: Piano Cơ bản · K18" value={name} onChange={(e) => setName(e.target.value)} />
+                <label htmlFor="cls-name" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Tên lớp hiển thị *</label>
+                <Input id="cls-name" placeholder="VD: Piano Cơ bản · K18" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
             </div>
 
             <div className="hm-grid-2">
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Hình thức</label>
+                <label htmlFor="cls-mode" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Hình thức</label>
                 <Select
+                  id="cls-mode"
                   style={{ width: '100%' }}
                   value={deliveryMode}
                   onChange={(v) => setDeliveryMode(v)}
@@ -270,8 +277,9 @@ export function ClassesPage({ user }: { user: User }) {
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mô hình lớp</label>
+                <label htmlFor="cls-type" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mô hình lớp</label>
                 <Select
+                  id="cls-type"
                   style={{ width: '100%' }}
                   value={classType}
                   onChange={(v) => setClassType(v)}
@@ -285,8 +293,9 @@ export function ClassesPage({ user }: { user: User }) {
 
             <div className="hm-grid-2">
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Giảng viên phụ trách *</label>
+                <label htmlFor="cls-teacher" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Giảng viên phụ trách *</label>
                 <Select
+                  id="cls-teacher"
                   style={{ width: '100%' }}
                   value={teacherId || undefined}
                   onChange={setTeacherId}
@@ -296,8 +305,9 @@ export function ClassesPage({ user }: { user: User }) {
 
               {deliveryMode === 'ONSITE' ? (
                 <div>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Phòng đàn *</label>
+                  <label htmlFor="cls-room" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Phòng đàn *</label>
                   <Select
+                    id="cls-room"
                     style={{ width: '100%' }}
                     value={roomId || undefined}
                     onChange={setRoomId}
@@ -309,16 +319,17 @@ export function ClassesPage({ user }: { user: User }) {
                 </div>
               ) : (
                 <div>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Link phòng học Online *</label>
-                  <Input value={onlineMeetingUrl} onChange={(e) => setOnlineMeetingUrl(e.target.value)} />
+                  <label htmlFor="cls-url" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Link phòng học Online *</label>
+                  <Input id="cls-url" value={onlineMeetingUrl} onChange={(e) => setOnlineMeetingUrl(e.target.value)} />
                 </div>
               )}
             </div>
 
             <div className="hm-grid-3-form">
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Buổi khai giảng *</label>
+                <label htmlFor="cls-start" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Buổi khai giảng *</label>
                 <input
+                  id="cls-start"
                   type="datetime-local"
                   className="hm-input"
                   style={{ width: '100%' }}
@@ -327,13 +338,13 @@ export function ClassesPage({ user }: { user: User }) {
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số buổi sinh lịch</label>
-                <InputNumber min={1} max={24} style={{ width: '100%' }} value={sessionsToGenerate} onChange={(v) => setSessionsToGenerate(Number(v ?? 4))} />
+                <label htmlFor="cls-count" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số buổi sinh lịch</label>
+                <InputNumber id="cls-count" min={1} max={24} style={{ width: '100%' }} value={sessionsToGenerate} onChange={(v) => setSessionsToGenerate(Number(v ?? 4))} />
               </div>
               {classType === 'GROUP' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Sĩ số tối thiểu</label>
-                  <InputNumber min={1} max={5} style={{ width: '100%' }} value={minCapacity} onChange={(v) => setMinCapacity(Number(v ?? 2))} />
+                  <label htmlFor="cls-mincap" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Sĩ số tối thiểu</label>
+                  <InputNumber id="cls-mincap" min={1} max={5} style={{ width: '100%' }} value={minCapacity} onChange={(v) => setMinCapacity(Number(v ?? 2))} />
                 </div>
               )}
             </div>
@@ -466,8 +477,9 @@ export function SchedulePage({ user }: { user: User }) {
       <div className="hm-card">
         <div className="hm-toolbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>Lọc theo phòng:</span>
+            <label htmlFor="sch-room-filter" style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>Lọc theo phòng:</label>
             <Select
+              id="sch-room-filter"
               style={{ width: 220 }}
               value={roomFilter}
               onChange={setRoomFilter}
@@ -481,7 +493,11 @@ export function SchedulePage({ user }: { user: User }) {
         </div>
 
         {scheduleQuery.isPending ? (
-          <NoticeBanner>Đang tải lịch tuần...</NoticeBanner>
+          <NoticeBanner>Đang tải lịch tuần…</NoticeBanner>
+        ) : scheduleQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void scheduleQuery.refetch()}>
+            Chưa tải được lịch tuần.
+          </NoticeBanner>
         ) : sessions.length === 0 ? (
           <EmptyState title="Không có buổi học nào trong bộ lọc này" />
         ) : (
@@ -589,6 +605,7 @@ export function SchedulePage({ user }: { user: User }) {
         {selectedSession && (
           <div style={{ display: 'grid', gap: 14, paddingTop: 8 }}>
             <SegmentedFilter
+              ariaLabel="Hình thức điều chỉnh buổi học"
               value={adjustAction}
               options={[
                 { value: 'UPDATE', label: 'Đổi phòng / Dạy thay / Đổi giờ' },
@@ -599,8 +616,9 @@ export function SchedulePage({ user }: { user: User }) {
 
             {selectedSession.deliveryMode === 'ONSITE' && (
               <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Phòng đàn</label>
+                <label htmlFor="adj-room" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Phòng đàn</label>
                 <Select
+                  id="adj-room"
                   style={{ width: '100%' }}
                   value={adjustRoomId}
                   onChange={setAdjustRoomId}
@@ -610,8 +628,9 @@ export function SchedulePage({ user }: { user: User }) {
             )}
 
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Giảng viên đứng lớp</label>
+              <label htmlFor="adj-teacher" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Giảng viên đứng lớp</label>
               <Select
+                id="adj-teacher"
                 style={{ width: '100%' }}
                 value={adjustTeacherId}
                 onChange={setAdjustTeacherId}
@@ -620,8 +639,9 @@ export function SchedulePage({ user }: { user: User }) {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Thời gian bắt đầu</label>
+              <label htmlFor="adj-start" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Thời gian bắt đầu</label>
               <input
+                id="adj-start"
                 type="datetime-local"
                 className="hm-input"
                 style={{ width: '100%' }}
@@ -631,9 +651,10 @@ export function SchedulePage({ user }: { user: User }) {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Lý do điều chỉnh</label>
+              <label htmlFor="adj-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Lý do điều chỉnh</label>
               <Input
-                placeholder="VD: Đổi sang phòng P-102 do bảo trì hoặc GV báo bận..."
+                id="adj-reason"
+                placeholder="VD: Đổi sang phòng P-102 do bảo trì hoặc GV báo bận…"
                 value={adjustReason}
                 onChange={(e) => setAdjustReason(e.target.value)}
               />

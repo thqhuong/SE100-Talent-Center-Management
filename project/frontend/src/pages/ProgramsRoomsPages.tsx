@@ -18,7 +18,7 @@ export function ProgramsPage({ user }: { user: User }) {
   const [skillModal, setSkillModal] = useState(false);
   const [skillName, setSkillName] = useState('');
   const [skillPiece, setSkillPiece] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
 
   const programs = (catalogQuery.data?.programs ?? []) as Array<Record<string, unknown>>;
   const activeProg = programs.find((p) => p.id === selectedId) ?? programs[0] ?? null;
@@ -35,9 +35,14 @@ export function ProgramsPage({ user }: { user: User }) {
       setTopicTitle('');
       setTopicObj('');
       setTopicMaterials('');
-      setFeedback('Đã bổ sung chủ đề buổi học vào giáo trình.');
+      setFeedback({ tone: 'mint', text: 'Đã bổ sung chủ đề buổi học vào giáo trình.' });
       void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
     },
+    onError: (err) =>
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể bổ sung chủ đề buổi học.',
+      }),
   });
 
   const addSkillMut = useMutation({
@@ -46,9 +51,14 @@ export function ProgramsPage({ user }: { user: User }) {
       setSkillModal(false);
       setSkillName('');
       setSkillPiece('');
-      setFeedback('Đã bổ sung kỹ năng tham chiếu cho Hồ sơ tiến bộ.');
+      setFeedback({ tone: 'mint', text: 'Đã bổ sung kỹ năng tham chiếu cho Hồ sơ tiến bộ.' });
       void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
     },
+    onError: (err) =>
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể bổ sung kỹ năng tham chiếu.',
+      }),
   });
 
   return (
@@ -58,10 +68,14 @@ export function ProgramsPage({ user }: { user: User }) {
         subtitle="Đồng bộ chương trình, chủ đề từng buổi học và kỹ năng tham chiếu cho điểm danh & Trợ lý học bù."
       />
 
-      {feedback && <NoticeBanner tone="mint">{feedback}</NoticeBanner>}
+      {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
       {catalogQuery.isPending ? (
-        <NoticeBanner>Đang tải danh mục chương trình...</NoticeBanner>
+        <NoticeBanner>Đang tải danh mục chương trình…</NoticeBanner>
+      ) : catalogQuery.isError ? (
+        <NoticeBanner tone="coral" onRetry={() => void catalogQuery.refetch()}>
+          Chưa tải được danh mục chương trình.
+        </NoticeBanner>
       ) : (
         <div className="hm-split-master-detail">
           <section className="hm-card" style={{ padding: 16 }}>
@@ -174,9 +188,12 @@ export function ProgramsPage({ user }: { user: User }) {
 
       <Modal open={topicModal} onCancel={() => setTopicModal(false)} footer={null} title="Thêm chủ đề buổi học">
         <div style={{ display: 'grid', gap: 12 }}>
-          <Input placeholder="Tên chủ đề buổi học" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value)} />
-          <Input.TextArea rows={2} placeholder="Mục tiêu cần đạt" value={topicObj} onChange={(e) => setTopicObj(e.target.value)} />
-          <Input placeholder="Bài luyện tham chiếu" value={topicMaterials} onChange={(e) => setTopicMaterials(e.target.value)} />
+          <label htmlFor="p-topic-title" style={{ fontSize: 13, fontWeight: 600 }}>Tên chủ đề buổi học *</label>
+          <Input id="p-topic-title" placeholder="Tên chủ đề buổi học" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value)} />
+          <label htmlFor="p-topic-obj" style={{ fontSize: 13, fontWeight: 600 }}>Mục tiêu cần đạt</label>
+          <Input.TextArea id="p-topic-obj" rows={2} placeholder="Mục tiêu cần đạt" value={topicObj} onChange={(e) => setTopicObj(e.target.value)} />
+          <label htmlFor="p-topic-mat" style={{ fontSize: 13, fontWeight: 600 }}>Bài luyện tham chiếu</label>
+          <Input id="p-topic-mat" placeholder="Bài luyện tham chiếu" value={topicMaterials} onChange={(e) => setTopicMaterials(e.target.value)} />
           <Button type="primary" loading={addTopicMut.isPending} onClick={() => addTopicMut.mutate()}>
             Lưu chủ đề
           </Button>
@@ -185,8 +202,10 @@ export function ProgramsPage({ user }: { user: User }) {
 
       <Modal open={skillModal} onCancel={() => setSkillModal(false)} footer={null} title="Thêm kỹ năng tham chiếu">
         <div style={{ display: 'grid', gap: 12 }}>
-          <Input placeholder="Tên kỹ năng (VD: Đọc thị tấu)" value={skillName} onChange={(e) => setSkillName(e.target.value)} />
-          <Input placeholder="Tác phẩm / bài mẫu tham chiếu" value={skillPiece} onChange={(e) => setSkillPiece(e.target.value)} />
+          <label htmlFor="p-skill-name" style={{ fontSize: 13, fontWeight: 600 }}>Tên kỹ năng *</label>
+          <Input id="p-skill-name" placeholder="Tên kỹ năng (VD: Đọc thị tấu)" value={skillName} onChange={(e) => setSkillName(e.target.value)} />
+          <label htmlFor="p-skill-piece" style={{ fontSize: 13, fontWeight: 600 }}>Tác phẩm / bài mẫu tham chiếu</label>
+          <Input id="p-skill-piece" placeholder="Tác phẩm / bài mẫu tham chiếu" value={skillPiece} onChange={(e) => setSkillPiece(e.target.value)} />
           <Button type="primary" loading={addSkillMut.isPending} onClick={() => addSkillMut.mutate()}>
             Lưu kỹ năng
           </Button>
@@ -204,7 +223,7 @@ export function RoomsPage({ user }: { user: User }) {
   const [selectedRoomId, setSelectedRoomId] = useState<string>('');
   const [editEq, setEditEq] = useState<{ roomId: string; eq: Record<string, unknown> } | null>(null);
   const [goodQty, setGoodQty] = useState(0);
-  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'peach'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'peach' | 'coral'; text: string } | null>(null);
 
   const toggleStatusMut = useMutation({
     mutationFn: ({ id, nextStatus }: { id: string; nextStatus: 'READY' | 'MAINTENANCE' }) =>
@@ -223,6 +242,11 @@ export function RoomsPage({ user }: { user: User }) {
       void qc.invalidateQueries({ queryKey: ['rooms'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
+    onError: (err) =>
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật trạng thái phòng đàn.',
+      }),
   });
 
   const updateEqMut = useMutation({
@@ -254,6 +278,14 @@ export function RoomsPage({ user }: { user: User }) {
 
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
+      {roomsQuery.isPending ? (
+        <NoticeBanner>Đang tải danh sách phòng đàn & thiết bị…</NoticeBanner>
+      ) : roomsQuery.isError ? (
+        <NoticeBanner tone="coral" onRetry={() => void roomsQuery.refetch()}>
+          Chưa tải được danh sách phòng đàn.
+        </NoticeBanner>
+      ) : (
+      <>
       <div className="hm-card">
         <div className="hm-rooms-strip">
           {rooms.map((r) => {
@@ -294,6 +326,7 @@ export function RoomsPage({ user }: { user: User }) {
 
             {isManager && (
               <Select
+                aria-label="Trạng thái phòng đàn"
                 style={{ width: 190 }}
                 value={String(activeRoom.maintenanceStatus)}
                 onChange={(val) =>
@@ -356,6 +389,8 @@ export function RoomsPage({ user }: { user: User }) {
           </div>
         </div>
       )}
+      </>
+      )}
 
       <Modal open={Boolean(editEq)} onCancel={() => setEditEq(null)} footer={null} title="Cập nhật số thiết bị sử dụng tốt">
         {editEq && (
@@ -363,7 +398,9 @@ export function RoomsPage({ user }: { user: User }) {
             <p>
               Thiết bị: <strong>{String(editEq.eq.equipmentName)}</strong> (tổng {Number(editEq.eq.totalQuantity)})
             </p>
+            <label htmlFor="r-eq-good" style={{ fontSize: 13, fontWeight: 600 }}>Số lượng sử dụng tốt</label>
             <InputNumber
+              id="r-eq-good"
               min={0}
               max={Number(editEq.eq.totalQuantity)}
               value={goodQty}

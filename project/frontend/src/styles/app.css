@@ -1638,17 +1638,44 @@ textarea {
   overflow: hidden;
 }
 
-.hm-login-aside h1 {
+.hm-login-brand {
+  color: var(--brand-on-solid);
+  padding: 0;
+}
+
+.hm-login-brand small {
+  color: var(--brand-sub-on-solid);
+}
+
+.hm-login-logo-box {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: var(--r-md);
+  padding: 2px;
+}
+
+.hm-login-hero-title {
   font-size: clamp(2rem, 3.2vw, 2.75rem);
   line-height: 1.12;
   letter-spacing: -0.025em;
   max-width: 14ch;
+  color: var(--brand-on-solid);
 }
 
 .hm-login-aside p {
   margin-top: 14px;
   color: var(--brand-sub-on-solid);
   max-width: 40ch;
+}
+
+.hm-login-aside-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hm-login-aside-foot span {
+  font-size: var(--fs-sm);
+  color: var(--brand-sub-on-solid);
 }
 
 .hm-login-main {
@@ -1665,6 +1692,35 @@ textarea {
   border: 1px solid var(--border-frame);
   border-radius: var(--r-lg);
   padding: 32px;
+}
+
+.hm-login-mobile-brand {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-frame);
+  color: var(--ink-1);
+}
+
+.hm-login-mobile-brand strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.15;
+}
+
+.hm-login-mobile-brand small {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+
+.hm-login-card-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-1);
 }
 
 .hm-demo-grid {
@@ -1690,6 +1746,62 @@ textarea {
   background: var(--brand-soft);
   color: var(--brand-soft-fg);
   border-color: var(--border-brand-hover);
+}
+
+.hm-demo-chip.active {
+  background: var(--brand-soft);
+  color: var(--brand-soft-fg);
+  border-color: var(--brand);
+}
+
+.hm-demo-feedback {
+  margin-top: 10px;
+  font-size: var(--fs-xs);
+  color: var(--mint-fg);
+}
+
+/* Skip Link & Accessible Drawer Close */
+.hm-skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--brand);
+  color: var(--brand-on-solid);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
+.hm-skip-link:focus {
+  top: 16px;
+}
+
+.hm-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hm-drawer-close {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-control);
+  background: var(--bg-surface);
+  color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.hm-drawer-close:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-1);
 }
 
 /* Mobile Bottom Nav & Drawer */
@@ -1858,6 +1970,9 @@ textarea {
   .hm-login-aside {
     display: none;
   }
+  .hm-login-mobile-brand {
+    display: flex;
+  }
   .hm-session-table-head {
     display: none;
   }
@@ -1923,6 +2038,17 @@ textarea {
 }
 
 @media (max-width: 640px) {
+  .hm-btn-sm,
+  .hm-seg-btn,
+  .hm-demo-chip,
+  .hm-level-btn {
+    min-height: 44px;
+  }
+  .hm-icon-btn,
+  .hm-mobile-menu-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
   .hm-content {
     padding: 16px 14px calc(88px + env(safe-area-inset-bottom, 0px));
   }

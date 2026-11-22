@@ -23,6 +23,7 @@ import {
   SlidersIcon,
   UserShieldIcon,
   UsersIcon,
+  XIcon,
 } from '../components/Icons';
 import { getInitials, roleNames } from '../components/UiPrimitives';
 
@@ -135,6 +136,20 @@ export default function AppShell({
     setDrawerOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!drawerOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [drawerOpen]);
+
   const visibleGroups = useMemo(
     () =>
       NAV_GROUPS.map((g) => ({
@@ -197,15 +212,27 @@ export default function AppShell({
 
   const totalAlertCount = summary.data?.kpis?.totalActionItemsCount ?? 0;
 
-  const renderNavContent = () => (
+  const renderNavContent = (inDrawer = false) => (
     <>
-      <Link to="/app/overview" className="hm-brand" aria-label="Harmony Tổng quan">
-        <HarmonyLogoMark size={38} />
-        <div>
-          <strong>Harmony</strong>
-          <small>Trung tâm đào tạo âm nhạc</small>
-        </div>
-      </Link>
+      <div className={inDrawer ? 'hm-drawer-head' : undefined}>
+        <Link to="/app/overview" className="hm-brand" aria-label="Harmony Tổng quan">
+          <HarmonyLogoMark size={38} />
+          <div>
+            <strong>Harmony</strong>
+            <small>Trung tâm đào tạo âm nhạc</small>
+          </div>
+        </Link>
+        {inDrawer && (
+          <button
+            type="button"
+            className="hm-drawer-close"
+            aria-label="Đóng menu điều hướng"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <XIcon size={18} />
+          </button>
+        )}
+      </div>
 
       <nav className="hm-nav-groups" aria-label="Điều hướng phân hệ">
         {visibleGroups.map((group) => (
@@ -249,12 +276,22 @@ export default function AppShell({
 
   return (
     <div className="hm-shell">
-      <aside className="hm-sidebar">{renderNavContent()}</aside>
+      <a href="#main" className="hm-skip-link">
+        Bỏ qua tới nội dung chính
+      </a>
+
+      <aside className="hm-sidebar">{renderNavContent(false)}</aside>
 
       {drawerOpen && (
         <div className="hm-drawer-backdrop" onClick={() => setDrawerOpen(false)}>
-          <div className="hm-drawer-panel" onClick={(e) => e.stopPropagation()}>
-            {renderNavContent()}
+          <div
+            className="hm-drawer-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu điều hướng"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {renderNavContent(true)}
           </div>
         </div>
       )}
@@ -345,7 +382,12 @@ export default function AppShell({
             location.pathname === tab.to ||
             (location.pathname === '/tai-khoan' && tab.to === '/app/overview');
           return (
-            <Link key={tab.to} to={tab.to} className={`hm-bottom-tab ${isActive ? 'active' : ''}`}>
+            <Link
+              key={tab.to}
+              to={tab.to}
+              aria-current={isActive ? 'page' : undefined}
+              className={`hm-bottom-tab ${isActive ? 'active' : ''}`}
+            >
               {tab.icon}
               <span>{tab.mobileLabel}</span>
             </Link>

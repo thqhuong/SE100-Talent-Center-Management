@@ -55,7 +55,13 @@ export function ApprovalsPage({ user }: { user: User }) {
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
       <div style={{ display: 'grid', gap: 16 }}>
-        {list.length === 0 ? (
+        {approvalsQuery.isPending ? (
+          <NoticeBanner>Đang tải danh sách yêu cầu phê duyệt…</NoticeBanner>
+        ) : approvalsQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void approvalsQuery.refetch()}>
+            Chưa tải được danh sách phê duyệt.
+          </NoticeBanner>
+        ) : list.length === 0 ? (
           <div className="hm-card">
             <EmptyState title="Không có yêu cầu phê duyệt nào" />
           </div>
@@ -110,8 +116,9 @@ export function ApprovalsPage({ user }: { user: User }) {
                 {st === 'PENDING' && isManager ? (
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                     <Input
+                      aria-label={`Ghi chú phê duyệt cho yêu cầu của ${String(a.requestedByName)}`}
                       style={{ flex: 1, minWidth: 220 }}
-                      placeholder="Ghi chú duyệt của Quản lý..."
+                      placeholder="Ghi chú duyệt của Quản lý…"
                       value={notes[String(a.id)] ?? ''}
                       onChange={(e) => setNotes((p) => ({ ...p, [String(a.id)]: e.target.value }))}
                     />
@@ -153,15 +160,22 @@ export function TasksPage() {
   const [editTask, setEditTask] = useState<Record<string, unknown> | null>(null);
   const [contactNote, setContactNote] = useState('');
   const [nextStatus, setNextStatus] = useState('RESOLVED');
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
 
   const updateMut = useMutation({
     mutationFn: () => api.updateTask(String(editTask!.id), { status: nextStatus, latestContactResult: contactNote }),
     onSuccess: () => {
       setEditTask(null);
       setContactNote('');
+      setFeedback({ tone: 'mint', text: 'Đã cập nhật tiến độ xử lý nhắc việc.' });
       void qc.invalidateQueries({ queryKey: ['tasks'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
+    onError: (err) =>
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật nhắc việc.',
+      }),
   });
 
   const tasks = (tasksQuery.data ?? []).filter((t) => filter === 'ALL' || t.taskType === filter);
@@ -173,8 +187,11 @@ export function TasksPage() {
         subtitle="Theo dõi nhắc việc vắng liên tiếp, quyền học bù sắp hết hạn, đổi lịch và tiền chờ xử lý."
       />
 
+      {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
+
       <div className="hm-card" style={{ display: 'grid', gap: 16 }}>
         <SegmentedFilter
+          ariaLabel="Lọc đầu việc theo loại"
           value={filter}
           options={[
             { value: 'ALL', label: `Tất cả (${(tasksQuery.data ?? []).length})` },
@@ -186,6 +203,13 @@ export function TasksPage() {
           onChange={setFilter}
         />
 
+        {tasksQuery.isPending ? (
+          <NoticeBanner>Đang tải bảng việc cần xử lý…</NoticeBanner>
+        ) : tasksQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void tasksQuery.refetch()}>
+            Chưa tải được bảng việc cần xử lý.
+          </NoticeBanner>
+        ) : (
         <div className="hm-table-wrap">
           <table className="hm-table hm-table-responsive">
             <thead>
@@ -232,13 +256,16 @@ export function TasksPage() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       <Modal open={Boolean(editTask)} onCancel={() => setEditTask(null)} footer={null} title="Ghi nhận kết quả liên hệ / xử lý">
         {editTask && (
           <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
             <strong>{String(editTask.title)}</strong>
+            <label htmlFor="tk-status" style={{ fontSize: 13, fontWeight: 600 }}>Trạng thái xử lý</label>
             <Select
+              id="tk-status"
               style={{ width: '100%' }}
               value={nextStatus}
               onChange={setNextStatus}
@@ -248,9 +275,11 @@ export function TasksPage() {
                 { value: 'RESOLVED', label: 'Đã hoàn tất xử lý' },
               ]}
             />
+            <label htmlFor="tk-note" style={{ fontSize: 13, fontWeight: 600 }}>Kết quả liên hệ / xử lý</label>
             <Input.TextArea
+              id="tk-note"
               rows={3}
-              placeholder="Ghi chú nội dung đã trao đổi với phụ huynh / giảng viên..."
+              placeholder="Ghi chú nội dung đã trao đổi với phụ huynh / giảng viên…"
               value={contactNote}
               onChange={(e) => setContactNote(e.target.value)}
             />
@@ -276,7 +305,7 @@ export function AccountsPage({ user }: { user: User }) {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'ACADEMIC_STAFF' | 'TEACHER' | 'MANAGER'>('TEACHER');
-  const [feedback, setFeedback] = useState<string>('');
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
 
   const createMut = useMutation({
     mutationFn: () => api.createStaffAccount({ fullName, email, role }),
@@ -284,14 +313,24 @@ export function AccountsPage({ user }: { user: User }) {
       setCreateOpen(false);
       setFullName('');
       setEmail('');
-      setFeedback(`Đã cấp tài khoản ${String(res.account.email)} · Mật khẩu tạm: ${res.temporaryPassword}`);
+      setFeedback({ tone: 'mint', text: `Đã cấp tài khoản ${String(res.account.email)} · Mật khẩu tạm: ${res.temporaryPassword}` });
       void qc.invalidateQueries({ queryKey: ['accounts'] });
     },
+    onError: (err) =>
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cấp tài khoản mới.',
+      }),
   });
 
   const toggleMut = useMutation({
     mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => api.toggleAccountStatus(id, isActive),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['accounts'] }),
+    onError: (err) =>
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật trạng thái tài khoản.',
+      }),
   });
 
   return (
@@ -309,9 +348,16 @@ export function AccountsPage({ user }: { user: User }) {
         }
       />
 
-      {feedback && <NoticeBanner tone="mint">{feedback}</NoticeBanner>}
+      {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
       <div className="hm-card">
+        {accountsQuery.isPending ? (
+          <NoticeBanner>Đang tải danh sách tài khoản…</NoticeBanner>
+        ) : accountsQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void accountsQuery.refetch()}>
+            Chưa tải được danh sách tài khoản.
+          </NoticeBanner>
+        ) : (
         <div className="hm-table-wrap">
           <table className="hm-table hm-table-responsive">
             <thead>
@@ -359,13 +405,18 @@ export function AccountsPage({ user }: { user: User }) {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       <Modal open={createOpen} onCancel={() => setCreateOpen(false)} footer={null} title="Cấp tài khoản nhân sự mới">
         <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
-          <Input placeholder="Họ và tên *" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-          <Input placeholder="Email đăng nhập *" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <label htmlFor="acc-name" style={{ fontSize: 13, fontWeight: 600 }}>Họ và tên *</label>
+          <Input id="acc-name" placeholder="Họ và tên *" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          <label htmlFor="acc-email" style={{ fontSize: 13, fontWeight: 600 }}>Email đăng nhập *</label>
+          <Input id="acc-email" placeholder="Email đăng nhập *" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <label htmlFor="acc-role" style={{ fontSize: 13, fontWeight: 600 }}>Vai trò</label>
           <Select
+            id="acc-role"
             value={role}
             onChange={setRole}
             options={[
@@ -397,15 +448,20 @@ export function ParametersPage({ user }: { user: User }) {
   const [editParam, setEditParam] = useState<Record<string, unknown> | null>(null);
   const [val, setVal] = useState('');
   const [rule, setRule] = useState('');
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
 
   const saveMut = useMutation({
     mutationFn: () => api.updateParameter(String(editParam!.id), { expectedValue: val, shortRule: rule }),
     onSuccess: (res) => {
-      setMsg(res.message);
+      setMsg({ tone: 'mint', text: res.message });
       setEditParam(null);
       void qc.invalidateQueries({ queryKey: ['parameters'] });
     },
+    onError: (err) =>
+      setMsg({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật tham số.',
+      }),
   });
 
   return (
@@ -415,9 +471,16 @@ export function ParametersPage({ user }: { user: User }) {
         subtitle="Mỗi tham số tuân theo 1 trong 3 cơ chế hiệu lực nhằm bảo toàn cam kết lớp và hồ sơ đã thu phí."
       />
 
-      {msg && <NoticeBanner tone="mint">{msg}</NoticeBanner>}
+      {msg && <NoticeBanner tone={msg.tone}>{msg.text}</NoticeBanner>}
 
       <div className="hm-card">
+        {paramsQuery.isPending ? (
+          <NoticeBanner>Đang tải cấu hình tham số…</NoticeBanner>
+        ) : paramsQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void paramsQuery.refetch()}>
+            Chưa tải được cấu hình tham số.
+          </NoticeBanner>
+        ) : (
         <div className="hm-table-wrap">
           <table className="hm-table hm-table-responsive">
             <thead>
@@ -471,14 +534,17 @@ export function ParametersPage({ user }: { user: User }) {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       <Modal open={Boolean(editParam)} onCancel={() => setEditParam(null)} footer={null} title="Chỉnh sửa tham số nghiệp vụ">
         {editParam && (
           <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
             <strong>{String(editParam.paramName)}</strong>
-            <Input value={val} onChange={(e) => setVal(e.target.value)} />
-            <Input.TextArea rows={2} value={rule} onChange={(e) => setRule(e.target.value)} />
+            <label htmlFor="param-val" style={{ fontSize: 13, fontWeight: 600 }}>Giá trị áp dụng</label>
+            <Input id="param-val" value={val} onChange={(e) => setVal(e.target.value)} />
+            <label htmlFor="param-rule" style={{ fontSize: 13, fontWeight: 600 }}>Quy tắc chi tiết</label>
+            <Input.TextArea id="param-rule" rows={2} value={rule} onChange={(e) => setRule(e.target.value)} />
             <Button type="primary" loading={saveMut.isPending} onClick={() => saveMut.mutate()}>
               Lưu thay đổi
             </Button>
@@ -500,6 +566,13 @@ export function AuditLogsPage() {
       />
 
       <div className="hm-card">
+        {logsQuery.isPending ? (
+          <NoticeBanner>Đang tải nhật ký kiểm toán…</NoticeBanner>
+        ) : logsQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void logsQuery.refetch()}>
+            Chưa tải được nhật ký kiểm toán.
+          </NoticeBanner>
+        ) : (
         <div className="hm-table-wrap">
           <table className="hm-table hm-table-responsive">
             <thead>
@@ -531,6 +604,7 @@ export function AuditLogsPage() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
     </>
   );

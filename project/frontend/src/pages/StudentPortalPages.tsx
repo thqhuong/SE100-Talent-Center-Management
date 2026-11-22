@@ -187,7 +187,11 @@ export function StudentProgressPage() {
         subtitle="Tổng hợp theo từng khóa học với 3 mức đánh giá: Chưa đánh giá · Đang luyện · Đạt."
       />
       {query.isPending ? (
-        <NoticeBanner>Đang tải hồ sơ tiến bộ...</NoticeBanner>
+        <NoticeBanner>Đang tải hồ sơ tiến bộ…</NoticeBanner>
+      ) : query.isError ? (
+        <NoticeBanner tone="coral" onRetry={() => void query.refetch()}>
+          Chưa tải được hồ sơ tiến bộ âm nhạc.
+        </NoticeBanner>
       ) : enrollments.length === 0 ? (
         <div className="hm-card">
           <EmptyState title="Chưa có dữ liệu tiến bộ âm nhạc" />
@@ -262,7 +266,13 @@ export function StudentBillingPage() {
               <p>Hạn sử dụng 30 ngày kể từ cuối buổi gốc.</p>
             </div>
           </div>
-          {rights.length === 0 ? (
+          {makeupQuery.isPending ? (
+            <NoticeBanner>Đang tải quyền học bù…</NoticeBanner>
+          ) : makeupQuery.isError ? (
+            <NoticeBanner tone="coral" onRetry={() => void makeupQuery.refetch()}>
+              Chưa tải được danh sách quyền học bù.
+            </NoticeBanner>
+          ) : rights.length === 0 ? (
             <EmptyState title="Bạn chưa có quyền học bù nào" />
           ) : (
             <div style={{ display: 'grid', gap: 12 }}>
@@ -319,7 +329,13 @@ export function StudentBillingPage() {
               <p>Chứng từ thu đủ trọn khóa.</p>
             </div>
           </div>
-          {receipts.length === 0 ? (
+          {receiptsQuery.isPending ? (
+            <NoticeBanner>Đang tải biên nhận điện tử…</NoticeBanner>
+          ) : receiptsQuery.isError ? (
+            <NoticeBanner tone="coral" onRetry={() => void receiptsQuery.refetch()}>
+              Chưa tải được biên nhận học phí.
+            </NoticeBanner>
+          ) : receipts.length === 0 ? (
             <EmptyState title="Chưa có biên nhận học phí" />
           ) : (
             <div style={{ display: 'grid', gap: 12 }}>

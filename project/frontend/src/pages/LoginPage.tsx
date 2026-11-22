@@ -16,6 +16,7 @@ const DEMO_ACCOUNTS = [
 export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [activeDemoKey, setActiveDemoKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -38,41 +39,49 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
     }
   }
 
+  const activeDemoLabel = DEMO_ACCOUNTS.find((a) => a.key === activeDemoKey)?.label;
+
   return (
     <div className="hm-login-wrap">
-      <aside className="hm-login-aside">
-        <Link to="/" className="hm-brand" style={{ color: '#FFFFFF', padding: 0 }}>
-          <div style={{ background: 'rgba(255,255,255,0.16)', borderRadius: 12, padding: 2 }}>
+      <aside className="hm-login-aside" aria-label="Giới thiệu Harmony">
+        <Link to="/" className="hm-brand hm-login-brand" aria-label="Trang chủ Harmony">
+          <div className="hm-login-logo-box">
             <HarmonyLogoMark size={38} />
           </div>
           <div>
             <strong>Harmony</strong>
-            <small style={{ color: 'rgba(255,255,255,0.82)' }}>Ươm mầm giai điệu</small>
+            <small>Trung tâm đào tạo âm nhạc</small>
           </div>
         </Link>
 
         <div>
-          <h1>Mỗi ngày, một giai điệu mới.</h1>
+          <h2 className="hm-login-hero-title">Mỗi ngày, một giai điệu mới.</h2>
           <p>
             Không gian điều hành học vụ, xếp lịch phòng đàn, thu học phí, ghi nhận tiến bộ âm nhạc và lớp học trực tuyến cho bốn vai trò tại Harmony.
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.8)' }}>
-            Trung tâm Đào tạo Âm nhạc · SE100
-          </span>
+        <div className="hm-login-aside-foot">
+          <span>Trung tâm Đào tạo Âm nhạc Harmony</span>
           <PianoWatermark />
         </div>
       </aside>
 
-      <main className="hm-login-main">
+      <main id="main" className="hm-login-main">
         <section className="hm-login-card">
+          <Link to="/" className="hm-login-mobile-brand" aria-label="Về trang Chương trình Harmony">
+            <HarmonyLogoMark size={34} />
+            <div>
+              <strong>Harmony</strong>
+              <small>Trung tâm đào tạo âm nhạc</small>
+            </div>
+          </Link>
+
           <div style={{ marginBottom: 22 }}>
             <Link to="/" className="hm-btn-link" style={{ marginBottom: 12 }}>
               ← Quay lại trang Chương trình
             </Link>
-            <h2 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em' }}>Đăng nhập Harmony</h2>
+            <h1 className="hm-login-card-title">Đăng nhập Harmony</h1>
             <p style={{ marginTop: 4, fontSize: 14, color: 'var(--ink-3)' }}>
               Sử dụng tài khoản nội bộ hoặc tài khoản học viên được trung tâm cấp.
             </p>
@@ -90,7 +99,10 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
                 required
                 placeholder="ten@harmony.test"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setActiveDemoKey(null);
+                }}
                 disabled={busy}
               />
             </div>
@@ -105,7 +117,10 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
                 required
                 placeholder="Nhập mật khẩu"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setActiveDemoKey(null);
+                }}
                 disabled={busy}
               />
             </div>
@@ -122,16 +137,18 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
               <strong style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>
                 Chọn nhanh tài khoản kiểm thử (mật khẩu mẫu điền sẵn):
               </strong>
-              <div className="hm-demo-grid">
+              <div className="hm-demo-grid" role="group" aria-label="Tài khoản kiểm thử">
                 {DEMO_ACCOUNTS.map((acc) => (
                   <button
                     key={acc.key}
                     type="button"
-                    className="hm-demo-chip"
+                    aria-pressed={activeDemoKey === acc.key}
+                    className={`hm-demo-chip ${activeDemoKey === acc.key ? 'active' : ''}`}
                     disabled={busy}
                     onClick={() => {
                       setEmail(`${acc.key}@harmony.test`);
                       setPassword('HarmonyDemo2026!');
+                      setActiveDemoKey(acc.key);
                       setError('');
                     }}
                   >
@@ -139,6 +156,11 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
                   </button>
                 ))}
               </div>
+              {activeDemoLabel && (
+                <p className="hm-demo-feedback" role="status">
+                  Đã điền thông tin tài khoản <strong>{activeDemoLabel}</strong>. Nhấn “Đăng nhập” để vào hệ thống.
+                </p>
+              )}
             </div>
           )}
         </section>

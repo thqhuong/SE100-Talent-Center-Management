@@ -152,8 +152,9 @@ export function AttendancePage({ user }: { user: User }) {
       <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
         <div className="hm-toolbar" style={{ marginBottom: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13.5, fontWeight: 600 }}>Chọn buổi học:</span>
+            <label htmlFor="att-session-select" style={{ fontSize: 13.5, fontWeight: 600 }}>Chọn buổi học:</label>
             <Select
+              id="att-session-select"
               className="hm-select-responsive"
               value={selectedSessionId || undefined}
               onChange={(v) => { setSelectedSessionId(v); setFeedback(null); }}
@@ -188,7 +189,11 @@ export function AttendancePage({ user }: { user: User }) {
           </div>
         )}
 
-        {rosterQuery.isPending ? (
+        {sessionsQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void sessionsQuery.refetch()}>
+            Chưa tải được danh sách buổi học.
+          </NoticeBanner>
+        ) : rosterQuery.isPending ? (
           <NoticeBanner>Đang tải danh sách học viên buổi học...</NoticeBanner>
         ) : rosterQuery.isError ? (
           <NoticeBanner tone="coral">Bạn không có quyền truy cập buổi học này hoặc chưa tải được dữ liệu.</NoticeBanner>
@@ -218,6 +223,8 @@ export function AttendancePage({ user }: { user: User }) {
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <SegmentedFilter
+                      ariaLabel={`Điểm danh cho ${entry.studentName}`}
+                      disabled={isLocked}
                       value={entry.status}
                       options={[
                         { value: 'PRESENT', label: 'Có mặt' },
@@ -264,12 +271,17 @@ export function AttendancePage({ user }: { user: User }) {
                           <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{sk.practiceSegment}</div>
                         </div>
 
-                        <div className="hm-level-group">
+                        <div
+                          className="hm-level-group"
+                          role="group"
+                          aria-label={`Đánh giá kỹ năng ${sk.skillName} cho ${entry.studentName}`}
+                        >
                           {LEVEL_OPTIONS.map((opt) => (
                             <button
                               key={opt.value}
                               type="button"
                               disabled={isLocked}
+                              aria-pressed={sk.level === opt.value}
                               className={`hm-level-btn ${sk.level === opt.value ? `active-${opt.value}` : ''}`}
                               onClick={() => {
                                 setDraftEntries((prev) =>
@@ -292,8 +304,9 @@ export function AttendancePage({ user }: { user: User }) {
                         </div>
 
                         <Input
+                          aria-label={`Nhận xét kỹ năng ${sk.skillName} cho ${entry.studentName}`}
                           disabled={isLocked}
-                          placeholder="Nhận xét chuyên môn ngắn..."
+                          placeholder="Nhận xét chuyên môn ngắn…"
                           value={sk.comment}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -333,8 +346,9 @@ export function AttendancePage({ user }: { user: User }) {
               Học viên: <strong>{editModalStudent.studentName}</strong> (hiện tại: {editModalStudent.currentStatus === 'ABSENT' ? 'Vắng mặt' : 'Có mặt'})
             </p>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Đề nghị chuyển sang</label>
+              <label htmlFor="edit-proposed-status" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Đề nghị chuyển sang</label>
               <Select
+                id="edit-proposed-status"
                 style={{ width: '100%' }}
                 value={editProposedStatus}
                 onChange={setEditProposedStatus}
@@ -344,9 +358,11 @@ export function AttendancePage({ user }: { user: User }) {
                 ]}
               />
             </div>
+            <label htmlFor="edit-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>Lý do sửa sau chốt *</label>
             <Input.TextArea
+              id="edit-reason"
               rows={3}
-              placeholder="Nêu rõ lý do cần Quản lý phê duyệt..."
+              placeholder="Nêu rõ lý do cần Quản lý phê duyệt…"
               value={editReason}
               onChange={(e) => setEditReason(e.target.value)}
             />
@@ -392,8 +408,9 @@ export function ProgressPage() {
       <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
         <div className="hm-toolbar" style={{ marginBottom: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13.5, fontWeight: 600 }}>Chọn hồ sơ ghi danh:</span>
+            <label htmlFor="prog-enrollment-select" style={{ fontSize: 13.5, fontWeight: 600 }}>Chọn hồ sơ ghi danh:</label>
             <Select
+              id="prog-enrollment-select"
               showSearch
               optionFilterProp="label"
               className="hm-select-responsive"
@@ -412,8 +429,16 @@ export function ProgressPage() {
           )}
         </div>
 
-        {progQuery.isPending ? (
-          <NoticeBanner>Đang tổng hợp hồ sơ tiến bộ...</NoticeBanner>
+        {enrollmentsQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void enrollmentsQuery.refetch()}>
+            Chưa tải được danh sách ghi danh.
+          </NoticeBanner>
+        ) : progQuery.isPending ? (
+          <NoticeBanner>Đang tổng hợp hồ sơ tiến bộ…</NoticeBanner>
+        ) : progQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void progQuery.refetch()}>
+            Chưa tải được chi tiết hồ sơ tiến bộ.
+          </NoticeBanner>
         ) : (
           <div className="hm-auto-cards-grid">
             {(progQuery.data?.summary ?? []).map((item) => {
@@ -591,6 +616,7 @@ export function MakeupPage() {
 
       <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
         <SegmentedFilter
+          ariaLabel="Chuyển chế độ Trợ lý học bù hoặc lịch sử báo nghỉ"
           value={tab}
           options={[
             { value: 'ASSISTANT', label: `Quyền & Trợ lý học bù (${rights.length})` },
@@ -600,6 +626,13 @@ export function MakeupPage() {
         />
 
         {tab === 'ASSISTANT' ? (
+          rightsQuery.isPending ? (
+            <NoticeBanner>Đang tải danh sách quyền học bù…</NoticeBanner>
+          ) : rightsQuery.isError ? (
+            <NoticeBanner tone="coral" onRetry={() => void rightsQuery.refetch()}>
+              Chưa tải được danh sách quyền học bù.
+            </NoticeBanner>
+          ) : (
           <div style={{ display: 'grid', gap: 20 }}>
             <div className="hm-table-wrap">
               <table className="hm-table hm-table-responsive">
@@ -766,6 +799,13 @@ export function MakeupPage() {
               </div>
             )}
           </div>
+          )
+        ) : leavesQuery.isPending ? (
+          <NoticeBanner>Đang tải lịch sử báo nghỉ…</NoticeBanner>
+        ) : leavesQuery.isError ? (
+          <NoticeBanner tone="coral" onRetry={() => void leavesQuery.refetch()}>
+            Chưa tải được lịch sử báo nghỉ.
+          </NoticeBanner>
         ) : (
           <div className="hm-table-wrap">
             <table className="hm-table hm-table-responsive">
@@ -814,8 +854,9 @@ export function MakeupPage() {
       <Modal open={leaveModal} onCancel={() => setLeaveModal(false)} footer={null} title="Tiếp nhận báo nghỉ học viên">
         <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Ghi danh học viên *</label>
+            <label htmlFor="lv-enroll" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Ghi danh học viên *</label>
             <Select
+              id="lv-enroll"
               style={{ width: '100%' }}
               value={leaveEnrollmentId || undefined}
               onChange={(v) => { setLeaveEnrollmentId(v); setLeaveSessionId(''); }}
@@ -826,8 +867,9 @@ export function MakeupPage() {
             />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Buổi học xin nghỉ *</label>
+            <label htmlFor="lv-sess" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Buổi học xin nghỉ *</label>
             <Select
+              id="lv-sess"
               style={{ width: '100%' }}
               value={leaveSessionId || undefined}
               onChange={setLeaveSessionId}
@@ -839,8 +881,9 @@ export function MakeupPage() {
           </div>
           <div className="hm-grid-2">
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Thời điểm thực báo *</label>
+              <label htmlFor="lv-time" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Thời điểm thực báo *</label>
               <input
+                id="lv-time"
                 type="datetime-local"
                 className="hm-input"
                 style={{ width: '100%' }}
@@ -849,11 +892,12 @@ export function MakeupPage() {
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Kênh tiếp nhận</label>
-              <Input value={leaveChannel} onChange={(e) => setLeaveChannel(e.target.value)} />
+              <label htmlFor="lv-channel" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Kênh tiếp nhận</label>
+              <Input id="lv-channel" value={leaveChannel} onChange={(e) => setLeaveChannel(e.target.value)} />
             </div>
           </div>
-          <Input.TextArea rows={2} placeholder="Lý do xin nghỉ..." value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} />
+          <label htmlFor="lv-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>Lý do xin nghỉ</label>
+          <Input.TextArea id="lv-reason" rows={2} placeholder="Lý do xin nghỉ…" value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <Button onClick={() => setLeaveModal(false)}>Đóng</Button>
             <Button type="primary" loading={leaveMutation.isPending} onClick={() => leaveMutation.mutate()}>
@@ -876,19 +920,25 @@ export function MakeupPage() {
               Học viên: <strong>{String(privateModalRight.studentName)}</strong> · Chủ đề:{' '}
               <strong>{String(privateModalRight.originalTopicTitle)}</strong> (Học phí: 0 ₫)
             </p>
+            <label htmlFor="pm-teacher" style={{ fontSize: 13, fontWeight: 600 }}>Giảng viên phụ trách</label>
             <Select
+              id="pm-teacher"
               style={{ width: '100%' }}
               value={privTeacherId || undefined}
               onChange={setPrivTeacherId}
               options={teachers.map((t) => ({ value: String(t.id), label: String(t.fullName) }))}
             />
+            <label htmlFor="pm-room" style={{ fontSize: 13, fontWeight: 600 }}>Phòng học</label>
             <Select
+              id="pm-room"
               style={{ width: '100%' }}
               value={privRoomId || undefined}
               onChange={setPrivRoomId}
               options={rooms.map((r) => ({ value: String(r.id), label: `${String(r.roomCode)} · ${String(r.name)}` }))}
             />
+            <label htmlFor="pm-start" style={{ fontSize: 13, fontWeight: 600 }}>Thời gian học bù</label>
             <input
+              id="pm-start"
               type="datetime-local"
               className="hm-input"
               style={{ width: '100%' }}
