@@ -84,7 +84,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Hệ thống',
     items: [
       { to: '/app/tasks', label: 'Bảng việc cần xử lý', mobileLabel: 'Bảng việc', icon: <BellIcon size={18} />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'], badgeKey: 'tasks' },
-      { to: '/app/approvals', label: 'Phê duyệt', mobileLabel: 'Phê duyệt', icon: <CheckSquareIcon />, roles: ['MANAGER', 'TEACHER'], badgeKey: 'approvals' },
+      { to: '/app/approvals', label: 'Phê duyệt', mobileLabel: 'Phê duyệt', icon: <CheckSquareIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'], badgeKey: 'approvals' },
       { to: '/app/accounts', label: 'Tài khoản', mobileLabel: 'Tài khoản', icon: <UserShieldIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF'] },
       { to: '/app/parameters', label: 'Tham số', mobileLabel: 'Tham số', icon: <SlidersIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF'] },
       { to: '/app/audit', label: 'Nhật ký', mobileLabel: 'Nhật ký', icon: <HistoryIcon />, roles: ['MANAGER'] },
@@ -149,7 +149,43 @@ export default function AppShell({
     flatItems.find((i) => location.pathname === i.to) ??
     (location.pathname === '/tai-khoan' ? flatItems[0] : flatItems[0]);
 
-  const mobileTabs = useMemo(() => flatItems.slice(0, 4), [flatItems]);
+  const mobileTabs = useMemo(() => {
+    const mobileTabRoutes: Record<Role, string[]> = {
+      MANAGER: ['/app/overview', '/app/schedule', '/app/approvals', '/app/rooms'],
+      ACADEMIC_STAFF: ['/app/overview', '/app/students', '/app/schedule', '/app/makeup'],
+      TEACHER: ['/app/overview', '/app/attendance', '/app/progress', '/app/schedule'],
+      STUDENT: ['/app/overview', '/app/my-schedule', '/app/my-progress', '/app/my-billing'],
+    };
+    const mapped = (mobileTabRoutes[user.role] ?? [])
+      .map((route) => flatItems.find((item) => item.to === route))
+      .filter((item): item is NavEntry => Boolean(item));
+    return mapped.length > 0 ? mapped : flatItems.slice(0, 4);
+  }, [flatItems, user.role]);
+
+  const searchCopy = useMemo(() => {
+    if (user.role === 'STUDENT') {
+      return {
+        trigger: 'Tìm lớp của tôi…',
+        title: 'Tìm nhanh lớp học của tôi',
+        placeholder: 'Nhập tên lớp học của bạn (tối thiểu 2 ký tự)…',
+        hint: 'Gợi ý: thử tìm Piano hoặc Thanh nhạc.',
+      };
+    }
+    if (user.role === 'TEACHER') {
+      return {
+        trigger: 'Tìm lớp dạy, chương trình…',
+        title: 'Tìm nhanh lớp dạy & chương trình',
+        placeholder: 'Nhập tên lớp, mã lớp (K12) hoặc bộ môn…',
+        hint: 'Gợi ý: thử tìm Piano, Thanh nhạc hoặc K12.',
+      };
+    }
+    return {
+      trigger: 'Tìm học viên, lớp học…',
+      title: 'Tìm kiếm nhanh trong trung tâm',
+      placeholder: 'Nhập tối thiểu 2 ký tự: tên học viên, mã lớp (K12), bộ môn…',
+      hint: 'Gợi ý: thử tìm Piano, K12 hoặc Minh An.',
+    };
+  }, [user.role]);
 
   const badgeCount = (key?: NavEntry['badgeKey']): number => {
     if (!key || !summary.data?.kpis) return 0;
@@ -167,7 +203,7 @@ export default function AppShell({
         <HarmonyLogoMark size={38} />
         <div>
           <strong>Harmony</strong>
-          <small>Ươm mầm giai điệu</small>
+          <small>Trung tâm đào tạo âm nhạc</small>
         </div>
       </Link>
 
@@ -247,7 +283,7 @@ export default function AppShell({
             <button type="button" className="hm-search-trigger" onClick={() => setSearchOpen(true)}>
               <span className="hm-search-trigger-left">
                 <SearchIcon />
-                <span className="hm-search-trigger-text">Tìm học viên, lớp học...</span>
+                <span className="hm-search-trigger-text">{searchCopy.trigger}</span>
               </span>
               <span className="hm-kbd">⌘ K</span>
             </button>
@@ -279,7 +315,7 @@ export default function AppShell({
                   {
                     key: 'logout',
                     icon: <LogOutIcon size={15} />,
-                    label: loggingOut ? 'Đang đăng xuất...' : 'Đăng xuất',
+                    label: loggingOut ? 'Đang đăng xuất…' : 'Đăng xuất',
                     danger: true,
                     onClick: onLogout,
                   },
@@ -321,33 +357,31 @@ export default function AppShell({
         open={searchOpen}
         onCancel={() => setSearchOpen(false)}
         footer={null}
-        title="Tìm kiếm nhanh trong trung tâm"
+        title={searchCopy.title}
         width={540}
       >
-        <div style={{ display: 'grid', gap: 14, paddingTop: 6 }}>
+        <div className="hm-search-modal-stack">
           <input
             autoFocus
+            aria-label={searchCopy.title}
             className="hm-input"
-            placeholder="Nhập tối thiểu 2 ký tự: tên học viên, mã lớp (K12), bộ môn..."
+            placeholder={searchCopy.placeholder}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
           {searchTerm.trim().length < 2 ? (
-            <p style={{ fontSize: 13, color: 'var(--ink-3)' }}>
-              Gợi ý: thử tìm <strong>Piano</strong>, <strong>K12</strong> hoặc <strong>Minh An</strong>.
-            </p>
+            <p className="hm-search-hint">{searchCopy.hint}</p>
           ) : searchResults.isPending ? (
-            <p style={{ fontSize: 13, color: 'var(--ink-3)' }}>Đang tìm kiếm...</p>
+            <p className="hm-search-hint">Đang tìm kiếm…</p>
           ) : (searchResults.data ?? []).length === 0 ? (
-            <p style={{ fontSize: 13, color: 'var(--ink-3)' }}>Không tìm thấy kết quả phù hợp.</p>
+            <p className="hm-search-hint">Không tìm thấy kết quả phù hợp.</p>
           ) : (
-            <div style={{ display: 'grid', gap: 8 }}>
+            <div className="hm-search-results">
               {(searchResults.data ?? []).map((r, i) => (
                 <button
                   key={`${r.route}-${i}`}
                   type="button"
-                  className="hm-session-row"
-                  style={{ gridTemplateColumns: '110px 1fr', border: '1px solid var(--border-frame)', borderRadius: 12 }}
+                  className="hm-session-row hm-search-result-row"
                   onClick={() => {
                     setSearchOpen(false);
                     setSearchTerm('');
@@ -355,9 +389,9 @@ export default function AppShell({
                   }}
                 >
                   <span className="hm-pill tone-brand">{r.type}</span>
-                  <div>
-                    <strong style={{ display: 'block', fontSize: 14 }}>{r.title}</strong>
-                    <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{r.subtitle}</span>
+                  <div className="hm-search-result-meta">
+                    <strong>{r.title}</strong>
+                    <span>{r.subtitle}</span>
                   </div>
                 </button>
               ))}

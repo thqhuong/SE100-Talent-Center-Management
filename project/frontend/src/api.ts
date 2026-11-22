@@ -84,6 +84,21 @@ export interface Session {
   hasOnlineLink: boolean;
 }
 
+export interface StudentUpcomingSession {
+  id: string;
+  classCode: string;
+  className: string;
+  programName: string;
+  subjectCode: string;
+  topicTitle: string;
+  topicObjective: string | null;
+  startsAt: string;
+  endsAt: string;
+  mode: DeliveryMode;
+  teacherName: string;
+  location: string;
+}
+
 export interface DashboardSummary {
   role: Role;
   dateLabel: string;
@@ -137,20 +152,8 @@ export interface DashboardSummary {
     maintenanceNote: string | null;
     untilTime: string | null;
   }>;
-  nextSession?: {
-    id: string;
-    classCode: string;
-    className: string;
-    programName: string;
-    subjectCode: string;
-    topicTitle: string;
-    topicObjective: string | null;
-    startsAt: string;
-    endsAt: string;
-    mode: DeliveryMode;
-    teacherName: string;
-    location: string;
-  } | null;
+  nextSession?: StudentUpcomingSession | null;
+  upcomingSessions?: StudentUpcomingSession[];
   recentReceiptsCount?: number;
 }
 

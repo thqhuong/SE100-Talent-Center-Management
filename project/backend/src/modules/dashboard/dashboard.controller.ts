@@ -53,6 +53,26 @@ export class DashboardController {
         }),
       ]);
 
+      const formatStudentSession = (s: (typeof sessions)[number]) => ({
+        id: s.id,
+        classCode: s.courseClass.classCode,
+        className: s.courseClass.name,
+        programName: s.courseClass.program.name,
+        subjectCode: s.courseClass.program.subject.code,
+        topicTitle: s.topic.title,
+        topicObjective: s.topic.objective,
+        startsAt: s.startTime,
+        endsAt: s.endTime,
+        mode: s.courseClass.deliveryMode,
+        teacherName: s.assignedTeacher.fullName,
+        location:
+          s.courseClass.deliveryMode === 'ONLINE'
+            ? 'Phòng học trực tuyến (Meet/Zoom)'
+            : s.room?.name ?? 'Phòng học trung tâm',
+      });
+
+      const formattedSessions = sessions.slice(0, 3).map(formatStudentSession);
+
       return {
         role: actor.role,
         dateLabel,
@@ -62,25 +82,8 @@ export class DashboardController {
           pendingMakeupCount: makeupRights.filter((m) => m.status === 'PENDING_SLOT').length,
           scheduledMakeupCount: makeupRights.filter((m) => m.status === 'SCHEDULED').length,
         },
-        nextSession: sessions[0]
-          ? {
-              id: sessions[0].id,
-              classCode: sessions[0].courseClass.classCode,
-              className: sessions[0].courseClass.name,
-              programName: sessions[0].courseClass.program.name,
-              subjectCode: sessions[0].courseClass.program.subject.code,
-              topicTitle: sessions[0].topic.title,
-              topicObjective: sessions[0].topic.objective,
-              startsAt: sessions[0].startTime,
-              endsAt: sessions[0].endTime,
-              mode: sessions[0].courseClass.deliveryMode,
-              teacherName: sessions[0].assignedTeacher.fullName,
-              location:
-                sessions[0].courseClass.deliveryMode === 'ONLINE'
-                  ? 'Phòng học trực tuyến (Meet/Zoom)'
-                  : sessions[0].room?.name ?? 'Phòng học trung tâm',
-            }
-          : null,
+        nextSession: formattedSessions[0] ?? null,
+        upcomingSessions: formattedSessions,
         recentReceiptsCount: receipts.length,
       };
     }
@@ -128,8 +131,16 @@ export class DashboardController {
           },
         }),
         this.db.actionTask.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }),
-        this.db.approvalRequest.findMany({ where: { status: 'PENDING' }, select: { id: true, approvalType: true } }),
-        this.db.pendingFund.findMany({ where: { status: 'PENDING' }, select: { id: true, remainingBalance: true } }),
+        this.db.approvalRequest.findMany({
+          where: {
+            status: 'PENDING',
+            ...(actor.role === 'TEACHER' ? { requestedById: actor.staffId! } : {}),
+          },
+          select: { id: true, approvalType: true },
+        }),
+        actor.role === 'TEACHER'
+          ? Promise.resolve([])
+          : this.db.pendingFund.findMany({ where: { status: 'PENDING' }, select: { id: true, remainingBalance: true } }),
         actor.role === 'TEACHER'
           ? Promise.resolve([])
           : this.db.receipt.findMany({ select: { amount: true, enrollmentId: true } }),
@@ -161,8 +172,9 @@ export class DashboardController {
       }),
     );
 
+    const enrolledReceipts = receipts.filter((r) => Boolean(r.enrollmentId));
     const totalRevenue =
-      actor.role === 'TEACHER' ? null : receipts.reduce((sum, r) => sum + toNum(r.amount), 0);
+      actor.role === 'TEACHER' ? null : enrolledReceipts.reduce((sum, r) => sum + toNum(r.amount), 0);
     const pendingFundTotal =
       actor.role === 'TEACHER' ? null : pendingFunds.reduce((sum, p) => sum + toNum(p.remainingBalance), 0);
 

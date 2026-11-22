@@ -223,7 +223,7 @@ export default function App() {
       />
       <Route
         path="/app/approvals"
-        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'TEACHER']}><ApprovalsPage user={user} /></RoleGate>)}
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><ApprovalsPage user={user} /></RoleGate>)}
       />
       <Route
         path="/app/accounts"
@@ -241,12 +241,12 @@ export default function App() {
       <Route
         path="*"
         element={
-          <div style={{ padding: 64, textAlign: 'center', display: 'grid', gap: 16, justifyItems: 'center' }}>
+          <main className="hm-not-found">
             <h1>Không tìm thấy trang</h1>
             <Link to="/" className="hm-btn hm-btn-primary">
               Về trang chương trình
             </Link>
-          </div>
+          </main>
         }
       />
     </Routes>
