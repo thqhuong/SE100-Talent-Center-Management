@@ -56,7 +56,7 @@ export function StudentSchedulePage() {
           <EmptyState title="Bạn chưa có buổi học nào" description="Hãy liên hệ Giáo vụ để kiểm tra ghi danh của bạn." />
         ) : (
           <div className="hm-table-wrap">
-            <table className="hm-table">
+            <table className="hm-table hm-table-responsive">
               <thead>
                 <tr>
                   <th>Thời gian</th>
@@ -69,13 +69,13 @@ export function StudentSchedulePage() {
               <tbody>
                 {(query.data ?? []).map((s) => (
                   <tr key={s.id} className={s.status === 'SCHEDULED' ? 'row-recommended' : ''}>
-                    <td className="tabular">
+                    <td className="tabular" data-label="Thời gian">
                       <strong>
                         {formatClock(s.startsAt)} – {formatClock(s.endsAt)}
                       </strong>
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{formatDateVi(s.startsAt)}</div>
                     </td>
-                    <td>
+                    <td data-label="Lớp & Chủ đề">
                       <div className="hm-class-cell">
                         <span className="hm-subj-bar" style={{ background: subjectColorVar(s.subjectCode) }} />
                         <div>
@@ -86,7 +86,7 @@ export function StudentSchedulePage() {
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Hình thức">
                       <StatusPill tone={s.mode === 'ONLINE' ? 'brand' : 'mint'}>{modeLabel(s.mode)}</StatusPill>
                       {s.isPrivateMakeupSession && (
                         <div style={{ marginTop: 4 }}>
@@ -94,11 +94,11 @@ export function StudentSchedulePage() {
                         </div>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Địa điểm / Giảng viên">
                       <strong style={{ display: 'block' }}>{s.location}</strong>
                       <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>GV: {s.teacherName}</span>
                     </td>
-                    <td>
+                    <td data-label="Thao tác">
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <button type="button" className="hm-btn hm-btn-secondary hm-btn-sm" onClick={() => setSelected(s)}>
                           Giáo trình
@@ -209,7 +209,7 @@ export function StudentProgressPage() {
                 <StatusPill tone="brand">{modeLabel(String(en.deliveryMode))}</StatusPill>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
+              <div className="hm-auto-cards-grid-sm">
                 {skills.map((sk) => {
                   const meta = LEVEL_META[String(sk.currentLevel)] ?? LEVEL_META.NOT_ASSESSED;
                   const history = (sk.history as Array<Record<string, unknown>>) ?? [];

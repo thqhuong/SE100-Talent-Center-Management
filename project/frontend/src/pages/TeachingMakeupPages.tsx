@@ -154,7 +154,7 @@ export function AttendancePage({ user }: { user: User }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13.5, fontWeight: 600 }}>Chọn buổi học:</span>
             <Select
-              style={{ width: 420, maxWidth: '100%' }}
+              className="hm-select-responsive"
               value={selectedSessionId || undefined}
               onChange={(v) => { setSelectedSessionId(v); setFeedback(null); }}
               options={(sessionsQuery.data ?? []).map((s) => ({
@@ -258,17 +258,7 @@ export function AttendancePage({ user }: { user: User }) {
                 ) : (
                   <div style={{ display: 'grid', gap: 10 }}>
                     {entry.assessments.map((sk, skIdx) => (
-                      <div
-                        key={sk.skillReferenceId}
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'minmax(180px, 1fr) auto minmax(180px, 1.2fr)',
-                          gap: 12,
-                          alignItems: 'center',
-                          paddingTop: 8,
-                          borderTop: '1px solid var(--border-row)',
-                        }}
-                      >
+                      <div key={sk.skillReferenceId} className="hm-skill-eval-row">
                         <div>
                           <strong style={{ fontSize: 13.5 }}>{sk.skillName}</strong>
                           <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{sk.practiceSegment}</div>
@@ -406,7 +396,7 @@ export function ProgressPage() {
             <Select
               showSearch
               optionFilterProp="label"
-              style={{ width: 420, maxWidth: '100%' }}
+              className="hm-select-responsive"
               value={activeId || undefined}
               onChange={setSelEnrollmentId}
               options={list.map((e) => ({
@@ -425,7 +415,7 @@ export function ProgressPage() {
         {progQuery.isPending ? (
           <NoticeBanner>Đang tổng hợp hồ sơ tiến bộ...</NoticeBanner>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+          <div className="hm-auto-cards-grid">
             {(progQuery.data?.summary ?? []).map((item) => {
               const badge = LEVEL_BADGE[String(item.currentLevel)] ?? LEVEL_BADGE.NOT_ASSESSED;
               const history = (item.history as Array<Record<string, unknown>>) ?? [];
@@ -612,7 +602,7 @@ export function MakeupPage() {
         {tab === 'ASSISTANT' ? (
           <div style={{ display: 'grid', gap: 20 }}>
             <div className="hm-table-wrap">
-              <table className="hm-table">
+              <table className="hm-table hm-table-responsive">
                 <thead>
                   <tr>
                     <th>Học viên & Lớp gốc</th>
@@ -628,20 +618,20 @@ export function MakeupPage() {
                     const booking = r.confirmedBooking as Record<string, unknown> | null;
                     return (
                       <tr key={String(r.id)} className={activeRightId === r.id ? 'row-recommended' : ''}>
-                        <td>
+                        <td data-label="Học viên & Lớp gốc">
                           <strong>{String(r.studentName)}</strong> ({String(r.studentCode)})
                           <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
                             {String(r.classCode)} · {classTypeLabel(String(r.classType))} · {modeLabel(String(r.deliveryMode))}
                           </div>
                         </td>
-                        <td>
+                        <td data-label="Chủ đề vắng">
                           <strong>{String(r.originalTopicTitle)}</strong>
                           <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
                             {String(r.originalTopicCode)} · Buổi {Number(r.originalSessionNumber)}
                           </div>
                         </td>
-                        <td className="tabular">{formatDateVi(String(r.expiresAt))}</td>
-                        <td>
+                        <td className="tabular" data-label="Hạn quyền bù">{formatDateVi(String(r.expiresAt))}</td>
+                        <td data-label="Trạng thái">
                           <StatusPill
                             tone={
                               st === 'PENDING_SLOT'
@@ -665,7 +655,7 @@ export function MakeupPage() {
                             </div>
                           )}
                         </td>
-                        <td>
+                        <td data-label="Thao tác">
                           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                             <button
                               type="button"
@@ -778,7 +768,7 @@ export function MakeupPage() {
           </div>
         ) : (
           <div className="hm-table-wrap">
-            <table className="hm-table">
+            <table className="hm-table hm-table-responsive">
               <thead>
                 <tr>
                   <th>Học viên & Lớp</th>
@@ -791,24 +781,24 @@ export function MakeupPage() {
               <tbody>
                 {(leavesQuery.data ?? []).map((l) => (
                   <tr key={String(l.id)}>
-                    <td>
+                    <td data-label="Học viên & Lớp">
                       <strong>{String(l.studentName)}</strong>
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(l.classCode)}</div>
                     </td>
-                    <td>
+                    <td data-label="Buổi xin nghỉ">
                       Buổi {Number(l.sessionNumber)} ({formatDateVi(String(l.sessionStartTime))})
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(l.topicTitle)}</div>
                     </td>
-                    <td className="tabular">
+                    <td className="tabular" data-label="Thực báo vs Nhập">
                       <div>Thực báo: <strong>{formatDateTimeVi(String(l.reportedAt))}</strong></div>
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Giáo vụ nhập: {formatDateTimeVi(String(l.recordedAt))}</div>
                     </td>
-                    <td>
+                    <td data-label="Ngưỡng ≥ 24h">
                       <StatusPill tone={l.meetsNoticeThreshold ? 'mint' : 'coral'}>
                         Trước {Number(l.hoursBeforeSession)}h ({l.meetsNoticeThreshold ? 'Đạt' : 'Báo muộn'})
                       </StatusPill>
                     </td>
-                    <td>
+                    <td data-label="Lý do & Kênh báo">
                       <div>{String(l.reason)}</div>
                       <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(l.contactChannel)}</span>
                     </td>
@@ -847,7 +837,7 @@ export function MakeupPage() {
               }))}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="hm-grid-2">
             <div>
               <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Thời điểm thực báo *</label>
               <input

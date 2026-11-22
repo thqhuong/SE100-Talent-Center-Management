@@ -63,7 +63,7 @@ export function ProgramsPage({ user }: { user: User }) {
       {catalogQuery.isPending ? (
         <NoticeBanner>Đang tải danh mục chương trình...</NoticeBanner>
       ) : (
-        <div className="hm-split-main" style={{ gridTemplateColumns: '320px minmax(0, 1fr)' }}>
+        <div className="hm-split-master-detail">
           <section className="hm-card" style={{ padding: 16 }}>
             <h2 style={{ fontSize: 16, marginBottom: 12 }}>Danh mục chương trình ({programs.length})</h2>
             <div style={{ display: 'grid', gap: 8 }}>
@@ -135,7 +135,7 @@ export function ProgramsPage({ user }: { user: User }) {
               <div>
                 <strong style={{ display: 'block', marginBottom: 8 }}>Giáo trình chi tiết theo buổi</strong>
                 <div className="hm-table-wrap">
-                  <table className="hm-table">
+                  <table className="hm-table hm-table-responsive">
                     <thead>
                       <tr>
                         <th>Buổi</th>
@@ -146,14 +146,14 @@ export function ProgramsPage({ user }: { user: User }) {
                     <tbody>
                       {((activeProg.topics as Array<Record<string, unknown>>) ?? []).map((t) => (
                         <tr key={String(t.id)}>
-                          <td className="tabular">
+                          <td className="tabular" data-label="Buổi">
                             <strong>Buổi {Number(t.sessionOrder)}</strong>
                           </td>
-                          <td>
+                          <td data-label="Mã & Chủ đề">
                             <strong>{String(t.title)}</strong>
                             <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(t.topicCode)}</div>
                           </td>
-                          <td>
+                          <td data-label="Mục tiêu & Bài luyện">
                             <div style={{ fontSize: 13 }}>{String(t.objective ?? '')}</div>
                             {Boolean(t.practiceMaterials) && (
                               <span style={{ fontSize: 12, color: 'var(--brand-soft-fg)' }}>
@@ -263,8 +263,7 @@ export function RoomsPage({ user }: { user: User }) {
               <button
                 key={String(r.id)}
                 type="button"
-                className={`hm-room-tile state-${stateClass}`}
-                style={activeRoom?.id === r.id ? { outline: '2px solid var(--brand)' } : undefined}
+                className={`hm-room-tile state-${stateClass}${activeRoom?.id === r.id ? ' selected' : ''}`}
                 onClick={() => setSelectedRoomId(String(r.id))}
               >
                 <div>
@@ -309,7 +308,7 @@ export function RoomsPage({ user }: { user: User }) {
           </div>
 
           <div className="hm-table-wrap">
-            <table className="hm-table">
+            <table className="hm-table hm-table-responsive">
               <thead>
                 <tr>
                   <th>Thiết bị / Nhạc cụ</th>
@@ -322,22 +321,22 @@ export function RoomsPage({ user }: { user: User }) {
               <tbody>
                 {((activeRoom.equipments as Array<Record<string, unknown>>) ?? []).map((eq) => (
                   <tr key={String(eq.id)}>
-                    <td>
+                    <td data-label="Thiết bị / Nhạc cụ">
                       <strong>{String(eq.equipmentName)}</strong>
                     </td>
-                    <td>{String(eq.subjectName)}</td>
-                    <td>
+                    <td data-label="Bộ môn">{String(eq.subjectName)}</td>
+                    <td data-label="Cách tính sức chứa">
                       <StatusPill tone={eq.isIndividualUnit ? 'brand' : 'mint'}>
                         {eq.isIndividualUnit ? '1 học viên / 1 nhạc cụ' : 'Âm thanh chung (không đếm micro)'}
                       </StatusPill>
                     </td>
-                    <td className="tabular">
+                    <td className="tabular" data-label="Số lượng tốt / Tổng">
                       <strong>
                         {Number(eq.goodQuantity)}/{Number(eq.totalQuantity)} tốt
                       </strong>
                     </td>
                     {isManager && (
-                      <td>
+                      <td data-label="Thao tác">
                         <button
                           type="button"
                           className="hm-btn hm-btn-secondary hm-btn-sm"

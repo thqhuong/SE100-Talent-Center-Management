@@ -139,7 +139,7 @@ export function ClassesPage({ user }: { user: User }) {
           <EmptyState title="Chưa có lớp học nào trong bộ lọc này" />
         ) : (
           <div className="hm-table-wrap">
-            <table className="hm-table">
+            <table className="hm-table hm-table-responsive">
               <thead>
                 <tr>
                   <th>Lớp & Chương trình</th>
@@ -160,7 +160,7 @@ export function ClassesPage({ user }: { user: User }) {
                   const st = String(c.status);
                   return (
                     <tr key={String(c.id)}>
-                      <td>
+                      <td data-label="Lớp & Chương trình">
                         <div className="hm-class-cell">
                           <span className="hm-subj-bar" style={{ background: subjectColorVar(String(c.subjectCode)) }} />
                           <div>
@@ -173,12 +173,12 @@ export function ClassesPage({ user }: { user: User }) {
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Hình thức">
                         <StatusPill tone={c.deliveryMode === 'ONLINE' ? 'brand' : 'mint'}>
                           {modeLabel(String(c.deliveryMode))}
                         </StatusPill>
                       </td>
-                      <td>
+                      <td data-label="Phòng / Giảng viên">
                         <strong style={{ display: 'block' }}>
                           {c.deliveryMode === 'ONLINE' ? 'Phòng trực tuyến' : String(primaryRoom?.name ?? 'Chưa gán')}
                         </strong>
@@ -186,7 +186,7 @@ export function ClassesPage({ user }: { user: User }) {
                           GV: {String(primaryTeacher?.fullName ?? 'Chưa phân công')}
                         </span>
                       </td>
-                      <td className="tabular">
+                      <td className="tabular" data-label="Sĩ số & Sức chứa">
                         <strong>
                           {occupied}/{effCap} học viên
                         </strong>
@@ -195,11 +195,11 @@ export function ClassesPage({ user }: { user: User }) {
                         </div>
                       </td>
                       {canManage && (
-                        <td className="tabular">
+                        <td className="tabular" data-label="Học phí trọn khóa">
                           <strong>{c.committedTuitionFee != null ? formatVnd(Number(c.committedTuitionFee)) : '—'}</strong>
                         </td>
                       )}
-                      <td>
+                      <td data-label="Trạng thái">
                         <StatusPill
                           tone={
                             st === 'ONGOING' ? 'mint' : st === 'ENROLLING' ? 'brand' : st === 'PREPARING' ? 'cream' : 'neutral'
@@ -245,7 +245,7 @@ export function ClassesPage({ user }: { user: User }) {
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 10 }}>
+            <div className="hm-grid-2-uneven">
               <div>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mã lớp *</label>
                 <Input placeholder="VD: PN-CB1-K18" value={classCode} onChange={(e) => setClassCode(e.target.value)} />
@@ -256,7 +256,7 @@ export function ClassesPage({ user }: { user: User }) {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="hm-grid-2">
               <div>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Hình thức</label>
                 <Select
@@ -283,7 +283,7 @@ export function ClassesPage({ user }: { user: User }) {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="hm-grid-2">
               <div>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Giảng viên phụ trách *</label>
                 <Select
@@ -315,7 +315,7 @@ export function ClassesPage({ user }: { user: User }) {
               )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.8fr 0.8fr', gap: 10 }}>
+            <div className="hm-grid-3-form">
               <div>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Buổi khai giảng *</label>
                 <input
@@ -486,12 +486,12 @@ export function SchedulePage({ user }: { user: User }) {
           <EmptyState title="Không có buổi học nào trong bộ lọc này" />
         ) : (
           <div className="hm-table-wrap">
-            <table className="hm-table">
+            <table className="hm-table hm-table-responsive">
               <thead>
                 <tr>
                   <th>Ngày & Giờ</th>
                   <th>Lớp & Chủ đề</th>
-                  <th>Hình thức & Chỗ đàn</th>
+                  <th>Hình thức & Sĩ số</th>
                   <th>Giảng viên & Phòng</th>
                   <th>Trạng thái</th>
                   <th>Thao tác</th>
@@ -500,13 +500,13 @@ export function SchedulePage({ user }: { user: User }) {
               <tbody>
                 {sessions.map((s) => (
                   <tr key={String(s.id)} className={s.hasEquipmentWarning ? 'row-recommended' : ''}>
-                    <td className="tabular">
+                    <td className="tabular" data-label="Ngày & Giờ">
                       <strong>
                         {formatClock(String(s.startTime))} – {formatClock(String(s.endTime))}
                       </strong>
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{formatDateVi(String(s.startTime))}</div>
                     </td>
-                    <td>
+                    <td data-label="Lớp & Chủ đề">
                       <div className="hm-class-cell">
                         <span className="hm-subj-bar" style={{ background: subjectColorVar(String(s.subjectCode)) }} />
                         <div>
@@ -517,19 +517,19 @@ export function SchedulePage({ user }: { user: User }) {
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Hình thức & Sĩ số">
                       <StatusPill tone={s.deliveryMode === 'ONLINE' ? 'brand' : 'mint'}>
                         {modeLabel(String(s.deliveryMode))}
                       </StatusPill>
                       <div style={{ fontSize: 12, color: s.hasEquipmentWarning ? 'var(--coral-fg)' : 'var(--ink-3)', marginTop: 4 }}>
-                        {Number(s.occupiedSeats)}/{Number(s.effectiveCapacity)} chỗ (còn {Number(s.remainingSeats)})
+                        {Number(s.occupiedSeats)}/{Number(s.effectiveCapacity)} {s.deliveryMode === 'ONLINE' || s.subjectCode === 'VOCAL' ? 'chỗ học' : 'chỗ đàn'} (còn {Number(s.remainingSeats)})
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Giảng viên & Phòng">
                       <strong style={{ display: 'block' }}>{String(s.roomName)}</strong>
                       <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(s.teacherName)}</span>
                     </td>
-                    <td>
+                    <td data-label="Trạng thái">
                       <StatusPill
                         tone={
                           s.status === 'LOCKED' ? 'neutral' : s.status === 'POSTPONED' ? 'cream' : 'mint'
@@ -538,7 +538,7 @@ export function SchedulePage({ user }: { user: User }) {
                         {s.status === 'LOCKED' ? 'Đã chốt' : s.status === 'POSTPONED' ? 'Đã hoãn' : 'Sắp diễn ra'}
                       </StatusPill>
                     </td>
-                    <td>
+                    <td data-label="Thao tác">
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {(user.role === 'MANAGER' || user.role === 'TEACHER') && (
                           <button

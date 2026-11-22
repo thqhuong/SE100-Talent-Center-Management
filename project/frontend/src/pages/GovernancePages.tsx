@@ -187,7 +187,7 @@ export function TasksPage() {
         />
 
         <div className="hm-table-wrap">
-          <table className="hm-table">
+          <table className="hm-table hm-table-responsive">
             <thead>
               <tr>
                 <th>Đầu việc</th>
@@ -200,21 +200,21 @@ export function TasksPage() {
             <tbody>
               {tasks.map((t) => (
                 <tr key={String(t.id)}>
-                  <td>
+                  <td data-label="Đầu việc">
                     <strong>{String(t.title)}</strong>
                     <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(t.description)}</div>
                   </td>
-                  <td>
+                  <td data-label="Học viên / SĐT">
                     <div>{String(t.studentName ?? 'Hệ thống')}</div>
                     <span style={{ fontSize: 12, color: 'var(--brand-soft-fg)' }}>{String(t.contactPhone ?? '')}</span>
                   </td>
-                  <td style={{ maxWidth: 240, fontSize: 13 }}>{String(t.latestContactResult ?? 'Chưa ghi nhận')}</td>
-                  <td>
+                  <td style={{ maxWidth: 240, fontSize: 13 }} data-label="Kết quả liên hệ">{String(t.latestContactResult ?? 'Chưa ghi nhận')}</td>
+                  <td data-label="Trạng thái">
                     <StatusPill tone={t.status === 'OPEN' ? 'peach' : t.status === 'IN_PROGRESS' ? 'cream' : 'mint'}>
                       {t.status === 'OPEN' ? 'Mới' : t.status === 'IN_PROGRESS' ? 'Đang xử lý' : 'Đã xong'}
                     </StatusPill>
                   </td>
-                  <td>
+                  <td data-label="Thao tác">
                     <button
                       type="button"
                       className="hm-btn hm-btn-secondary hm-btn-sm"
@@ -313,7 +313,7 @@ export function AccountsPage({ user }: { user: User }) {
 
       <div className="hm-card">
         <div className="hm-table-wrap">
-          <table className="hm-table">
+          <table className="hm-table hm-table-responsive">
             <thead>
               <tr>
                 <th>Họ tên & Mã</th>
@@ -326,23 +326,23 @@ export function AccountsPage({ user }: { user: User }) {
             <tbody>
               {(accountsQuery.data ?? []).map((acc) => (
                 <tr key={String(acc.id)}>
-                  <td>
+                  <td data-label="Họ tên & Mã">
                     <strong>{String(acc.fullName)}</strong>
                     <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(acc.code)}</div>
                   </td>
-                  <td>{String(acc.email)}</td>
-                  <td>
+                  <td data-label="Email đăng nhập">{String(acc.email)}</td>
+                  <td data-label="Vai trò">
                     <StatusPill tone={acc.role === 'MANAGER' ? 'brand' : acc.role === 'STUDENT' ? 'mint' : 'peach'}>
                       {roleNames[String(acc.role)] ?? String(acc.role)}
                     </StatusPill>
                   </td>
-                  <td>
+                  <td data-label="Trạng thái">
                     <StatusPill tone={acc.isActive ? 'mint' : 'coral'}>
                       {acc.isActive ? 'Đang hoạt động' : 'Đã khóa'}
                     </StatusPill>
                   </td>
                   {isManager && (
-                    <td>
+                    <td data-label="Thao tác">
                       {acc.id !== user.id && (
                         <button
                           type="button"
@@ -419,7 +419,7 @@ export function ParametersPage({ user }: { user: User }) {
 
       <div className="hm-card">
         <div className="hm-table-wrap">
-          <table className="hm-table">
+          <table className="hm-table hm-table-responsive">
             <thead>
               <tr>
                 <th>#</th>
@@ -435,23 +435,23 @@ export function ParametersPage({ user }: { user: User }) {
                 const mech = MECH_LABEL[String(p.effectMechanism)] ?? MECH_LABEL.COMMITMENT_SNAPSHOT;
                 return (
                   <tr key={String(p.id)}>
-                    <td className="tabular">
+                    <td className="tabular" data-label="STT">
                       <strong>{Number(p.paramOrder)}</strong>
                     </td>
-                    <td>
+                    <td data-label="Tham số & Phạm vi">
                       <strong>{String(p.paramName)}</strong>
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(p.scopeAndUnit)}</div>
                     </td>
-                    <td>
+                    <td data-label="Giá trị đang áp dụng">
                       <strong>{String(p.expectedValue)}</strong>
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Hiệu lực từ: {formatDateVi(String(p.effectiveFrom))}</div>
                     </td>
-                    <td>
+                    <td data-label="Cơ chế hiệu lực">
                       <StatusPill tone={mech.tone}>{mech.label}</StatusPill>
                     </td>
-                    <td style={{ maxWidth: 320, fontSize: 13 }}>{String(p.shortRule)}</td>
+                    <td style={{ maxWidth: 320, fontSize: 13 }} data-label="Quy tắc áp dụng">{String(p.shortRule)}</td>
                     {isManager && (
-                      <td>
+                      <td data-label="Thao tác">
                         <button
                           type="button"
                           className="hm-btn hm-btn-secondary hm-btn-sm"
@@ -501,7 +501,7 @@ export function AuditLogsPage() {
 
       <div className="hm-card">
         <div className="hm-table-wrap">
-          <table className="hm-table">
+          <table className="hm-table hm-table-responsive">
             <thead>
               <tr>
                 <th>Thời gian</th>
@@ -513,19 +513,19 @@ export function AuditLogsPage() {
             <tbody>
               {(logsQuery.data ?? []).map((log) => (
                 <tr key={String(log.id)}>
-                  <td className="tabular" style={{ whiteSpace: 'nowrap' }}>
+                  <td className="tabular" style={{ whiteSpace: 'nowrap' }} data-label="Thời gian">
                     {formatDateTimeVi(String(log.createdAt))}
                   </td>
-                  <td>
+                  <td data-label="Người thực hiện">
                     <strong>{String(log.actorName)}</strong>
                     <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
                       {roleNames[String(log.actorRole)] ?? String(log.actorRole)}
                     </div>
                   </td>
-                  <td>
+                  <td data-label="Hành động">
                     <StatusPill tone="brand">{String(log.action)}</StatusPill>
                   </td>
-                  <td style={{ fontSize: 13 }}>{String(log.summary)}</td>
+                  <td style={{ fontSize: 13 }} data-label="Nội dung chi tiết">{String(log.summary)}</td>
                 </tr>
               ))}
             </tbody>

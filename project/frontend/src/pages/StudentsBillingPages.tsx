@@ -186,7 +186,7 @@ export function StudentsPage({ user }: { user: User }) {
 
         {tab === 'STUDENTS' ? (
           <div className="hm-table-wrap">
-            <table className="hm-table">
+            <table className="hm-table hm-table-responsive">
               <thead>
                 <tr>
                   <th>Học viên</th>
@@ -202,17 +202,17 @@ export function StudentsPage({ user }: { user: User }) {
                   const activeEnrollments = (st.activeEnrollments as Array<Record<string, unknown>>) ?? [];
                   return (
                     <tr key={String(st.id)}>
-                      <td>
+                      <td data-label="Học viên">
                         <strong>{String(st.fullName)}</strong>
                         <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(st.studentCode)}</div>
                       </td>
-                      <td>
+                      <td data-label="Người liên hệ chính">
                         <div>{contact ? String(contact.fullName) : '—'}</div>
                         <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
                           {contact ? `${String(contact.phoneNumber)} · ${String(contact.relationship)}` : ''}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Lớp đang theo học">
                         {activeEnrollments.length === 0 ? (
                           <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Chưa có lớp hiệu lực</span>
                         ) : (
@@ -225,7 +225,7 @@ export function StudentsPage({ user }: { user: User }) {
                           </div>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Tài khoản cổng HV">
                         {st.hasAccount ? (
                           <StatusPill tone="mint">{String(st.accountEmail)}</StatusPill>
                         ) : activeEnrollments.length > 0 ? (
@@ -241,7 +241,7 @@ export function StudentsPage({ user }: { user: User }) {
                           <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Cần ghi danh trước</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Thao tác">
                         <button
                           type="button"
                           className="hm-btn hm-btn-primary hm-btn-sm"
@@ -264,7 +264,7 @@ export function StudentsPage({ user }: { user: User }) {
                 <EmptyState title="Chưa có nhu cầu tư vấn" />
               ) : (
                 <div className="hm-table-wrap">
-                  <table className="hm-table">
+                  <table className="hm-table hm-table-responsive">
                     <thead>
                       <tr>
                         <th>Học viên</th>
@@ -277,17 +277,17 @@ export function StudentsPage({ user }: { user: User }) {
                     <tbody>
                       {(waitlistQuery.data?.consultations ?? []).map((c) => (
                         <tr key={String(c.id)}>
-                          <td>
+                          <td data-label="Học viên">
                             <strong>{String(c.studentName)}</strong>
                             <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(c.studentCode)}</div>
                           </td>
-                          <td className="tabular">{String(c.phoneNumber)}</td>
-                          <td>
+                          <td className="tabular" data-label="SĐT liên hệ">{String(c.phoneNumber)}</td>
+                          <td data-label="Bộ môn & Khung giờ">
                             <strong>{String(c.subjectCode)}</strong> · {String(c.desiredLevel ?? 'Cơ bản')}
                             <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(c.preferredTimeSlot ?? '')}</div>
                           </td>
-                          <td style={{ maxWidth: 260, fontSize: 13 }}>{String(c.notes ?? '')}</td>
-                          <td>
+                          <td style={{ maxWidth: 260, fontSize: 13 }} data-label="Ghi chú">{String(c.notes ?? '')}</td>
+                          <td data-label="Trạng thái">
                             <StatusPill tone={c.status === 'CONSULTING' ? 'peach' : 'mint'}>{String(c.status)}</StatusPill>
                           </td>
                         </tr>
@@ -304,7 +304,7 @@ export function StudentsPage({ user }: { user: User }) {
                 <EmptyState title="Danh sách chờ đang trống" />
               ) : (
                 <div className="hm-table-wrap">
-                  <table className="hm-table">
+                  <table className="hm-table hm-table-responsive">
                     <thead>
                       <tr>
                         <th>Thứ tự</th>
@@ -317,22 +317,22 @@ export function StudentsPage({ user }: { user: User }) {
                     <tbody>
                       {(waitlistQuery.data?.waitlist ?? []).map((w) => (
                         <tr key={String(w.id)}>
-                          <td className="tabular">
+                          <td className="tabular" data-label="Thứ tự">
                             <strong>#{Number(w.queueOrder)}</strong>
                           </td>
-                          <td>
+                          <td data-label="Học viên">
                             <strong>{String(w.studentName)}</strong>
                             <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(w.phoneNumber)}</div>
                           </td>
-                          <td>
+                          <td data-label="Lớp mong muốn">
                             <strong>{String(w.classCode)}</strong> · {String(w.className)}
                           </td>
-                          <td>
+                          <td data-label="Trạng thái">
                             <StatusPill tone={w.status === 'WAITING' ? 'cream' : w.status === 'ENROLLED' ? 'mint' : 'brand'}>
                               {String(w.status)}
                             </StatusPill>
                           </td>
-                          <td>
+                          <td data-label="Thao tác">
                             {w.status !== 'ENROLLED' && (
                               <button
                                 type="button"
@@ -365,7 +365,7 @@ export function StudentsPage({ user }: { user: User }) {
             <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Người đại diện / Phụ huynh</label>
             <Input value={contactName} onChange={(e) => setContactName(e.target.value)} placeholder="Để trống nếu tự liên hệ" />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="hm-grid-2">
             <div>
               <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số điện thoại *</label>
               <Input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="0909 xxx xxx" />
@@ -458,7 +458,7 @@ export function StudentsPage({ user }: { user: User }) {
                 <Input value={payerName} onChange={(e) => setPayerName(e.target.value)} />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="hm-grid-2">
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Hình thức thu</label>
                   <Select
@@ -581,7 +581,7 @@ export function BillingPage({ user }: { user: User }) {
       />
 
       {user.role === 'MANAGER' && fin && (
-        <div className="hm-kpi-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+        <div className="hm-kpi-grid-3">
           <div className="hm-card">
             <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>Doanh thu đã ghi danh</span>
             <strong style={{ display: 'block', fontSize: 26, marginTop: 6 }} className="tabular">
@@ -612,7 +612,7 @@ export function BillingPage({ user }: { user: User }) {
         </div>
 
         <div className="hm-table-wrap">
-          <table className="hm-table">
+          <table className="hm-table hm-table-responsive">
             <thead>
               <tr>
                 <th>Số phiếu thu</th>
@@ -626,17 +626,17 @@ export function BillingPage({ user }: { user: User }) {
             <tbody>
               {receipts.map((r) => (
                 <tr key={String(r.id)}>
-                  <td>
+                  <td data-label="Số phiếu thu">
                     <strong>{String(r.receiptCode)}</strong>
                     <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{formatDateVi(String(r.issuedAt))}</div>
                   </td>
-                  <td>
+                  <td data-label="Người nộp & Học viên">
                     <strong>{String(r.payerName)}</strong>
                     <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
                       {r.studentName ? `${String(r.studentName)} (${String(r.studentCode)})` : 'Chờ gắn ghi danh'}
                     </div>
                   </td>
-                  <td>
+                  <td data-label="Lớp / Trạng thái">
                     {r.classCode ? (
                       <StatusPill tone="mint">
                         {String(r.classCode)} · {String(r.enrollmentCode)}
@@ -645,16 +645,16 @@ export function BillingPage({ user }: { user: User }) {
                       <StatusPill tone="peach">Tiền chờ xử lý ({String(r.pendingFundStatus ?? 'PENDING')})</StatusPill>
                     )}
                   </td>
-                  <td>
+                  <td data-label="Hình thức & Mã NH">
                     <div>{r.paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'}</div>
                     {Boolean(r.bankReference) && (
                       <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(r.bankReference)}</span>
                     )}
                   </td>
-                  <td className="tabular">
+                  <td className="tabular" data-label="Số tiền">
                     <strong>{formatVnd(Number(r.amount))}</strong>
                   </td>
-                  <td>
+                  <td data-label="Thao tác">
                     <button type="button" className="hm-btn hm-btn-secondary hm-btn-sm" onClick={() => setSelectedReceipt(r)}>
                       Xem phiếu
                     </button>
@@ -738,7 +738,7 @@ export function PendingFundsPage() {
           <EmptyState title="Không có khoản tiền chờ xử lý nào" />
         ) : (
           <div className="hm-table-wrap">
-            <table className="hm-table">
+            <table className="hm-table hm-table-responsive">
               <thead>
                 <tr>
                   <th>Phiếu thu & Học viên</th>
@@ -751,21 +751,21 @@ export function PendingFundsPage() {
               <tbody>
                 {funds.map((f) => (
                   <tr key={String(f.id)}>
-                    <td>
+                    <td data-label="Phiếu thu & Học viên">
                       <strong>{String(f.receiptCode)}</strong> · {String(f.studentName)}
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(f.studentCode)}</div>
                     </td>
-                    <td className="tabular">
+                    <td className="tabular" data-label="Số tiền còn lại">
                       <strong>{formatVnd(Number(f.remainingBalance))}</strong>
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Gốc: {formatVnd(Number(f.originalAmount))}</div>
                     </td>
-                    <td style={{ maxWidth: 320, fontSize: 13 }}>{String(f.reason)}</td>
-                    <td>
+                    <td style={{ maxWidth: 320, fontSize: 13 }} data-label="Lý do ghi nhận">{String(f.reason)}</td>
+                    <td data-label="Trạng thái">
                       <StatusPill tone={f.status === 'PENDING' ? 'peach' : f.status === 'ALLOCATED' ? 'mint' : 'neutral'}>
                         {f.status === 'PENDING' ? 'Chờ xử lý' : f.status === 'ALLOCATED' ? 'Đã phân bổ' : 'Đã hoàn trả'}
                       </StatusPill>
                     </td>
-                    <td>
+                    <td data-label="Thao tác">
                       {f.status === 'PENDING' && (
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                           <button

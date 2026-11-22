@@ -250,14 +250,14 @@ textarea {
   top: 0;
   height: 100vh;
   overflow-y: auto;
-  padding: 22px 14px 18px;
+  padding: 16px 12px 14px;
 }
 
 .hm-brand {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 4px 10px 20px;
+  padding: 2px 10px 12px;
   color: var(--ink-1);
 }
 
@@ -279,7 +279,7 @@ textarea {
 .hm-nav-groups {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   flex: 1;
 }
 
@@ -289,13 +289,13 @@ textarea {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--ink-label);
-  padding: 0 12px 6px;
+  padding: 0 10px 4px;
 }
 
 .hm-nav-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .hm-nav-item {
@@ -303,9 +303,9 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  min-height: 42px;
-  padding: 8px 12px;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
   border-radius: var(--r-md);
   color: var(--ink-2);
   font-size: var(--fs-sm);
@@ -364,8 +364,8 @@ textarea {
 }
 
 .hm-sidebar-foot {
-  margin-top: 16px;
-  padding: 14px 10px 4px;
+  margin-top: 10px;
+  padding: 10px 10px 2px;
   border-top: 1px solid var(--border-frame);
   display: flex;
   align-items: center;
@@ -778,7 +778,7 @@ textarea {
 
 .hm-session-table-head {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1.95fr) 128px 140px 96px 20px;
+  grid-template-columns: 68px minmax(200px, 2.2fr) 126px 146px 86px 18px;
   gap: 12px;
   padding: 0 12px 10px;
   font-size: var(--fs-xs);
@@ -796,7 +796,7 @@ textarea {
 
 .hm-session-row {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1.95fr) 128px 140px 96px 20px;
+  grid-template-columns: 68px minmax(200px, 2.2fr) 126px 146px 86px 18px;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
@@ -846,6 +846,10 @@ textarea {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+
+.hm-class-cell > div {
   min-width: 0;
 }
 
@@ -1712,14 +1716,78 @@ textarea {
   flex-direction: column;
 }
 
+/* Reusable Responsive Layout Helpers */
+.hm-split-master-detail {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.hm-grid-2-uneven {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 10px;
+}
+
+.hm-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hm-grid-3-form {
+  display: grid;
+  grid-template-columns: 1.3fr 0.8fr 0.8fr;
+  gap: 10px;
+}
+
+.hm-kpi-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.hm-auto-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.hm-auto-cards-grid-sm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.hm-skill-eval-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto minmax(180px, 1.2fr);
+  gap: 12px;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-row);
+}
+
+.hm-select-responsive {
+  width: 100%;
+  max-width: 420px;
+}
+
+.hm-room-tile.selected {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
 /* ==========================================================================
-   RESPONSIVE BREAKPOINTS (1280 / 900 / 640 / 390)
+   RESPONSIVE BREAKPOINTS (1180 / 900 / 768 / 640)
    ========================================================================== */
 @media (max-width: 1180px) {
   .hm-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .hm-split-main {
+  .hm-split-main,
+  .hm-split-master-detail {
     grid-template-columns: 1fr;
   }
   .hm-rooms-strip {
@@ -1734,6 +1802,10 @@ textarea {
   .hm-sidebar {
     display: none;
   }
+  .hm-drawer-panel .hm-nav-item {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
   .hm-mobile-menu-btn {
     display: inline-flex;
   }
@@ -1747,7 +1819,7 @@ textarea {
     display: none;
   }
   .hm-breadcrumb strong {
-    max-width: 130px;
+    max-width: 160px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1769,37 +1841,8 @@ textarea {
     display: none;
   }
   .hm-content {
-    padding: 18px 16px 88px;
+    padding: 18px 16px 32px;
     gap: 18px;
-  }
-  .hm-mobile-bottom-nav {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 64px;
-    background: var(--bg-surface);
-    border-top: 1px solid var(--border-frame);
-    z-index: 30;
-    padding: 4px 6px;
-  }
-  .hm-bottom-tab {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--ink-3);
-    border-radius: var(--r-sm);
-  }
-  .hm-bottom-tab.active {
-    background: var(--brand-soft);
-    color: var(--brand-soft-fg);
   }
   .hm-public-hero,
   .hm-public-consult-split,
@@ -1808,6 +1851,9 @@ textarea {
   .hm-split-2col,
   .hm-diff-grid {
     grid-template-columns: 1fr;
+  }
+  .hm-kpi-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .hm-login-aside {
     display: none;
@@ -1822,9 +1868,103 @@ textarea {
   }
 }
 
-@media (max-width: 600px) {
-  .hm-kpi-grid {
+@media (max-width: 768px) {
+  .hm-skill-eval-row {
     grid-template-columns: 1fr;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .hm-table-responsive thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .hm-table-responsive,
+  .hm-table-responsive tbody {
+    display: block;
+    width: 100%;
+  }
+  .hm-table-responsive tbody {
+    display: grid;
+    gap: 12px;
+  }
+  .hm-table-responsive tr {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--border-frame);
+    border-radius: var(--r-md);
+    background: var(--bg-surface);
+  }
+  .hm-table-responsive tr.row-recommended {
+    background: var(--bg-active-row);
+    border-color: var(--border-brand-subtle);
+  }
+  .hm-table-responsive td {
+    display: grid;
+    gap: 4px;
+    padding: 0;
+    border-bottom: 0;
+    min-width: 0;
+    max-width: 100% !important;
+    white-space: normal !important;
+  }
+  .hm-table-responsive td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-label);
+  }
+}
+
+@media (max-width: 640px) {
+  .hm-content {
+    padding: 16px 14px calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  .hm-mobile-bottom-nav {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    min-height: 64px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-frame);
+    z-index: 30;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  .hm-bottom-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--ink-3);
+    border-radius: var(--r-sm);
+  }
+  .hm-bottom-tab.active {
+    background: var(--brand-soft);
+    color: var(--brand-soft-fg);
+  }
+  .hm-kpi-grid,
+  .hm-kpi-grid-3,
+  .hm-grid-2-uneven,
+  .hm-grid-2,
+  .hm-grid-3-form {
+    grid-template-columns: 1fr;
+  }
+  .hm-select-responsive {
+    max-width: 100%;
   }
   .hm-rooms-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
