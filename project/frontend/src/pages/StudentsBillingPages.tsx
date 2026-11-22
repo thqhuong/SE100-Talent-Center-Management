@@ -1,0 +1,859 @@
+import { useEffect, useState } from 'react';
+import { Button, Input, InputNumber, Modal, Select } from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { api, ApiError, type User } from '../api';
+import { CheckIcon, PlusIcon, UserShieldIcon, XIcon } from '../components/Icons';
+import {
+  EmptyState,
+  formatDateTimeVi,
+  formatDateVi,
+  formatVnd,
+  modeLabel,
+  NoticeBanner,
+  PageHeader,
+  SegmentedFilter,
+  StatusPill,
+} from '../components/UiPrimitives';
+
+export function StudentsPage({ user }: { user: User }) {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+
+  const [tab, setTab] = useState<'STUDENTS' | 'WAITLIST'>('STUDENTS');
+  const [q, setQ] = useState('');
+
+  // Add Student Modal
+  const [addOpen, setAddOpen] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [relationship, setRelationship] = useState('Phụ huynh');
+  const [addErr, setAddErr] = useState('');
+
+  // One-Touch Enrollment + Tuition Modal
+  const [enrollOpen, setEnrollOpen] = useState(searchParams.get('enroll') === '1');
+  const [selStudentId, setSelStudentId] = useState('');
+  const [selClassId, setSelClassId] = useState('');
+  const [payerName, setPayerName] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK_TRANSFER'>('CASH');
+  const [bankReference, setBankReference] = useState('');
+  const [receivedAmount, setReceivedAmount] = useState(2400000);
+  const [idempotencyKey, setIdempotencyKey] = useState(() => `enr-${Date.now()}`);
+  const [enrollErr, setEnrollErr] = useState('');
+  const [enrollResult, setEnrollResult] = useState<Record<string, unknown> | null>(null);
+
+  // Provision Student Account modal
+  const [provisionResult, setProvisionResult] = useState<{
+    email: string;
+    password?: string;
+    message: string;
+  } | null>(null);
+
+  const studentsQuery = useQuery({ queryKey: ['students', q], queryFn: () => api.students(q) });
+  const classesQuery = useQuery({ queryKey: ['classes'], queryFn: () => api.classes() });
+  const waitlistQuery = useQuery({ queryKey: ['waitlist'], queryFn: () => api.waitlistAndConsultations() });
+
+  const previewQuery = useQuery({
+    queryKey: ['enrollment-preview', selStudentId, selClassId],
+    queryFn: () => api.previewEnrollment(selStudentId, selClassId),
+    enabled: enrollOpen && Boolean(selStudentId) && Boolean(selClassId),
+  });
+
+  useEffect(() => {
+    if (previewQuery.data) {
+      const stu = previewQuery.data.student as Record<string, unknown>;
+      const cls = previewQuery.data.courseClass as Record<string, unknown>;
+      if (!payerName && stu?.payerSuggestion) setPayerName(String(stu.payerSuggestion));
+      if (cls?.committedTuitionFee) setReceivedAmount(Number(cls.committedTuitionFee));
+    }
+  }, [previewQuery.data, payerName]);
+
+  const addStudentMutation = useMutation({
+    mutationFn: () => api.createStudent({ fullName, contactName, phoneNumber, relationship }),
+    onSuccess: () => {
+      setAddOpen(false);
+      setFullName('');
+      setContactName('');
+      setPhoneNumber('');
+      void qc.invalidateQueries({ queryKey: ['students'] });
+    },
+    onError: (err) => setAddErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể tạo hồ sơ.'),
+  });
+
+  const confirmEnrollMutation = useMutation({
+    mutationFn: () =>
+      api.confirmEnrollment({
+        studentId: selStudentId,
+        classId: selClassId,
+        payerName,
+        receivedAmount,
+        paymentMethod,
+        bankReference: paymentMethod === 'BANK_TRANSFER' ? bankReference : undefined,
+        idempotencyKey,
+      }),
+    onSuccess: (res) => {
+      setEnrollResult(res);
+      void qc.invalidateQueries({ queryKey: ['students'] });
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['receipts'] });
+      void qc.invalidateQueries({ queryKey: ['pending-funds'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    },
+    onError: (err) => {
+      setEnrollErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể xác nhận ghi danh.');
+    },
+  });
+
+  const provisionMutation = useMutation({
+    mutationFn: (studentId: string) => api.provisionStudentAccount(studentId),
+    onSuccess: (res) => {
+      setProvisionResult({
+        email: String(res.account.email),
+        password: res.temporaryPassword,
+        message: res.message,
+      });
+      void qc.invalidateQueries({ queryKey: ['students'] });
+      void qc.invalidateQueries({ queryKey: ['accounts'] });
+    },
+  });
+
+  const students = studentsQuery.data ?? [];
+  const enrollingClasses = (classesQuery.data ?? []).filter((c) => c.status === 'ENROLLING');
+  const previewChecks = (previewQuery.data?.checks as Array<{ key: string; label: string; passed: boolean; detail: string }>) ?? [];
+
+  useEffect(() => {
+    if (!enrollOpen) return;
+    if (!selStudentId && students.length > 0) setSelStudentId(String(students[0].id));
+    if (!selClassId && enrollingClasses.length > 0) setSelClassId(String(enrollingClasses[0].id));
+  }, [enrollOpen, selStudentId, selClassId, students, enrollingClasses]);
+
+  function openEnrollModal(preStudentId = '') {
+    setEnrollResult(null);
+    setEnrollErr('');
+    setPayerName('');
+    setBankReference('');
+    setIdempotencyKey(`enr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    if (preStudentId) setSelStudentId(preStudentId);
+    else if (!selStudentId && students[0]) setSelStudentId(String(students[0].id));
+    if (!selClassId && enrollingClasses[0]) setSelClassId(String(enrollingClasses[0].id));
+    setEnrollOpen(true);
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Học viên, Tư vấn & Ghi danh một chạm"
+        subtitle="Tra cứu hồ sơ học viên, quản lý danh sách chờ, thu đủ học phí trọn khóa và cấp tài khoản cổng học viên."
+        actions={
+          <>
+            <button type="button" className="hm-btn hm-btn-secondary" onClick={() => setAddOpen(true)}>
+              <PlusIcon />
+              Thêm học viên
+            </button>
+            <button type="button" className="hm-btn hm-btn-primary" onClick={() => openEnrollModal()}>
+              <PlusIcon />
+              Ghi danh & Thu học phí
+            </button>
+          </>
+        }
+      />
+
+      <div className="hm-card">
+        <div className="hm-toolbar">
+          <SegmentedFilter
+            value={tab}
+            options={[
+              { value: 'STUDENTS', label: `Hồ sơ học viên (${students.length})` },
+              {
+                value: 'WAITLIST',
+                label: `Tư vấn & Danh sách chờ (${(waitlistQuery.data?.consultations.length ?? 0) + (waitlistQuery.data?.waitlist.length ?? 0)})`,
+              },
+            ]}
+            onChange={setTab}
+          />
+          {tab === 'STUDENTS' && (
+            <input
+              className="hm-input"
+              style={{ width: 280 }}
+              placeholder="Tìm mã HV, họ tên, số điện thoại..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          )}
+        </div>
+
+        {tab === 'STUDENTS' ? (
+          <div className="hm-table-wrap">
+            <table className="hm-table">
+              <thead>
+                <tr>
+                  <th>Học viên</th>
+                  <th>Người liên hệ chính</th>
+                  <th>Lớp đang theo học</th>
+                  <th>Tài khoản cổng HV</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.map((st) => {
+                  const contact = st.primaryContact as Record<string, unknown> | null;
+                  const activeEnrollments = (st.activeEnrollments as Array<Record<string, unknown>>) ?? [];
+                  return (
+                    <tr key={String(st.id)}>
+                      <td>
+                        <strong>{String(st.fullName)}</strong>
+                        <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(st.studentCode)}</div>
+                      </td>
+                      <td>
+                        <div>{contact ? String(contact.fullName) : '—'}</div>
+                        <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                          {contact ? `${String(contact.phoneNumber)} · ${String(contact.relationship)}` : ''}
+                        </span>
+                      </td>
+                      <td>
+                        {activeEnrollments.length === 0 ? (
+                          <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Chưa có lớp hiệu lực</span>
+                        ) : (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {activeEnrollments.map((ae) => (
+                              <StatusPill key={String(ae.enrollmentId)} tone={ae.deliveryMode === 'ONLINE' ? 'brand' : 'mint'}>
+                                {String(ae.classCode)}
+                              </StatusPill>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        {st.hasAccount ? (
+                          <StatusPill tone="mint">{String(st.accountEmail)}</StatusPill>
+                        ) : activeEnrollments.length > 0 ? (
+                          <button
+                            type="button"
+                            className="hm-btn hm-btn-secondary hm-btn-sm"
+                            onClick={() => provisionMutation.mutate(String(st.id))}
+                          >
+                            <UserShieldIcon size={14} />
+                            Cấp tài khoản
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Cần ghi danh trước</span>
+                        )}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="hm-btn hm-btn-primary hm-btn-sm"
+                          onClick={() => openEnrollModal(String(st.id))}
+                        >
+                          Ghi danh lớp
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 24 }}>
+            <div>
+              <h3 style={{ fontSize: 16, marginBottom: 10 }}>Nhu cầu tư vấn mới</h3>
+              {(waitlistQuery.data?.consultations ?? []).length === 0 ? (
+                <EmptyState title="Chưa có nhu cầu tư vấn" />
+              ) : (
+                <div className="hm-table-wrap">
+                  <table className="hm-table">
+                    <thead>
+                      <tr>
+                        <th>Học viên</th>
+                        <th>SĐT liên hệ</th>
+                        <th>Bộ môn & Khung giờ</th>
+                        <th>Ghi chú</th>
+                        <th>Trạng thái</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(waitlistQuery.data?.consultations ?? []).map((c) => (
+                        <tr key={String(c.id)}>
+                          <td>
+                            <strong>{String(c.studentName)}</strong>
+                            <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(c.studentCode)}</div>
+                          </td>
+                          <td className="tabular">{String(c.phoneNumber)}</td>
+                          <td>
+                            <strong>{String(c.subjectCode)}</strong> · {String(c.desiredLevel ?? 'Cơ bản')}
+                            <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(c.preferredTimeSlot ?? '')}</div>
+                          </td>
+                          <td style={{ maxWidth: 260, fontSize: 13 }}>{String(c.notes ?? '')}</td>
+                          <td>
+                            <StatusPill tone={c.status === 'CONSULTING' ? 'peach' : 'mint'}>{String(c.status)}</StatusPill>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h3 style={{ fontSize: 16, marginBottom: 10 }}>Danh sách chờ lớp (Waitlist)</h3>
+              {(waitlistQuery.data?.waitlist ?? []).length === 0 ? (
+                <EmptyState title="Danh sách chờ đang trống" />
+              ) : (
+                <div className="hm-table-wrap">
+                  <table className="hm-table">
+                    <thead>
+                      <tr>
+                        <th>Thứ tự</th>
+                        <th>Học viên</th>
+                        <th>Lớp mong muốn</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(waitlistQuery.data?.waitlist ?? []).map((w) => (
+                        <tr key={String(w.id)}>
+                          <td className="tabular">
+                            <strong>#{Number(w.queueOrder)}</strong>
+                          </td>
+                          <td>
+                            <strong>{String(w.studentName)}</strong>
+                            <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(w.phoneNumber)}</div>
+                          </td>
+                          <td>
+                            <strong>{String(w.classCode)}</strong> · {String(w.className)}
+                          </td>
+                          <td>
+                            <StatusPill tone={w.status === 'WAITING' ? 'cream' : w.status === 'ENROLLED' ? 'mint' : 'brand'}>
+                              {String(w.status)}
+                            </StatusPill>
+                          </td>
+                          <td>
+                            {w.status !== 'ENROLLED' && (
+                              <button
+                                type="button"
+                                className="hm-btn hm-btn-secondary hm-btn-sm"
+                                onClick={() => openEnrollModal(String(w.studentId))}
+                              >
+                                Chuyển ghi danh
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Add Student Modal */}
+      <Modal open={addOpen} onCancel={() => setAddOpen(false)} footer={null} title="Tạo hồ sơ học viên mới">
+        <div style={{ display: 'grid', gap: 12, paddingTop: 8 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Họ tên học viên *</label>
+            <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="VD: Trần Minh Tâm" />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Người đại diện / Phụ huynh</label>
+            <Input value={contactName} onChange={(e) => setContactName(e.target.value)} placeholder="Để trống nếu tự liên hệ" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số điện thoại *</label>
+              <Input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="0909 xxx xxx" />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Quan hệ</label>
+              <Input value={relationship} onChange={(e) => setRelationship(e.target.value)} />
+            </div>
+          </div>
+          {addErr && <NoticeBanner tone="coral">{addErr}</NoticeBanner>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button onClick={() => setAddOpen(false)}>Đóng</Button>
+            <Button type="primary" loading={addStudentMutation.isPending} onClick={() => addStudentMutation.mutate()}>
+              Lưu hồ sơ
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* One-Touch Enrollment + Full Tuition Modal */}
+      <Modal
+        open={enrollOpen}
+        onCancel={() => setEnrollOpen(false)}
+        footer={null}
+        width={840}
+        title="Ghi danh & Thu học phí trọn khóa một chạm"
+      >
+        {enrollResult ? (
+          <div style={{ display: 'grid', gap: 16, paddingTop: 10 }}>
+            <NoticeBanner tone={enrollResult.outcomeType === 'MOVED_TO_PENDING_FUND' ? 'peach' : 'mint'}>
+              <strong>{String(enrollResult.message)}</strong>
+            </NoticeBanner>
+            <div className="hm-context-panel">
+              {Boolean(enrollResult.enrollment) && (
+                <div>
+                  Mã ghi danh: <strong>{String((enrollResult.enrollment as Record<string, unknown>).enrollmentCode)}</strong>
+                </div>
+              )}
+              {Boolean(enrollResult.receipt) && (
+                <div>
+                  Số phiếu thu: <strong>{String((enrollResult.receipt as Record<string, unknown>).receiptCode)}</strong> ·{' '}
+                  {formatVnd(Number((enrollResult.receipt as Record<string, unknown>).amount))}
+                </div>
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              {enrollResult.outcomeType === 'MOVED_TO_PENDING_FUND' && (
+                <Button onClick={() => { setEnrollOpen(false); navigate('/app/pending-funds'); }}>
+                  Mở Tiền chờ xử lý
+                </Button>
+              )}
+              <Button type="primary" onClick={() => setEnrollOpen(false)}>
+                Hoàn tất
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="hm-split-2col" style={{ paddingTop: 10 }}>
+            <div style={{ display: 'grid', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Học viên *</label>
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  style={{ width: '100%' }}
+                  value={selStudentId || undefined}
+                  onChange={(v) => { setSelStudentId(v); setPayerName(''); }}
+                  options={students.map((s) => ({
+                    value: String(s.id),
+                    label: `${String(s.fullName)} (${String(s.studentCode)})`,
+                  }))}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Lớp đang tuyển sinh *</label>
+                <Select
+                  style={{ width: '100%' }}
+                  value={selClassId || undefined}
+                  onChange={setSelClassId}
+                  options={enrollingClasses.map((c) => ({
+                    value: String(c.id),
+                    label: `${String(c.classCode)} · ${String(c.name)} (còn ${Number(c.minRemainingSeats)} chỗ)`,
+                  }))}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Người nộp tiền *</label>
+                <Input value={payerName} onChange={(e) => setPayerName(e.target.value)} />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Hình thức thu</label>
+                  <Select
+                    style={{ width: '100%' }}
+                    value={paymentMethod}
+                    onChange={(v) => setPaymentMethod(v)}
+                    options={[
+                      { value: 'CASH', label: 'Tiền mặt tại quầy' },
+                      { value: 'BANK_TRANSFER', label: 'Chuyển khoản ngân hàng' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số tiền thực nhận (₫)</label>
+                  <InputNumber
+                    style={{ width: '100%' }}
+                    min={0}
+                    step={100000}
+                    value={receivedAmount}
+                    onChange={(v) => setReceivedAmount(Number(v ?? 0))}
+                  />
+                </div>
+              </div>
+
+              {paymentMethod === 'BANK_TRANSFER' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mã giao dịch ngân hàng *</label>
+                  <Input
+                    placeholder="VD: VCB-20261121-123456"
+                    value={bankReference}
+                    onChange={(e) => setBankReference(e.target.value)}
+                  />
+                </div>
+              )}
+
+              {enrollErr && <NoticeBanner tone="coral">{enrollErr}</NoticeBanner>}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
+                <Button onClick={() => setEnrollOpen(false)}>Đóng</Button>
+                <Button
+                  type="primary"
+                  loading={confirmEnrollMutation.isPending}
+                  onClick={() => {
+                    setEnrollErr('');
+                    confirmEnrollMutation.mutate();
+                  }}
+                >
+                  Xác nhận Ghi danh & Thu phí
+                </Button>
+              </div>
+            </div>
+
+            <aside className="hm-context-panel">
+              <strong style={{ fontSize: 15 }}>Kiểm tra 5 điều kiện giữ chỗ</strong>
+              {previewQuery.isPending ? (
+                <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>Đang kiểm tra chỗ trống...</span>
+              ) : (
+                previewChecks.map((ck) => (
+                  <div key={ck.key} className="hm-check-item">
+                    <span className={`hm-check-dot ${ck.passed ? 'pass' : 'fail'}`}>
+                      {ck.passed ? <CheckIcon size={12} /> : <XIcon size={12} />}
+                    </span>
+                    <div>
+                      <strong style={{ display: 'block', fontSize: 13 }}>{ck.label}</strong>
+                      <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{ck.detail}</span>
+                    </div>
+                  </div>
+                ))
+              )}
+              <div style={{ borderTop: '1px solid var(--border-frame)', paddingTop: 10, fontSize: 12, color: 'var(--ink-3)' }}>
+                Khóa chống thu trùng (Idempotency): <code>{idempotencyKey}</code>
+              </div>
+              {user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF' ? null : null}
+            </aside>
+          </div>
+        )}
+      </Modal>
+
+      {/* Provisioned Student Account Info Modal */}
+      <Modal
+        open={Boolean(provisionResult)}
+        onCancel={() => setProvisionResult(null)}
+        footer={null}
+        title="Thông tin tài khoản học viên vừa cấp"
+      >
+        {provisionResult && (
+          <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+            <NoticeBanner tone="mint">{provisionResult.message}</NoticeBanner>
+            <div className="hm-context-panel">
+              <div>
+                Email đăng nhập: <strong>{provisionResult.email}</strong>
+              </div>
+              {provisionResult.password && (
+                <div>
+                  Mật khẩu tạm: <strong>{provisionResult.password}</strong>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+export function BillingPage({ user }: { user: User }) {
+  const receiptsQuery = useQuery({ queryKey: ['receipts'], queryFn: () => api.receipts() });
+  const reconQuery = useQuery({ queryKey: ['reconciliation'], queryFn: () => api.reconciliationReport() });
+  const [selectedReceipt, setSelectedReceipt] = useState<Record<string, unknown> | null>(null);
+
+  const receipts = receiptsQuery.data ?? [];
+  const fin = reconQuery.data?.financialSummary as Record<string, unknown> | null | undefined;
+  const acad = reconQuery.data?.academicSummary as Record<string, unknown> | undefined;
+
+  return (
+    <>
+      <PageHeader
+        title="Học phí, Phiếu thu & Đối soát"
+        subtitle="Theo dõi chứng từ thu trọn khóa một lần và đối soát doanh thu theo phân quyền."
+      />
+
+      {user.role === 'MANAGER' && fin && (
+        <div className="hm-kpi-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+          <div className="hm-card">
+            <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>Doanh thu đã ghi danh</span>
+            <strong style={{ display: 'block', fontSize: 26, marginTop: 6 }} className="tabular">
+              {formatVnd(Number(fin.enrolledRevenue ?? 0))}
+            </strong>
+          </div>
+          <div className="hm-card">
+            <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>Số dư tiền chờ đối soát</span>
+            <strong style={{ display: 'block', fontSize: 26, marginTop: 6, color: 'var(--peach-fg)' }} className="tabular">
+              {formatVnd(Number(fin.pendingFundBalance ?? 0))}
+            </strong>
+          </div>
+          <div className="hm-card">
+            <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>Tổng ghi danh hiệu lực</span>
+            <strong style={{ display: 'block', fontSize: 26, marginTop: 6 }} className="tabular">
+              {Number(acad?.totalActiveEnrollments ?? 0)} hồ sơ
+            </strong>
+          </div>
+        </div>
+      )}
+
+      <div className="hm-card">
+        <div className="hm-card-head">
+          <div>
+            <h2>Danh sách phiếu thu học phí</h2>
+            <p>Mỗi mã giao dịch ngân hàng chỉ phát hành tối đa một chứng từ hợp lệ.</p>
+          </div>
+        </div>
+
+        <div className="hm-table-wrap">
+          <table className="hm-table">
+            <thead>
+              <tr>
+                <th>Số phiếu thu</th>
+                <th>Người nộp & Học viên</th>
+                <th>Lớp / Trạng thái</th>
+                <th>Hình thức & Mã NH</th>
+                <th>Số tiền</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {receipts.map((r) => (
+                <tr key={String(r.id)}>
+                  <td>
+                    <strong>{String(r.receiptCode)}</strong>
+                    <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{formatDateVi(String(r.issuedAt))}</div>
+                  </td>
+                  <td>
+                    <strong>{String(r.payerName)}</strong>
+                    <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                      {r.studentName ? `${String(r.studentName)} (${String(r.studentCode)})` : 'Chờ gắn ghi danh'}
+                    </div>
+                  </td>
+                  <td>
+                    {r.classCode ? (
+                      <StatusPill tone="mint">
+                        {String(r.classCode)} · {String(r.enrollmentCode)}
+                      </StatusPill>
+                    ) : (
+                      <StatusPill tone="peach">Tiền chờ xử lý ({String(r.pendingFundStatus ?? 'PENDING')})</StatusPill>
+                    )}
+                  </td>
+                  <td>
+                    <div>{r.paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'}</div>
+                    {Boolean(r.bankReference) && (
+                      <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(r.bankReference)}</span>
+                    )}
+                  </td>
+                  <td className="tabular">
+                    <strong>{formatVnd(Number(r.amount))}</strong>
+                  </td>
+                  <td>
+                    <button type="button" className="hm-btn hm-btn-secondary hm-btn-sm" onClick={() => setSelectedReceipt(r)}>
+                      Xem phiếu
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <Modal open={Boolean(selectedReceipt)} onCancel={() => setSelectedReceipt(null)} footer={null} title="Phiếu thu học phí điện tử">
+        {selectedReceipt && (
+          <div className="hm-context-panel">
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <strong>{String(selectedReceipt.receiptCode)}</strong>
+              <StatusPill tone="mint">{formatVnd(Number(selectedReceipt.amount))}</StatusPill>
+            </div>
+            <div>Người nộp: <strong>{String(selectedReceipt.payerName)}</strong></div>
+            <div>Học viên: <strong>{String(selectedReceipt.studentName ?? 'Chưa gắn lớp')}</strong></div>
+            <div>Lớp học: <strong>{String(selectedReceipt.className ?? 'Khoản tiền chờ xử lý')}</strong></div>
+            <div>Thời gian lập: {formatDateTimeVi(String(selectedReceipt.issuedAt))}</div>
+            <div>Người lập phiếu: {String(selectedReceipt.staffName)}</div>
+          </div>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+export function PendingFundsPage() {
+  const qc = useQueryClient();
+  const fundsQuery = useQuery({ queryKey: ['pending-funds'], queryFn: () => api.pendingFunds() });
+  const classesQuery = useQuery({ queryKey: ['classes'], queryFn: () => api.classes() });
+
+  const [allocTarget, setAllocTarget] = useState<Record<string, unknown> | null>(null);
+  const [targetClassId, setTargetClassId] = useState('');
+  const [refundTarget, setRefundTarget] = useState<Record<string, unknown> | null>(null);
+  const [refundReason, setRefundReason] = useState('');
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
+
+  const allocMutation = useMutation({
+    mutationFn: () => api.allocatePendingFund(String(allocTarget!.id), targetClassId),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      setAllocTarget(null);
+      void qc.invalidateQueries({ queryKey: ['pending-funds'] });
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['receipts'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    },
+    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể phân bổ.' }),
+  });
+
+  const refundMutation = useMutation({
+    mutationFn: () => api.requestPendingFundRefund(String(refundTarget!.id), refundReason),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      setRefundTarget(null);
+      setRefundReason('');
+      void qc.invalidateQueries({ queryKey: ['approvals'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    },
+    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể gửi trình duyệt.' }),
+  });
+
+  const funds = fundsQuery.data ?? [];
+  const enrollingClasses = (classesQuery.data ?? []).filter((c) => c.status === 'ENROLLING' && Number(c.minRemainingSeats) > 0);
+
+  return (
+    <>
+      <PageHeader
+        title="Tiền chờ xử lý & Phân bổ / Hoàn trả"
+        subtitle="Quản lý khoản tiền đã nhận khi lớp vừa hết chỗ cuối hoặc chuyển khoản lệch mức học phí, tránh tính trùng doanh thu."
+      />
+
+      {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
+
+      <div className="hm-card">
+        {funds.length === 0 ? (
+          <EmptyState title="Không có khoản tiền chờ xử lý nào" />
+        ) : (
+          <div className="hm-table-wrap">
+            <table className="hm-table">
+              <thead>
+                <tr>
+                  <th>Phiếu thu & Học viên</th>
+                  <th>Số tiền còn lại</th>
+                  <th>Lý do ghi nhận tiền chờ</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {funds.map((f) => (
+                  <tr key={String(f.id)}>
+                    <td>
+                      <strong>{String(f.receiptCode)}</strong> · {String(f.studentName)}
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(f.studentCode)}</div>
+                    </td>
+                    <td className="tabular">
+                      <strong>{formatVnd(Number(f.remainingBalance))}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Gốc: {formatVnd(Number(f.originalAmount))}</div>
+                    </td>
+                    <td style={{ maxWidth: 320, fontSize: 13 }}>{String(f.reason)}</td>
+                    <td>
+                      <StatusPill tone={f.status === 'PENDING' ? 'peach' : f.status === 'ALLOCATED' ? 'mint' : 'neutral'}>
+                        {f.status === 'PENDING' ? 'Chờ xử lý' : f.status === 'ALLOCATED' ? 'Đã phân bổ' : 'Đã hoàn trả'}
+                      </StatusPill>
+                    </td>
+                    <td>
+                      {f.status === 'PENDING' && (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="hm-btn hm-btn-primary hm-btn-sm"
+                            onClick={() => {
+                              setAllocTarget(f);
+                              if (enrollingClasses[0]) setTargetClassId(String(enrollingClasses[0].id));
+                            }}
+                          >
+                            Phân bổ sang lớp
+                          </button>
+                          <button
+                            type="button"
+                            className="hm-btn hm-btn-secondary hm-btn-sm"
+                            onClick={() => setRefundTarget(f)}
+                          >
+                            Trình hoàn trả
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={Boolean(allocTarget)}
+        onCancel={() => setAllocTarget(null)}
+        footer={null}
+        title="Phân bổ tiền chờ sang lớp còn chỗ"
+      >
+        {allocTarget && (
+          <div style={{ display: 'grid', gap: 14, paddingTop: 6 }}>
+            <p>
+              Học viên: <strong>{String(allocTarget.studentName)}</strong> · Số dư:{' '}
+              <strong>{formatVnd(Number(allocTarget.remainingBalance))}</strong>
+            </p>
+            <Select
+              style={{ width: '100%' }}
+              value={targetClassId || undefined}
+              onChange={setTargetClassId}
+              options={enrollingClasses.map((c) => ({
+                value: String(c.id),
+                label: `${String(c.classCode)} · ${String(c.name)} (${formatVnd(Number(c.committedTuitionFee))} · còn ${Number(c.minRemainingSeats)} chỗ)`,
+              }))}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setAllocTarget(null)}>Hủy</Button>
+              <Button type="primary" loading={allocMutation.isPending} onClick={() => allocMutation.mutate()}>
+                Xác nhận phân bổ
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(refundTarget)}
+        onCancel={() => setRefundTarget(null)}
+        footer={null}
+        title="Trình Quản lý duyệt hoàn trả tiền chờ"
+      >
+        {refundTarget && (
+          <div style={{ display: 'grid', gap: 14, paddingTop: 6 }}>
+            <p>
+              Phiếu thu <strong>{String(refundTarget.receiptCode)}</strong> · Số tiền:{' '}
+              <strong>{formatVnd(Number(refundTarget.remainingBalance))}</strong>
+            </p>
+            <Input.TextArea
+              rows={3}
+              placeholder="Nhập lý do hoàn trả theo trao đổi với phụ huynh..."
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setRefundTarget(null)}>Đóng</Button>
+              <Button type="primary" loading={refundMutation.isPending} onClick={() => refundMutation.mutate()}>
+                Gửi trình duyệt
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
+  );
+}

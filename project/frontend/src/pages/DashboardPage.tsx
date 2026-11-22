@@ -1,0 +1,534 @@
+import { useMemo, useState } from 'react';
+import { Modal } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
+import { api, ApiError, type User } from '../api';
+import {
+  AlertCircleIcon,
+  ArrowRightIcon,
+  BookIcon,
+  CalendarIcon,
+  CheckSquareIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  PlusIcon,
+  ReceiptIcon,
+  RefreshIcon,
+  RoomPianoIcon,
+  ToolIcon,
+  UsersIcon,
+  VideoIcon,
+} from '../components/Icons';
+import {
+  classTypeLabel,
+  EmptyState,
+  formatClock,
+  formatDateVi,
+  formatVnd,
+  KpiCard,
+  modeLabel,
+  NoticeBanner,
+  PageHeader,
+  SegmentedFilter,
+  StatusPill,
+  subjectColorVar,
+} from '../components/UiPrimitives';
+
+export default function DashboardPage({ user }: { user: User }) {
+  const navigate = useNavigate();
+  const [scheduleFilter, setScheduleFilter] = useState<'UPCOMING' | 'ALL'>('ALL');
+  const [meetingInfo, setMeetingInfo] = useState<{ className: string; url: string; platform: string } | null>(null);
+  const [meetingErr, setMeetingErr] = useState('');
+
+  const summaryQuery = useQuery({
+    queryKey: ['dashboard-summary', user.id],
+    queryFn: ({ signal }) => api.dashboardSummary(signal),
+  });
+
+  const data = summaryQuery.data;
+
+  const filteredTodaySessions = useMemo(() => {
+    const list = data?.todaySessions ?? [];
+    if (scheduleFilter === 'ALL') return list;
+    const nowMs = Date.now();
+    return list.filter((s) => new Date(s.endTime).getTime() >= nowMs);
+  }, [data?.todaySessions, scheduleFilter]);
+
+  async function openOnlineLink(sessionId: string) {
+    setMeetingErr('');
+    try {
+      const res = await api.meetingLink(sessionId);
+      setMeetingInfo({ className: res.className, url: res.onlineMeetingUrl, platform: res.platform });
+    } catch (err) {
+      setMeetingErr(
+        err instanceof ApiError && err.serverMessage
+          ? err.serverMessage
+          : 'Không có quyền truy cập đường dẫn phòng học này.',
+      );
+    }
+  }
+
+  if (summaryQuery.isPending) {
+    return <NoticeBanner>Đang tải tổng quan hoạt động từ máy chủ...</NoticeBanner>;
+  }
+
+  if (summaryQuery.isError || !data) {
+    return (
+      <NoticeBanner tone="coral" onRetry={() => void summaryQuery.refetch()}>
+        Chưa tải được dữ liệu tổng quan. Hãy kiểm tra kết nối máy chủ.
+      </NoticeBanner>
+    );
+  }
+
+  // STUDENT PORTAL DASHBOARD
+  if (user.role === 'STUDENT') {
+    const next = data.nextSession;
+    return (
+      <>
+        <PageHeader
+          title={`Xin chào ${user.name}!`}
+          subtitle={`Cổng học viên Harmony · ${data.dateLabel}`}
+          actions={
+            <Link to="/app/my-schedule" className="hm-btn hm-btn-primary">
+              Xem toàn bộ lịch học
+              <ArrowRightIcon />
+            </Link>
+          }
+        />
+
+        <div className="hm-kpi-grid">
+          <KpiCard
+            variant="hero"
+            label="Lớp đang theo học"
+            value={String(data.kpis.activeClassesCount ?? 0).padStart(2, '0')}
+            unit="lớp"
+            hint="Ghi danh chính thức hiệu lực"
+            icon={<BookIcon size={20} />}
+          />
+          <KpiCard
+            label="Buổi sắp tới"
+            value={data.kpis.upcomingSessionsCount ?? 0}
+            unit="buổi"
+            hint="Bao gồm lịch chính & lịch bù"
+            icon={<CalendarIcon size={18} />}
+            tone="mint"
+          />
+          <KpiCard
+            label="Quyền học bù"
+            value={data.kpis.pendingMakeupCount ?? 0}
+            unit="chờ xếp"
+            hint={`${data.kpis.scheduledMakeupCount ?? 0} buổi bù đã xác nhận`}
+            icon={<ClockIcon size={18} />}
+            tone="peach"
+          />
+          <KpiCard
+            label="Phiếu thu học phí"
+            value={data.recentReceiptsCount ?? 0}
+            unit="phiếu"
+            hint="Xem biên nhận trọn khóa"
+            icon={<ReceiptIcon size={18} />}
+            tone="brand"
+          />
+        </div>
+
+        {meetingErr && <NoticeBanner tone="coral">{meetingErr}</NoticeBanner>}
+
+        <div className="hm-card">
+          <div className="hm-card-head">
+            <div>
+              <h2>Buổi học sắp tới của bạn</h2>
+              <p>Giáo trình và liên kết phòng học trực tuyến chỉ mở cho học viên có ghi danh hoặc lịch bù hợp lệ.</p>
+            </div>
+            <Link to="/app/my-progress" className="hm-btn hm-btn-secondary hm-btn-sm">
+              Xem Hồ sơ tiến bộ
+            </Link>
+          </div>
+
+          {!next ? (
+            <EmptyState
+              title="Hiện chưa có buổi học sắp tới"
+              description="Nếu bạn mới báo nghỉ hoặc mới ghi danh, hãy kiểm tra lại danh sách lớp hoặc liên hệ Giáo vụ."
+            />
+          ) : (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 20,
+                flexWrap: 'wrap',
+                padding: '18px 20px',
+                borderRadius: 14,
+                background: 'var(--bg-active-row)',
+              }}
+            >
+              <div style={{ display: 'grid', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <StatusPill tone={next.mode === 'ONLINE' ? 'brand' : 'mint'}>
+                    {modeLabel(next.mode)}
+                  </StatusPill>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>
+                    {next.classCode} · {next.programName}
+                  </span>
+                </div>
+                <strong style={{ fontSize: 18, color: 'var(--ink-1)' }}>
+                  {formatClock(next.startsAt)} – {formatClock(next.endsAt)} · {formatDateVi(next.startsAt)}
+                </strong>
+                <span style={{ fontSize: 14, color: 'var(--ink-2)' }}>
+                  Chủ đề: <strong>{next.topicTitle}</strong> · Giảng viên {next.teacherName}
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
+                  Địa điểm: {next.location}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                {next.mode === 'ONLINE' && (
+                  <button
+                    type="button"
+                    className="hm-btn hm-btn-primary"
+                    onClick={() => void openOnlineLink(next.id)}
+                  >
+                    <VideoIcon />
+                    Vào lớp trực tuyến
+                  </button>
+                )}
+                <Link to="/app/my-schedule" className="hm-btn hm-btn-secondary">
+                  Xem giáo trình chi tiết
+                </Link>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <Modal
+          open={Boolean(meetingInfo)}
+          onCancel={() => setMeetingInfo(null)}
+          footer={null}
+          title="Đường dẫn lớp học trực tuyến"
+        >
+          {meetingInfo && (
+            <div style={{ display: 'grid', gap: 14, paddingTop: 6 }}>
+              <p>
+                Lớp: <strong>{meetingInfo.className}</strong> ({meetingInfo.platform})
+              </p>
+              <div className="hm-context-panel">
+                <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Liên kết đã xác thực quyền truy cập từ máy chủ:</span>
+                <a href={meetingInfo.url} target="_blank" rel="noreferrer" style={{ fontWeight: 700, wordBreak: 'break-all' }}>
+                  {meetingInfo.url}
+                </a>
+              </div>
+              <a href={meetingInfo.url} target="_blank" rel="noreferrer" className="hm-btn hm-btn-primary">
+                <VideoIcon />
+                Mở phòng học ngay
+              </a>
+            </div>
+          )}
+        </Modal>
+      </>
+    );
+  }
+
+  // TEACHER, ACADEMIC_STAFF, MANAGER DASHBOARD (Aligned 4-Tier Figma Layout)
+  const isFinancialVisible = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
+  const collectedMillions = data.kpis.totalTuitionCollected
+    ? (data.kpis.totalTuitionCollected / 1_000_000).toFixed(1).replace('.', ',')
+    : '0';
+  const targetPct =
+    data.kpis.totalTuitionCollected && data.kpis.monthlyTuitionTarget
+      ? Math.round((data.kpis.totalTuitionCollected / data.kpis.monthlyTuitionTarget) * 100)
+      : 0;
+
+  const sessionsList = filteredTodaySessions;
+  const rooms = data.roomsStatus ?? [];
+  const teachingCount = rooms.filter((r) => r.state === 'TEACHING').length;
+  const readyCount = rooms.filter((r) => r.state === 'READY').length;
+  const maintCount = rooms.filter((r) => r.state === 'MAINTENANCE').length;
+
+  return (
+    <>
+      <PageHeader
+        title={user.role === 'TEACHER' ? `Lịch giảng dạy hôm nay` : `Tổng quan vận hành hôm nay`}
+        subtitle={`Chào ${user.name}! ${data.dateLabel} · ${(data.todaySessions ?? []).length} buổi học tại trung tâm & trực tuyến.`}
+        actions={
+          isFinancialVisible ? (
+            <>
+              <button type="button" className="hm-btn hm-btn-secondary" onClick={() => navigate('/app/classes')}>
+                <PlusIcon />
+                Tạo lớp
+              </button>
+              <button type="button" className="hm-btn hm-btn-primary" onClick={() => navigate('/app/students?enroll=1')}>
+                <PlusIcon />
+                Ghi danh học viên mới
+              </button>
+            </>
+          ) : (
+            <button type="button" className="hm-btn hm-btn-primary" onClick={() => navigate('/app/attendance')}>
+              <CheckSquareIcon size={17} />
+              Mở sổ điểm danh
+            </button>
+          )
+        }
+      />
+
+      {/* Tier 2: 4 KPI Strip — 1 Hero Purple + 3 Crisp White Cards (no rainbow overload) */}
+      <div className="hm-kpi-grid">
+        <KpiCard
+          variant="hero"
+          label="Lớp đang hoạt động"
+          value={String(data.kpis.ongoingClassesCount ?? 0).padStart(2, '0')}
+          unit="lớp"
+          hint={`${data.kpis.enrollingClassesCount ?? 0} lớp đang tuyển sinh`}
+          icon={<RoomPianoIcon size={20} />}
+        />
+        <KpiCard
+          label="Học viên đang theo học"
+          value={data.kpis.activeStudentsCount ?? 0}
+          unit="học viên"
+          hint="Nhóm nhỏ 2–5 & Kèm 1:1"
+          icon={<UsersIcon size={18} />}
+          tone="mint"
+        />
+        {isFinancialVisible ? (
+          <KpiCard
+            label="Học phí đã thu"
+            value={collectedMillions}
+            unit="triệu ₫"
+            hint={`Đạt ${targetPct}% mục tiêu đối soát`}
+            icon={<ReceiptIcon size={18} />}
+            tone="peach"
+            progressPercent={targetPct}
+          />
+        ) : (
+          <KpiCard
+            label="Buổi dạy hôm nay"
+            value={(data.todaySessions ?? []).length}
+            unit="ca dạy"
+            hint="Chốt điểm danh & đánh giá 3 mức"
+            icon={<CalendarIcon size={18} />}
+            tone="brand"
+          />
+        )}
+        <KpiCard
+          label="Việc chờ xử lý"
+          value={data.kpis.totalActionItemsCount ?? 0}
+          unit="việc"
+          hint={`${data.kpis.pendingApprovalsCount ?? 0} yêu cầu cần duyệt`}
+          icon={<AlertCircleIcon size={18} />}
+          tone="cream"
+        />
+      </div>
+
+      {/* Tier 3: 65/35 Asymmetric Split — Today's Schedule + Action Queue */}
+      <div className="hm-split-main">
+        <section className="hm-card" style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="hm-card-head">
+            <div>
+              <h2>Lịch dạy hôm nay</h2>
+              <p>{data.dateLabel}</p>
+            </div>
+            <SegmentedFilter
+              value={scheduleFilter}
+              options={[
+                { value: 'ALL', label: `Cả ngày (${(data.todaySessions ?? []).length})` },
+                {
+                  value: 'UPCOMING',
+                  label: `Sắp tới (${(data.todaySessions ?? []).filter((s) => new Date(s.endTime).getTime() >= Date.now()).length})`,
+                },
+              ]}
+              onChange={setScheduleFilter}
+            />
+          </div>
+
+          {sessionsList.length === 0 ? (
+            <EmptyState
+              title="Không còn buổi học nào trong bộ lọc này"
+              description="Chuyển sang 'Cả ngày' hoặc xem lịch tuần đầy đủ để kiểm tra các ca tiếp theo."
+            />
+          ) : (
+            <>
+              <div className="hm-session-table-head">
+                <span>Thời gian</span>
+                <span>Lớp học</span>
+                <span>Hình thức & Sĩ số</span>
+                <span>Giảng viên</span>
+                <span>Phòng</span>
+                <span />
+              </div>
+              <div className="hm-session-rows">
+                {sessionsList.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`hm-session-row ${idx === 0 && s.status === 'SCHEDULED' ? 'highlight' : ''}`}
+                    onClick={() => navigate(`/app/attendance?sessionId=${encodeURIComponent(s.id)}`)}
+                  >
+                    <div className="hm-time-cell">
+                      <strong>{formatClock(s.startTime)}</strong>
+                      <span>{formatClock(s.endTime)}</span>
+                    </div>
+
+                    <div className="hm-class-cell">
+                      <span className="hm-subj-bar" style={{ background: subjectColorVar(s.subjectCode) }} />
+                      <div style={{ minWidth: 0 }}>
+                        <strong>{s.className}</strong>
+                        <span>
+                          {classTypeLabel(s.classType)} · Buổi {s.sessionNumber}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="hm-mode-cell">
+                      <StatusPill tone={s.deliveryMode === 'ONLINE' ? 'brand' : 'mint'}>
+                        {modeLabel(s.deliveryMode)}
+                      </StatusPill>
+                      <small>
+                        {s.occupiedSeats}/{s.effectiveCapacity} chỗ đàn
+                      </small>
+                    </div>
+
+                    <div className="hm-teacher-cell">{s.teacherName}</div>
+
+                    <div className="hm-room-cell">
+                      <strong>{s.roomCode}</strong>
+                      <span style={{ color: s.status === 'LOCKED' ? 'var(--ink-3)' : 'var(--mint-fg)' }}>
+                        {s.status === 'LOCKED' ? 'Đã chốt' : 'Sẵn sàng'}
+                      </span>
+                    </div>
+
+                    <ChevronRightIcon size={16} style={{ color: 'var(--ink-3)' }} />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="hm-card-foot" style={{ marginTop: 'auto' }}>
+            <span />
+            <Link to="/app/schedule" className="hm-btn-link">
+              Xem toàn bộ lịch học
+              <ArrowRightIcon />
+            </Link>
+          </div>
+        </section>
+
+        <section className="hm-card" style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="hm-card-head">
+            <div>
+              <h2>Cần bạn xử lý</h2>
+              <p>Một chút sắp xếp, cả ngày nhịp nhàng.</p>
+            </div>
+            <StatusPill tone="peach">{data.kpis.totalActionItemsCount ?? 0} việc</StatusPill>
+          </div>
+
+          <div className="hm-action-list">
+            <div className="hm-action-item">
+              <span className="hm-icon-tile tone-brand">
+                <CheckSquareIcon />
+              </span>
+              <div className="hm-action-item-body">
+                <strong>{data.actionQueue?.pendingApprovalsCount ?? 0} yêu cầu chờ duyệt</strong>
+                <p>Sửa điểm danh/nhận xét sau chốt, mở lớp, hoàn trả</p>
+                <Link to="/app/approvals" className="hm-btn-link" style={{ marginTop: 4 }}>
+                  Duyệt ngay <ArrowRightIcon size={13} />
+                </Link>
+              </div>
+            </div>
+
+            {isFinancialVisible && (
+              <div className="hm-action-item">
+                <span className="hm-icon-tile tone-peach">
+                  <ReceiptIcon />
+                </span>
+                <div className="hm-action-item-body">
+                  <strong>{data.actionQueue?.pendingFundsCount ?? 0} khoản tiền chờ đối soát</strong>
+                  <p>
+                    Tổng tiền:{' '}
+                    <span className="tabular">{formatVnd(data.actionQueue?.pendingFundTotal ?? 0)}</span>
+                  </p>
+                  <Link to="/app/pending-funds" className="hm-btn-link tone-peach" style={{ marginTop: 4 }}>
+                    Đối soát <ArrowRightIcon size={13} />
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            <div className="hm-action-item">
+              <span className="hm-icon-tile tone-coral">
+                <ToolIcon />
+              </span>
+              <div className="hm-action-item-body">
+                <strong>{data.actionQueue?.maintenanceRoomsCount ?? 0} phòng đang kiểm tra thiết bị</strong>
+                <p>{data.actionQueue?.openTasksCount ?? 0} nhắc việc học vụ đang mở</p>
+                <Link to="/app/rooms" className="hm-btn-link tone-coral" style={{ marginTop: 4 }}>
+                  Kiểm tra <ArrowRightIcon size={13} />
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <div className="hm-card-foot" style={{ marginTop: 'auto' }}>
+            <span>Đồng bộ trực tiếp PostgreSQL</span>
+            <button
+              type="button"
+              className="hm-btn-link"
+              onClick={() => void summaryQuery.refetch()}
+              title="Làm mới số liệu"
+            >
+              <RefreshIcon size={14} />
+              Làm mới
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {/* Tier 4: Live Room Capacity Strip */}
+      <section className="hm-card">
+        <div className="hm-card-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 22, flexWrap: 'wrap' }}>
+            <h2>Phòng đàn lúc này</h2>
+            <div className="hm-rooms-legend">
+              <span className="hm-legend-dot">
+                <i style={{ background: 'var(--brand)' }} /> {teachingCount} đang dạy
+              </span>
+              <span className="hm-legend-dot">
+                <i style={{ background: 'var(--mint-accent)' }} /> {readyCount} sẵn sàng
+              </span>
+              <span className="hm-legend-dot">
+                <i style={{ background: 'var(--peach-accent)' }} /> {maintCount} cần kiểm tra
+              </span>
+            </div>
+          </div>
+          {isFinancialVisible && (
+            <Link to="/app/rooms" className="hm-btn-link">
+              Quản lý phòng <ArrowRightIcon size={13} />
+            </Link>
+          )}
+        </div>
+
+        <div className="hm-rooms-strip">
+          {rooms.map((room) => (
+            <button
+              key={room.id}
+              type="button"
+              className={`hm-room-tile state-${room.state}`}
+              onClick={() => isFinancialVisible && navigate('/app/rooms')}
+            >
+              <div>
+                <strong>{room.roomCode}</strong>
+                <span>
+                  {room.state === 'TEACHING' && room.untilTime
+                    ? `Đang dạy · đến ${formatClock(room.untilTime)}`
+                    : room.state === 'MAINTENANCE'
+                      ? 'Đang kiểm tra đàn'
+                      : 'Sẵn sàng đón lớp'}
+                </span>
+              </div>
+              <RoomPianoIcon size={18} />
+            </button>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}

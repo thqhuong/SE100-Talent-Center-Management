@@ -1,3 +1,5 @@
+import { Injectable } from '@nestjs/common';
+
 /**
  * Subsystem 1 & 2: Room & Instrument Effective Capacity Domain Service
  * Implements the music-center capacity rules from Section 2.5b & 2.9.1 of SE100 Report v7.
@@ -22,6 +24,7 @@ export interface SessionSeatAvailability {
   explanation: string;
 }
 
+@Injectable()
 export class RoomCapacityService {
   /**
    * Tính sức chứa sử dụng được (Effective Capacity) và số chỗ còn lại của một buổi học.

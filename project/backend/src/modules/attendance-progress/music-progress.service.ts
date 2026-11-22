@@ -1,3 +1,5 @@
+import { Injectable } from '@nestjs/common';
+
 /**
  * Subsystem 4: Music Progress Profile & Attendance Domain Service
  * Implements rules from Section 2.8 & supporting_analysis.md of SE100 Report v7:
@@ -35,6 +37,7 @@ export interface SkillProgressSummaryItem {
   history: SkillAssessmentRecord[];
 }
 
+@Injectable()
 export class MusicProgressService {
   /**
    * Kiểm tra điều kiện trước khi cho phép Giảng viên lưu đánh giá kỹ năng trong buổi học.

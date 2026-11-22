@@ -1,0 +1,919 @@
+import { useEffect, useState } from 'react';
+import { Button, Input, Modal, Select } from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { api, ApiError, type SkillLevel, type User } from '../api';
+import { CheckIcon, PlusIcon, XIcon } from '../components/Icons';
+import {
+  classTypeLabel,
+  EmptyState,
+  formatClock,
+  formatDateTimeVi,
+  formatDateVi,
+  modeLabel,
+  NoticeBanner,
+  PageHeader,
+  SegmentedFilter,
+  StatusPill,
+} from '../components/UiPrimitives';
+
+const LEVEL_OPTIONS: Array<{ value: SkillLevel; label: string }> = [
+  { value: 'NOT_ASSESSED', label: 'Chưa đánh giá' },
+  { value: 'PRACTICING', label: 'Đang luyện' },
+  { value: 'ACHIEVED', label: 'Đạt' },
+];
+
+export function AttendancePage({ user }: { user: User }) {
+  const [searchParams] = useSearchParams();
+  const qc = useQueryClient();
+
+  const sessionsQuery = useQuery({ queryKey: ['weekly-schedule', 'att'], queryFn: () => api.weeklySchedule() });
+  const [selectedSessionId, setSelectedSessionId] = useState(searchParams.get('sessionId') ?? '');
+
+  useEffect(() => {
+    const qId = searchParams.get('sessionId');
+    if (qId) setSelectedSessionId(qId);
+    else if (!selectedSessionId && (sessionsQuery.data ?? []).length > 0) {
+      setSelectedSessionId(String(sessionsQuery.data![0].id));
+    }
+  }, [searchParams, sessionsQuery.data, selectedSessionId]);
+
+  const rosterQuery = useQuery({
+    queryKey: ['session-roster', selectedSessionId],
+    queryFn: () => api.sessionRoster(selectedSessionId),
+    enabled: Boolean(selectedSessionId),
+  });
+
+  const [draftEntries, setDraftEntries] = useState<
+    Array<{
+      studentId: string;
+      studentName: string;
+      studentCode: string;
+      enrollmentId: string;
+      entryType: string;
+      makeupBookingId: string | null;
+      hasValidLeaveNotice: boolean;
+      leaveReason: string | null;
+      status: 'PRESENT' | 'ABSENT';
+      note: string;
+      assessments: Array<{
+        skillReferenceId: string;
+        skillName: string;
+        practiceSegment: string;
+        level: SkillLevel;
+        comment: string;
+      }>;
+    }>
+  >([]);
+
+  useEffect(() => {
+    if (!rosterQuery.data) return;
+    const rows = rosterQuery.data.roster.map((r) => ({
+      studentId: String(r.studentId),
+      studentName: String(r.studentName),
+      studentCode: String(r.studentCode),
+      enrollmentId: String(r.enrollmentId),
+      entryType: String(r.entryType),
+      makeupBookingId: r.makeupBookingId ? String(r.makeupBookingId) : null,
+      hasValidLeaveNotice: Boolean(r.hasValidLeaveNotice),
+      leaveReason: r.leaveReason ? String(r.leaveReason) : null,
+      status: (r.attendanceStatus === 'ABSENT' ? 'ABSENT' : 'PRESENT') as 'PRESENT' | 'ABSENT',
+      note: String(r.attendanceNote ?? ''),
+      assessments: ((r.assessments as Array<Record<string, unknown>>) ?? []).map((a) => ({
+        skillReferenceId: String(a.skillReferenceId),
+        skillName: String(a.skillName),
+        practiceSegment: String(a.practiceSegment ?? ''),
+        level: (String(a.level ?? 'NOT_ASSESSED') as SkillLevel),
+        comment: String(a.comment ?? ''),
+      })),
+    }));
+    setDraftEntries(rows);
+  }, [rosterQuery.data]);
+
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
+  const [editModalStudent, setEditModalStudent] = useState<{ studentId: string; studentName: string; currentStatus: string } | null>(null);
+  const [editProposedStatus, setEditProposedStatus] = useState<'PRESENT' | 'ABSENT'>('PRESENT');
+  const [editReason, setEditReason] = useState('');
+
+  const lockMutation = useMutation({
+    mutationFn: () =>
+      api.lockAttendance(
+        selectedSessionId,
+        draftEntries.map((e) => ({
+          studentId: e.studentId,
+          enrollmentId: e.enrollmentId,
+          makeupBookingId: e.makeupBookingId,
+          status: e.status,
+          note: e.note,
+          assessments: e.status === 'ABSENT' ? [] : e.assessments,
+        })),
+      ),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      void qc.invalidateQueries({ queryKey: ['session-roster', selectedSessionId] });
+      void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    },
+    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể chốt điểm danh.' }),
+  });
+
+  const requestEditMutation = useMutation({
+    mutationFn: () =>
+      api.requestPostLockEdit(selectedSessionId, {
+        editKind: 'ATTENDANCE',
+        studentId: editModalStudent!.studentId,
+        proposedStatus: editProposedStatus,
+        reason: editReason,
+      }),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      setEditModalStudent(null);
+      setEditReason('');
+      void qc.invalidateQueries({ queryKey: ['approvals'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    },
+    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không gửi được đề nghị sửa.' }),
+  });
+
+  const session = rosterQuery.data?.session;
+  const isLocked = session?.status === 'LOCKED';
+  const canLock = user.role === 'TEACHER' || user.role === 'MANAGER';
+
+  return (
+    <>
+      <PageHeader
+        title="Điểm danh & Đánh giá tiến bộ buổi học"
+        subtitle="Chốt Có mặt/Vắng và đánh giá 3 mức (Chưa đánh giá · Đang luyện · Đạt); học viên vắng không phát sinh đánh giá."
+      />
+
+      {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
+
+      <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
+        <div className="hm-toolbar" style={{ marginBottom: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13.5, fontWeight: 600 }}>Chọn buổi học:</span>
+            <Select
+              style={{ width: 420, maxWidth: '100%' }}
+              value={selectedSessionId || undefined}
+              onChange={(v) => { setSelectedSessionId(v); setFeedback(null); }}
+              options={(sessionsQuery.data ?? []).map((s) => ({
+                value: String(s.id),
+                label: `${String(s.classCode)} · Buổi ${Number(s.sessionNumber)} (${formatClock(String(s.startTime))} ${formatDateVi(String(s.startTime))}) [${s.status === 'LOCKED' ? 'Đã chốt' : 'Mở'}]`,
+              }))}
+            />
+          </div>
+          {session && (
+            <StatusPill tone={isLocked ? 'neutral' : 'mint'}>
+              {isLocked ? 'Buổi học đã chốt sổ' : 'Sẵn sàng điểm danh'}
+            </StatusPill>
+          )}
+        </div>
+
+        {session && (
+          <div className="hm-context-panel" style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div>
+              <strong>
+                {String(session.className)} · Buổi {Number(session.sessionNumber)} ({String(session.topicTitle)})
+              </strong>
+              <div style={{ fontSize: 13, color: 'var(--ink-3)', marginTop: 2 }}>
+                {formatClock(String(session.startTime))} – {formatClock(String(session.endTime))} · {formatDateVi(String(session.startTime))} · {String(session.roomName)} · GV: {String(session.teacherName)}
+              </div>
+            </div>
+            {canLock && !isLocked && draftEntries.length > 0 && (
+              <Button type="primary" loading={lockMutation.isPending} onClick={() => lockMutation.mutate()}>
+                Chốt điểm danh & Lưu tiến bộ
+              </Button>
+            )}
+          </div>
+        )}
+
+        {rosterQuery.isPending ? (
+          <NoticeBanner>Đang tải danh sách học viên buổi học...</NoticeBanner>
+        ) : rosterQuery.isError ? (
+          <NoticeBanner tone="coral">Bạn không có quyền truy cập buổi học này hoặc chưa tải được dữ liệu.</NoticeBanner>
+        ) : draftEntries.length === 0 ? (
+          <EmptyState title="Buổi học chưa có học viên ghi danh" />
+        ) : (
+          <div style={{ display: 'grid', gap: 14 }}>
+            {draftEntries.map((entry, idx) => (
+              <div
+                key={entry.studentId}
+                style={{
+                  border: '1px solid var(--border-frame)',
+                  borderRadius: 14,
+                  padding: '16px 18px',
+                  background: entry.status === 'ABSENT' ? 'var(--bg-canvas)' : 'var(--bg-surface)',
+                  display: 'grid',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 16 }}>{entry.studentName}</strong>
+                    <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{entry.studentCode}</span>
+                    {entry.entryType === 'MAKEUP' && <StatusPill tone="brand">Học bù</StatusPill>}
+                    {entry.hasValidLeaveNotice && <StatusPill tone="peach">Đã báo nghỉ ≥24h</StatusPill>}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <SegmentedFilter
+                      value={entry.status}
+                      options={[
+                        { value: 'PRESENT', label: 'Có mặt' },
+                        { value: 'ABSENT', label: 'Vắng mặt' },
+                      ]}
+                      onChange={(nextStatus) => {
+                        if (isLocked) return;
+                        setDraftEntries((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, status: nextStatus } : item)),
+                        );
+                      }}
+                    />
+
+                    {isLocked && canLock && (
+                      <button
+                        type="button"
+                        className="hm-btn hm-btn-secondary hm-btn-sm"
+                        onClick={() => {
+                          setEditModalStudent({
+                            studentId: entry.studentId,
+                            studentName: entry.studentName,
+                            currentStatus: entry.status,
+                          });
+                          setEditProposedStatus(entry.status === 'ABSENT' ? 'PRESENT' : 'ABSENT');
+                        }}
+                      >
+                        Đề nghị sửa sau chốt
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {entry.status === 'ABSENT' ? (
+                  <NoticeBanner tone="cream">
+                    Học viên Vắng mặt không phát sinh đánh giá tiến bộ.{' '}
+                    {entry.leaveReason ? `Lý do báo nghỉ: "${entry.leaveReason}".` : ''}
+                  </NoticeBanner>
+                ) : (
+                  <div style={{ display: 'grid', gap: 10 }}>
+                    {entry.assessments.map((sk, skIdx) => (
+                      <div
+                        key={sk.skillReferenceId}
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'minmax(180px, 1fr) auto minmax(180px, 1.2fr)',
+                          gap: 12,
+                          alignItems: 'center',
+                          paddingTop: 8,
+                          borderTop: '1px solid var(--border-row)',
+                        }}
+                      >
+                        <div>
+                          <strong style={{ fontSize: 13.5 }}>{sk.skillName}</strong>
+                          <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{sk.practiceSegment}</div>
+                        </div>
+
+                        <div className="hm-level-group">
+                          {LEVEL_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              disabled={isLocked}
+                              className={`hm-level-btn ${sk.level === opt.value ? `active-${opt.value}` : ''}`}
+                              onClick={() => {
+                                setDraftEntries((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx
+                                      ? {
+                                          ...item,
+                                          assessments: item.assessments.map((a, ai) =>
+                                            ai === skIdx ? { ...a, level: opt.value } : a,
+                                          ),
+                                        }
+                                      : item,
+                                  ),
+                                );
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <Input
+                          disabled={isLocked}
+                          placeholder="Nhận xét chuyên môn ngắn..."
+                          value={sk.comment}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraftEntries((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? {
+                                      ...item,
+                                      assessments: item.assessments.map((a, ai) =>
+                                        ai === skIdx ? { ...a, comment: val } : a,
+                                      ),
+                                    }
+                                  : item,
+                              ),
+                            );
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={Boolean(editModalStudent)}
+        onCancel={() => setEditModalStudent(null)}
+        footer={null}
+        title="Gửi đề nghị sửa điểm danh sau chốt"
+      >
+        {editModalStudent && (
+          <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+            <p>
+              Học viên: <strong>{editModalStudent.studentName}</strong> (hiện tại: {editModalStudent.currentStatus === 'ABSENT' ? 'Vắng mặt' : 'Có mặt'})
+            </p>
+            <div>
+              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Đề nghị chuyển sang</label>
+              <Select
+                style={{ width: '100%' }}
+                value={editProposedStatus}
+                onChange={setEditProposedStatus}
+                options={[
+                  { value: 'PRESENT', label: 'Có mặt (sẽ thu hồi quyền học bù chưa dùng nếu có)' },
+                  { value: 'ABSENT', label: 'Vắng mặt' },
+                ]}
+              />
+            </div>
+            <Input.TextArea
+              rows={3}
+              placeholder="Nêu rõ lý do cần Quản lý phê duyệt..."
+              value={editReason}
+              onChange={(e) => setEditReason(e.target.value)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setEditModalStudent(null)}>Hủy</Button>
+              <Button type="primary" loading={requestEditMutation.isPending} onClick={() => requestEditMutation.mutate()}>
+                Gửi Quản lý duyệt
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+export function ProgressPage() {
+  const enrollmentsQuery = useQuery({ queryKey: ['enrollments-list'], queryFn: () => api.enrollments() });
+  const [selEnrollmentId, setSelEnrollmentId] = useState('');
+
+  const list = enrollmentsQuery.data ?? [];
+  const activeId = selEnrollmentId || (list[0] ? String(list[0].id) : '');
+
+  const progQuery = useQuery({
+    queryKey: ['enrollment-progress', activeId],
+    queryFn: () => api.enrollmentProgress(activeId),
+    enabled: Boolean(activeId),
+  });
+
+  const LEVEL_BADGE: Record<string, { label: string; tone: 'neutral' | 'cream' | 'mint' }> = {
+    NOT_ASSESSED: { label: 'Chưa đánh giá', tone: 'neutral' },
+    PRACTICING: { label: 'Đang luyện', tone: 'cream' },
+    ACHIEVED: { label: 'Đạt', tone: 'mint' },
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Hồ sơ tiến bộ âm nhạc theo khóa"
+        subtitle="Tổng hợp mức gần nhất đã chốt theo ngày buổi học thực tế (kể cả buổi học bù) và lịch sử đánh giá."
+      />
+
+      <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
+        <div className="hm-toolbar" style={{ marginBottom: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13.5, fontWeight: 600 }}>Chọn hồ sơ ghi danh:</span>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 420, maxWidth: '100%' }}
+              value={activeId || undefined}
+              onChange={setSelEnrollmentId}
+              options={list.map((e) => ({
+                value: String(e.id),
+                label: `${String(e.studentName)} (${String(e.studentCode)}) · ${String(e.classCode)}`,
+              }))}
+            />
+          </div>
+          {progQuery.data && (
+            <StatusPill tone="brand">
+              {String(progQuery.data.enrollment.programName)} · {String(progQuery.data.enrollment.enrollmentCode)}
+            </StatusPill>
+          )}
+        </div>
+
+        {progQuery.isPending ? (
+          <NoticeBanner>Đang tổng hợp hồ sơ tiến bộ...</NoticeBanner>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+            {(progQuery.data?.summary ?? []).map((item) => {
+              const badge = LEVEL_BADGE[String(item.currentLevel)] ?? LEVEL_BADGE.NOT_ASSESSED;
+              const history = (item.history as Array<Record<string, unknown>>) ?? [];
+              return (
+                <div key={String(item.skillReferenceId)} className="hm-context-panel">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <strong style={{ fontSize: 15 }}>{String(item.skillName)}</strong>
+                    <StatusPill tone={badge.tone}>{badge.label}</StatusPill>
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--ink-2)' }}>
+                    Bài/đoạn luyện: <strong>{String(item.currentPracticeSegment)}</strong>
+                  </div>
+                  <p style={{ fontSize: 13, color: 'var(--ink-3)' }}>{String(item.latestComment ?? '')}</p>
+                  {history.length > 0 && (
+                    <div style={{ borderTop: '1px solid var(--border-frame)', paddingTop: 10, display: 'grid', gap: 6 }}>
+                      <strong style={{ fontSize: 12, color: 'var(--ink-label)' }}>LỊCH SỬ GHI NHẬN ({history.length})</strong>
+                      {history.map((h) => (
+                        <div key={String(h.assessmentId)} style={{ fontSize: 12, color: 'var(--ink-2)' }}>
+                          • {formatDateVi(String(h.actualSessionStartTime))} ({String(h.actualClassCode)} · Buổi {Number(h.sessionNumber)}):{' '}
+                          <strong>{LEVEL_BADGE[String(h.level)]?.label}</strong> — {String(h.comment ?? '')}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+const CRITERIA_LABELS = [
+  ['c1_subjectAndLevel', '1. Bộ môn & Cấp độ'],
+  ['c2_equivalentTopic', '2. Chủ đề'],
+  ['c3_matchingClassType', '3. Hình thức'],
+  ['c4_roomAndSeatCapacity', '4. Chỗ đàn'],
+  ['c5_noStudentScheduleConflict', '5. Không trùng lịch'],
+  ['c6_durationAndWithinExpiry', '6. Thời lượng & Hạn'],
+] as const;
+
+export function MakeupPage() {
+  const qc = useQueryClient();
+  const [tab, setTab] = useState<'ASSISTANT' | 'LEAVES'>('ASSISTANT');
+  const [selectedRightId, setSelectedRightId] = useState('');
+
+  // Record Leave Modal
+  const [leaveModal, setLeaveModal] = useState(false);
+  const [leaveEnrollmentId, setLeaveEnrollmentId] = useState('');
+  const [leaveSessionId, setLeaveSessionId] = useState('');
+  const [leaveReportedAt, setLeaveReportedAt] = useState(() => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
+  const [leaveChannel, setLeaveChannel] = useState('Zalo phụ huynh');
+  const [leaveReason, setLeaveReason] = useState('');
+
+  // Private 1:1 Makeup Modal
+  const [privateModalRight, setPrivateModalRight] = useState<Record<string, unknown> | null>(null);
+  const [privTeacherId, setPrivTeacherId] = useState('');
+  const [privRoomId, setPrivRoomId] = useState('');
+  const [privStart, setPrivStart] = useState(() => {
+    const d = new Date(Date.now() + 2 * 24 * 3600_000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T14:00`;
+  });
+
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral' | 'peach'; text: string } | null>(null);
+
+  const rightsQuery = useQuery({ queryKey: ['makeup-rights'], queryFn: () => api.makeupRights() });
+  const leavesQuery = useQuery({ queryKey: ['leave-requests'], queryFn: () => api.leaveRequests() });
+  const enrollmentsQuery = useQuery({ queryKey: ['enrollments-list'], queryFn: () => api.enrollments() });
+  const scheduleQuery = useQuery({ queryKey: ['weekly-schedule', 'makeup'], queryFn: () => api.weeklySchedule() });
+  const catalogQuery = useQuery({ queryKey: ['catalog-overview'], queryFn: () => api.catalogOverview() });
+  const roomsQuery = useQuery({ queryKey: ['rooms'], queryFn: () => api.rooms() });
+
+  const rights = rightsQuery.data ?? [];
+  const activeRightId =
+    selectedRightId ||
+    (rights.find((r) => r.status === 'PENDING_SLOT' && r.classType === 'GROUP')?.id as string) ||
+    (rights.find((r) => r.status === 'PENDING_SLOT')?.id as string) ||
+    (rights[0]?.id as string) ||
+    '';
+
+  const candidatesQuery = useQuery({
+    queryKey: ['makeup-candidates', activeRightId],
+    queryFn: () => api.makeupCandidates(activeRightId),
+    enabled: Boolean(activeRightId),
+  });
+
+  const confirmMutation = useMutation({
+    mutationFn: (targetSessionId: string) => api.confirmMakeup(activeRightId, targetSessionId),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
+      void qc.invalidateQueries({ queryKey: ['makeup-candidates', activeRightId] });
+      void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['me-schedule'] });
+    },
+    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể xếp lịch bù.' }),
+  });
+
+  const privateMutation = useMutation({
+    mutationFn: () =>
+      api.createPrivateMakeupSession(String(privateModalRight!.id), {
+        teacherId: privTeacherId,
+        roomId: privRoomId,
+        startTime: new Date(privStart).toISOString(),
+      }),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      setPrivateModalRight(null);
+      void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
+      void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+    },
+    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không tạo được buổi bù 1:1.' }),
+  });
+
+  const leaveMutation = useMutation({
+    mutationFn: () =>
+      api.createLeaveRequest({
+        enrollmentId: leaveEnrollmentId,
+        originalSessionId: leaveSessionId,
+        reportedAt: new Date(leaveReportedAt).toISOString(),
+        contactChannel: leaveChannel,
+        reason: leaveReason,
+      }),
+    onSuccess: (res) => {
+      setFeedback({ tone: res.meetsThreshold ? 'mint' : 'peach', text: res.message });
+      setLeaveModal(false);
+      setLeaveReason('');
+      void qc.invalidateQueries({ queryKey: ['leave-requests'] });
+    },
+    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không lưu được đơn báo nghỉ.' }),
+  });
+
+  const activeRight = candidatesQuery.data?.makeupRight;
+  const candidates = candidatesQuery.data?.candidates ?? [];
+  const enrollments = enrollmentsQuery.data ?? [];
+  const allSessions = scheduleQuery.data ?? [];
+  const teachers = (catalogQuery.data?.teachers ?? []) as Array<Record<string, unknown>>;
+  const rooms = (roomsQuery.data ?? []) as Array<Record<string, unknown>>;
+
+  const selectedEnrollment = enrollments.find((e) => e.id === leaveEnrollmentId);
+  const matchingSessions = selectedEnrollment
+    ? allSessions.filter((s) => s.classId === selectedEnrollment.classId && s.status === 'SCHEDULED')
+    : [];
+
+  return (
+    <>
+      <PageHeader
+        title="Báo nghỉ & Trợ lý học bù (6 tiêu chí)"
+        subtitle="Lọc phương án ghép lớp cùng hình thức & chủ đề với giải thích rõ ràng, hoặc xếp buổi bù riêng cho lớp kèm 1:1."
+        actions={
+          <button
+            type="button"
+            className="hm-btn hm-btn-primary"
+            onClick={() => {
+              if (!leaveEnrollmentId && enrollments[0]) setLeaveEnrollmentId(String(enrollments[0].id));
+              setLeaveModal(true);
+            }}
+          >
+            <PlusIcon />
+            Tiếp nhận báo nghỉ
+          </button>
+        }
+      />
+
+      {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
+
+      <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
+        <SegmentedFilter
+          value={tab}
+          options={[
+            { value: 'ASSISTANT', label: `Quyền & Trợ lý học bù (${rights.length})` },
+            { value: 'LEAVES', label: `Lịch sử báo nghỉ (${(leavesQuery.data ?? []).length})` },
+          ]}
+          onChange={setTab}
+        />
+
+        {tab === 'ASSISTANT' ? (
+          <div style={{ display: 'grid', gap: 20 }}>
+            <div className="hm-table-wrap">
+              <table className="hm-table">
+                <thead>
+                  <tr>
+                    <th>Học viên & Lớp gốc</th>
+                    <th>Chủ đề vắng</th>
+                    <th>Hạn quyền bù</th>
+                    <th>Trạng thái</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rights.map((r) => {
+                    const st = String(r.status);
+                    const booking = r.confirmedBooking as Record<string, unknown> | null;
+                    return (
+                      <tr key={String(r.id)} className={activeRightId === r.id ? 'row-recommended' : ''}>
+                        <td>
+                          <strong>{String(r.studentName)}</strong> ({String(r.studentCode)})
+                          <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                            {String(r.classCode)} · {classTypeLabel(String(r.classType))} · {modeLabel(String(r.deliveryMode))}
+                          </div>
+                        </td>
+                        <td>
+                          <strong>{String(r.originalTopicTitle)}</strong>
+                          <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                            {String(r.originalTopicCode)} · Buổi {Number(r.originalSessionNumber)}
+                          </div>
+                        </td>
+                        <td className="tabular">{formatDateVi(String(r.expiresAt))}</td>
+                        <td>
+                          <StatusPill
+                            tone={
+                              st === 'PENDING_SLOT'
+                                ? 'peach'
+                                : st === 'SCHEDULED' || st === 'USED'
+                                  ? 'mint'
+                                  : 'coral'
+                            }
+                          >
+                            {st === 'PENDING_SLOT'
+                              ? 'Chờ xếp lịch'
+                              : st === 'SCHEDULED'
+                                ? 'Đã xếp lịch'
+                                : st === 'REVOKED'
+                                  ? 'Đã thu hồi'
+                                  : st}
+                          </StatusPill>
+                          {booking && (
+                            <div style={{ fontSize: 12, color: 'var(--mint-fg)', marginTop: 4 }}>
+                              {String(booking.targetClassCode)} · {formatClock(String(booking.targetStartTime))} {formatDateVi(String(booking.targetStartTime))}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="hm-btn hm-btn-secondary hm-btn-sm"
+                              onClick={() => setSelectedRightId(String(r.id))}
+                            >
+                              Soi 6 tiêu chí
+                            </button>
+                            {st === 'PENDING_SLOT' && r.classType === 'ONE_ON_ONE' && (
+                              <button
+                                type="button"
+                                className="hm-btn hm-btn-primary hm-btn-sm"
+                                onClick={() => {
+                                  setPrivateModalRight(r);
+                                  if (teachers[0]) setPrivTeacherId(String(teachers[0].id));
+                                  if (rooms[0]) setPrivRoomId(String(rooms[0].id));
+                                }}
+                              >
+                                Xếp bù 1:1 riêng
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {activeRight && (
+              <div className="hm-context-panel" style={{ gap: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                  <div>
+                    <strong style={{ fontSize: 16 }}>
+                      Trợ lý học bù · {String(activeRight.studentName)} ({String(activeRight.classCode)})
+                    </strong>
+                    <div style={{ fontSize: 13, color: 'var(--ink-3)', marginTop: 2 }}>
+                      Đối chiếu chủ đề <strong>{String(activeRight.originalTopicCode)}</strong> · {String(activeRight.originalTopicTitle)} · {modeLabel(String(activeRight.deliveryMode))} · Hạn {formatDateVi(String(activeRight.expiresAt))}
+                    </div>
+                  </div>
+                  <StatusPill tone="brand">Tất cả buổi tương lai được kiểm tra sức chứa & xung đột</StatusPill>
+                </div>
+
+                {candidates.length === 0 ? (
+                  <EmptyState title="Chưa có buổi học tương lai nào để đối chiếu" />
+                ) : (
+                  <div style={{ display: 'grid', gap: 10 }}>
+                    {candidates.map((c) => {
+                      const criteria = c.criteriaResults as Record<string, boolean>;
+                      const isElig = Boolean(c.isEligible);
+                      return (
+                        <div
+                          key={String(c.sessionId)}
+                          style={{
+                            padding: '14px 16px',
+                            borderRadius: 12,
+                            border: isElig ? '1.5px solid #C7B9EA' : '1px solid var(--border-frame)',
+                            background: isElig ? 'var(--bg-active-row)' : 'var(--bg-surface)',
+                            display: 'grid',
+                            gap: 10,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                {c.priorityRank === 1 && <StatusPill tone="brand">Đề xuất ưu tiên #1</StatusPill>}
+                                <strong>
+                                  {String(c.classCode)} · {String(c.className)} (Buổi {Number(c.sessionNumber)})
+                                </strong>
+                              </div>
+                              <div style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 3 }}>
+                                {formatClock(String(c.startTime))} – {formatClock(String(c.endTime))} · {formatDateVi(String(c.startTime))} · {String(c.roomName)} · GV: {String(c.teacherName)} · Còn <strong>{Number(c.remainingSeats)}/{Number(c.effectiveCapacity)}</strong> chỗ
+                              </div>
+                            </div>
+
+                            {isElig && activeRight.status === 'PENDING_SLOT' && (
+                              <Button
+                                type="primary"
+                                loading={confirmMutation.isPending}
+                                onClick={() => confirmMutation.mutate(String(c.sessionId))}
+                              >
+                                Xác nhận ghép ca bù này
+                              </Button>
+                            )}
+                          </div>
+
+                          <div className="hm-criteria-row">
+                            {CRITERIA_LABELS.map(([key, label]) => {
+                              const ok = Boolean(criteria[key]);
+                              return (
+                                <span key={key} className={`hm-criterion-chip ${ok ? 'pass' : 'fail'}`}>
+                                  {ok ? <CheckIcon size={12} /> : <XIcon size={12} />}
+                                  {label}
+                                </span>
+                              );
+                            })}
+                          </div>
+
+                          <div style={{ fontSize: 13, fontWeight: 600, color: isElig ? 'var(--mint-fg)' : 'var(--coral-fg)' }}>
+                            {String(c.explanationReason)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="hm-table-wrap">
+            <table className="hm-table">
+              <thead>
+                <tr>
+                  <th>Học viên & Lớp</th>
+                  <th>Buổi xin nghỉ</th>
+                  <th>Thời điểm thực báo vs Thời điểm nhập</th>
+                  <th>Ngưỡng ≥ 24h</th>
+                  <th>Lý do & Kênh báo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(leavesQuery.data ?? []).map((l) => (
+                  <tr key={String(l.id)}>
+                    <td>
+                      <strong>{String(l.studentName)}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(l.classCode)}</div>
+                    </td>
+                    <td>
+                      Buổi {Number(l.sessionNumber)} ({formatDateVi(String(l.sessionStartTime))})
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(l.topicTitle)}</div>
+                    </td>
+                    <td className="tabular">
+                      <div>Thực báo: <strong>{formatDateTimeVi(String(l.reportedAt))}</strong></div>
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Giáo vụ nhập: {formatDateTimeVi(String(l.recordedAt))}</div>
+                    </td>
+                    <td>
+                      <StatusPill tone={l.meetsNoticeThreshold ? 'mint' : 'coral'}>
+                        Trước {Number(l.hoursBeforeSession)}h ({l.meetsNoticeThreshold ? 'Đạt' : 'Báo muộn'})
+                      </StatusPill>
+                    </td>
+                    <td>
+                      <div>{String(l.reason)}</div>
+                      <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(l.contactChannel)}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Record Leave Modal */}
+      <Modal open={leaveModal} onCancel={() => setLeaveModal(false)} footer={null} title="Tiếp nhận báo nghỉ học viên">
+        <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Ghi danh học viên *</label>
+            <Select
+              style={{ width: '100%' }}
+              value={leaveEnrollmentId || undefined}
+              onChange={(v) => { setLeaveEnrollmentId(v); setLeaveSessionId(''); }}
+              options={enrollments.map((e) => ({
+                value: String(e.id),
+                label: `${String(e.studentName)} · ${String(e.classCode)}`,
+              }))}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Buổi học xin nghỉ *</label>
+            <Select
+              style={{ width: '100%' }}
+              value={leaveSessionId || undefined}
+              onChange={setLeaveSessionId}
+              options={matchingSessions.map((s) => ({
+                value: String(s.id),
+                label: `Buổi ${Number(s.sessionNumber)} · ${formatClock(String(s.startTime))} ${formatDateVi(String(s.startTime))}`,
+              }))}
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Thời điểm thực báo *</label>
+              <input
+                type="datetime-local"
+                className="hm-input"
+                style={{ width: '100%' }}
+                value={leaveReportedAt}
+                onChange={(e) => setLeaveReportedAt(e.target.value)}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Kênh tiếp nhận</label>
+              <Input value={leaveChannel} onChange={(e) => setLeaveChannel(e.target.value)} />
+            </div>
+          </div>
+          <Input.TextArea rows={2} placeholder="Lý do xin nghỉ..." value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button onClick={() => setLeaveModal(false)}>Đóng</Button>
+            <Button type="primary" loading={leaveMutation.isPending} onClick={() => leaveMutation.mutate()}>
+              Lưu đơn báo nghỉ
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Private 1:1 Makeup Modal */}
+      <Modal
+        open={Boolean(privateModalRight)}
+        onCancel={() => setPrivateModalRight(null)}
+        footer={null}
+        title="Xếp buổi học bù riêng (Lớp 1:1)"
+      >
+        {privateModalRight && (
+          <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+            <p>
+              Học viên: <strong>{String(privateModalRight.studentName)}</strong> · Chủ đề:{' '}
+              <strong>{String(privateModalRight.originalTopicTitle)}</strong> (Học phí: 0 ₫)
+            </p>
+            <Select
+              style={{ width: '100%' }}
+              value={privTeacherId || undefined}
+              onChange={setPrivTeacherId}
+              options={teachers.map((t) => ({ value: String(t.id), label: String(t.fullName) }))}
+            />
+            <Select
+              style={{ width: '100%' }}
+              value={privRoomId || undefined}
+              onChange={setPrivRoomId}
+              options={rooms.map((r) => ({ value: String(r.id), label: `${String(r.roomCode)} · ${String(r.name)}` }))}
+            />
+            <input
+              type="datetime-local"
+              className="hm-input"
+              style={{ width: '100%' }}
+              value={privStart}
+              onChange={(e) => setPrivStart(e.target.value)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setPrivateModalRight(null)}>Hủy</Button>
+              <Button type="primary" loading={privateMutation.isPending} onClick={() => privateMutation.mutate()}>
+                Xác nhận lịch bù riêng 1:1
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
+  );
+}

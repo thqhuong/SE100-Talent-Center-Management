@@ -1,0 +1,83 @@
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* ==========================================================================
+   HARMONY DESIGN TOKENS (Synced from Figma Draft + WCAG AA Contrast Fixes)
+   - Compressed palette: 16 semantic tokens, tinted purple-slate neutrals.
+   - 5-step typography scale (>= 12px), tabular-nums for operational data.
+   - 3-tier radii: 8px / 12px / 16px.
+   ========================================================================== */
+:root {
+  --font-sans: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  /* Surfaces */
+  --bg-canvas: #F8F7FB;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F6F4FA;
+  --bg-tint: #F4EFFD;
+  --bg-active-row: #F7F3FE;
+
+  /* Borders */
+  --border-frame: #EEEAF4;
+  --border-row: #F0EDF5;
+  --border-control: #DFD8EC;
+
+  /* Tinted Inks (Verified >= 4.5:1 WCAG AA on white/canvas) */
+  --ink-1: #28243D;
+  --ink-2: #4A425E;
+  --ink-3: #625C74;
+  --ink-label: #6E667F;
+
+  /* Brand Primary */
+  --brand: #7450D5;
+  --brand-hover: #623EC4;
+  --brand-soft: #EEE8FC;
+  --brand-soft-fg: #5935B8;
+  --brand-on-solid: #FFFFFF;
+  --brand-sub-on-solid: #E9E1FA;
+
+  /* Semantic Tonal Pairs (All >= 5.5:1 AA contrast) */
+  --mint-bg: #E6F5F0;
+  --mint-fg: #1E5E4C;
+  --mint-accent: #247A63;
+
+  --peach-bg: #FFF0E7;
+  --peach-fg: #9A4318;
+  --peach-accent: #C35D21;
+
+  --cream-bg: #FEF5D8;
+  --cream-fg: #7A5410;
+  --cream-accent: #A47B39;
+
+  --coral-bg: #FDECEB;
+  --coral-fg: #A6342C;
+  --coral-accent: #C94A40;
+
+  /* Subject Bar Accents */
+  --subj-piano: #7450D5;
+  --subj-vocal: #247A63;
+  --subj-guitar: #C35D21;
+  --subj-violin: #B54B74;
+  --subj-drums: #8C6214;
+
+  /* Typography Scale (5 steps, >= 12px) */
+  --fs-xs: 12px;
+  --fs-sm: 13.5px;
+  --fs-base: 14px;
+  --fs-lg: 18px;
+  --fs-xl: 26px;
+  --fs-kpi: 34px;
+
+  /* Radii (3 steps) */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+
+  /* Shadows only for floating overlays/menus */
+  --shadow-float: 0 18px 48px -12px rgba(40, 36, 61, 0.22), 0 0 0 1px var(--border-frame);
+}

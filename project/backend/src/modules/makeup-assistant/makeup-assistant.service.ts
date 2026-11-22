@@ -1,3 +1,5 @@
+import { Injectable } from '@nestjs/common';
+
 /**
  * Subsystem 5: Makeup Assistant Domain Service (Trợ lý học bù — Lọc 6 tiêu chí có giải thích)
  * Synchronized with Section 2.9 & Table 2.6 of SE100 Report v7.
@@ -9,6 +11,7 @@ export interface MakeupRightContext {
   studentId: string;
   subjectCode: string; // VD: "PIANO"
   levelName: string; // VD: "Cấp độ 1"
+  deliveryMode: "ONSITE" | "ONLINE";
   originalTopicCode: string; // VD: "PN-CB1-T05" (Bài đọc nốt số 1)
   originalClassId: string;
   originalClassType: "GROUP" | "ONE_ON_ONE";
@@ -24,6 +27,7 @@ export interface CandidateMakeupSession {
   classCode: string; // VD: "PN-CB1-K14"
   subjectCode: string;
   levelName: string;
+  deliveryMode: "ONSITE" | "ONLINE";
   topicCode: string;
   isTopicEquivalenceVerified: boolean;
   classType: "GROUP" | "ONE_ON_ONE";
@@ -50,6 +54,7 @@ export interface MakeupCandidateEvaluation {
   priorityRank?: number;
 }
 
+@Injectable()
 export class MakeupAssistantService {
   /**
    * Đối chiếu danh sách buổi học tương lai qua 6 tiêu chí (Mục 2.9b Báo cáo v7)
@@ -69,10 +74,11 @@ export class MakeupAssistantService {
         const c2 =
           session.topicCode === right.originalTopicCode && session.isTopicEquivalenceVerified;
 
-        // Tiêu chí 3: Đúng hình thức lớp (Nhóm ghép vào nhóm; 1:1 dùng buổi bù riêng)
+        // Tiêu chí 3: Đúng hình thức lớp & cùng hình thức học (Nhóm ghép vào nhóm, cùng Onsite/Online; 1:1 dùng buổi bù riêng)
         const c3 =
           right.originalClassType === "GROUP" &&
           session.classType === "GROUP" &&
+          session.deliveryMode === right.deliveryMode &&
           session.classId !== right.originalClassId;
 
         // Tiêu chí 4: Còn chỗ trống và đủ điều kiện phòng/thiết bị
@@ -106,9 +112,8 @@ export class MakeupAssistantService {
         if (!c6) reasons.push("Không đủ thời lượng hoặc kết thúc sau hạn sử dụng quyền bù");
 
         const explanationReason = isEligible
-          ? `Đề xuất: Đạt đủ 6 tiêu chí${
-              session.teacherId === right.originalTeacherId ? "; cùng Giảng viên lớp gốc" : ""
-            }; còn ${session.remainingSeats} chỗ.`
+          ? `Đề xuất: Đạt đủ 6 tiêu chí${session.teacherId === right.originalTeacherId ? "; cùng Giảng viên lớp gốc" : ""
+          }; còn ${session.remainingSeats} chỗ.`
           : `Loại: ${reasons.join("; ")}.`;
 
         return {

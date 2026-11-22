@@ -219,11 +219,13 @@ model Program {
 }
 
 model ProgramTopic {
-  id           String @id @default(uuid())
-  programId    String
-  sessionOrder Int
-  topicCode    String
-  title        String
+  id                String  @id @default(uuid())
+  programId         String
+  sessionOrder      Int
+  topicCode         String
+  title             String
+  objective         String?
+  practiceMaterials String?
 
   program  Program        @relation(fields: [programId], references: [id])
   sessions ClassSession[]
@@ -259,12 +261,14 @@ model TeacherQualification {
 }
 
 model Room {
-  id               String  @id @default(uuid())
-  roomCode         String  @unique
-  name             String
-  maxHumanCapacity Int     @default(5)
-  bufferMinutes    Int     @default(10)
-  isActive         Boolean @default(true)
+  id                String  @id @default(uuid())
+  roomCode          String  @unique
+  name              String
+  maxHumanCapacity  Int     @default(5)
+  bufferMinutes     Int     @default(10)
+  maintenanceStatus String  @default("READY")
+  maintenanceNote   String?
+  isActive          Boolean @default(true)
 
   equipments RoomEquipment[]
   sessions   ClassSession[]
@@ -318,6 +322,9 @@ model ClassSession {
   status                 SessionStatus @default(SCHEDULED)
   replacedForSessionId   String?       @unique
   isPrivateMakeupSession Boolean       @default(false)
+  onlineMeetingUrl       String?
+  meetingPlatform        String?
+  roomNote               String?
 
   courseClass        CourseClass       @relation(fields: [classId], references: [id])
   topic              ProgramTopic      @relation(fields: [topicId], references: [id])
@@ -558,14 +565,31 @@ enum DeliveryMode {
 }
 
 model Account {
-  id           String        @id @default(uuid())
-  email        String        @unique
-  passwordHash String
-  staffId      String?       @unique
-  studentId    String?       @unique
-  staff        StaffUser?    @relation(fields: [staffId], references: [id])
-  student      Student?      @relation(fields: [studentId], references: [id])
-  sessions     AuthSession[]
+  id                 String        @id @default(uuid())
+  email              String        @unique
+  passwordHash       String
+  staffId            String?       @unique
+  studentId          String?       @unique
+  mustChangePassword Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  staff              StaffUser?    @relation(fields: [staffId], references: [id])
+  student            Student?      @relation(fields: [studentId], references: [id])
+  sessions           AuthSession[]
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  actorAccountId String?
+  actorName      String
+  actorRole      String
+  action         String
+  entityType     String
+  entityId       String
+  summary        String
+  metadata       String?
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model AuthSession {

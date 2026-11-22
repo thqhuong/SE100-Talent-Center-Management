@@ -1,3 +1,5 @@
+import { Injectable } from '@nestjs/common';
+
 /**
  * Subsystem 3: Enrollment & One-Touch Full Tuition Billing Domain Service
  * Implements rules from Section 2.7 & supporting_analysis.md of SE100 Report v7:
@@ -54,6 +56,7 @@ export type EnrollmentOutcome =
       message: string;
     };
 
+@Injectable()
 export class EnrollmentBillingService {
   /**
    * Đánh giá điều kiện xác nhận Ghi danh – Thu phí trong giao dịch nguyên tử.

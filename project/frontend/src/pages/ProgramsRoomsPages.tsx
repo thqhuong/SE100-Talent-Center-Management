@@ -1,0 +1,385 @@
+import { useState } from 'react';
+import { Button, Input, InputNumber, Modal, Select } from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, ApiError, type User } from '../api';
+import { PlusIcon, RoomPianoIcon } from '../components/Icons';
+import { modeLabel, NoticeBanner, PageHeader, StatusPill, subjectTone } from '../components/UiPrimitives';
+
+export function ProgramsPage({ user }: { user: User }) {
+  const qc = useQueryClient();
+  const isManager = user.role === 'MANAGER';
+  const catalogQuery = useQuery({ queryKey: ['catalog-overview'], queryFn: () => api.catalogOverview() });
+
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [topicModal, setTopicModal] = useState(false);
+  const [topicTitle, setTopicTitle] = useState('');
+  const [topicObj, setTopicObj] = useState('');
+  const [topicMaterials, setTopicMaterials] = useState('');
+  const [skillModal, setSkillModal] = useState(false);
+  const [skillName, setSkillName] = useState('');
+  const [skillPiece, setSkillPiece] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  const programs = (catalogQuery.data?.programs ?? []) as Array<Record<string, unknown>>;
+  const activeProg = programs.find((p) => p.id === selectedId) ?? programs[0] ?? null;
+
+  const addTopicMut = useMutation({
+    mutationFn: () =>
+      api.addProgramTopic(String(activeProg!.id), {
+        title: topicTitle,
+        objective: topicObj,
+        practiceMaterials: topicMaterials,
+      }),
+    onSuccess: () => {
+      setTopicModal(false);
+      setTopicTitle('');
+      setTopicObj('');
+      setTopicMaterials('');
+      setFeedback('Đã bổ sung chủ đề buổi học vào giáo trình.');
+      void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+    },
+  });
+
+  const addSkillMut = useMutation({
+    mutationFn: () => api.addProgramSkill(String(activeProg!.id), { skillName, referencePiece: skillPiece }),
+    onSuccess: () => {
+      setSkillModal(false);
+      setSkillName('');
+      setSkillPiece('');
+      setFeedback('Đã bổ sung kỹ năng tham chiếu cho Hồ sơ tiến bộ.');
+      void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+    },
+  });
+
+  return (
+    <>
+      <PageHeader
+        title="Chương trình đào tạo & Giáo trình từng buổi"
+        subtitle="Đồng bộ chương trình, chủ đề từng buổi học và kỹ năng tham chiếu cho điểm danh & Trợ lý học bù."
+      />
+
+      {feedback && <NoticeBanner tone="mint">{feedback}</NoticeBanner>}
+
+      {catalogQuery.isPending ? (
+        <NoticeBanner>Đang tải danh mục chương trình...</NoticeBanner>
+      ) : (
+        <div className="hm-split-main" style={{ gridTemplateColumns: '320px minmax(0, 1fr)' }}>
+          <section className="hm-card" style={{ padding: 16 }}>
+            <h2 style={{ fontSize: 16, marginBottom: 12 }}>Danh mục chương trình ({programs.length})</h2>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {programs.map((p) => {
+                const isSel = activeProg?.id === p.id;
+                return (
+                  <button
+                    key={String(p.id)}
+                    type="button"
+                    onClick={() => setSelectedId(String(p.id))}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: 12,
+                      border: '1px solid var(--border-frame)',
+                      background: isSel ? 'var(--bg-active-row)' : 'var(--bg-surface)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <StatusPill tone={subjectTone(String(p.subjectCode))}>{String(p.subjectName)}</StatusPill>
+                      <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(p.levelName)}</span>
+                    </div>
+                    <strong style={{ display: 'block', marginTop: 6, color: isSel ? 'var(--brand-soft-fg)' : 'var(--ink-1)' }}>
+                      {String(p.name)}
+                    </strong>
+                    <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                      {(p.deliveryModes as string[]).map(modeLabel).join(' · ')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {activeProg && (
+            <section className="hm-card" style={{ display: 'grid', gap: 20 }}>
+              <div className="hm-card-head" style={{ marginBottom: 0 }}>
+                <div>
+                  <h2>
+                    {String(activeProg.name)} · {String(activeProg.code)}
+                  </h2>
+                  <p>{String(activeProg.objective ?? '')}</p>
+                </div>
+                {isManager && (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="hm-btn hm-btn-secondary hm-btn-sm" onClick={() => setTopicModal(true)}>
+                      <PlusIcon size={14} /> Thêm chủ đề
+                    </button>
+                    <button type="button" className="hm-btn hm-btn-primary hm-btn-sm" onClick={() => setSkillModal(true)}>
+                      <PlusIcon size={14} /> Thêm kỹ năng
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <strong style={{ display: 'block', marginBottom: 8 }}>Kỹ năng tham chiếu (Hồ sơ tiến bộ âm nhạc)</strong>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {((activeProg.skills as Array<Record<string, unknown>>) ?? []).map((sk) => (
+                    <div key={String(sk.id)} className="hm-context-panel" style={{ padding: '10px 14px', gap: 4 }}>
+                      <strong style={{ fontSize: 13.5 }}>{String(sk.skillName)}</strong>
+                      <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(sk.referencePiece ?? '')}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <strong style={{ display: 'block', marginBottom: 8 }}>Giáo trình chi tiết theo buổi</strong>
+                <div className="hm-table-wrap">
+                  <table className="hm-table">
+                    <thead>
+                      <tr>
+                        <th>Buổi</th>
+                        <th>Mã & Chủ đề</th>
+                        <th>Mục tiêu & Bài luyện</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {((activeProg.topics as Array<Record<string, unknown>>) ?? []).map((t) => (
+                        <tr key={String(t.id)}>
+                          <td className="tabular">
+                            <strong>Buổi {Number(t.sessionOrder)}</strong>
+                          </td>
+                          <td>
+                            <strong>{String(t.title)}</strong>
+                            <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(t.topicCode)}</div>
+                          </td>
+                          <td>
+                            <div style={{ fontSize: 13 }}>{String(t.objective ?? '')}</div>
+                            {Boolean(t.practiceMaterials) && (
+                              <span style={{ fontSize: 12, color: 'var(--brand-soft-fg)' }}>
+                                Bài luyện: {String(t.practiceMaterials)}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      <Modal open={topicModal} onCancel={() => setTopicModal(false)} footer={null} title="Thêm chủ đề buổi học">
+        <div style={{ display: 'grid', gap: 12 }}>
+          <Input placeholder="Tên chủ đề buổi học" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value)} />
+          <Input.TextArea rows={2} placeholder="Mục tiêu cần đạt" value={topicObj} onChange={(e) => setTopicObj(e.target.value)} />
+          <Input placeholder="Bài luyện tham chiếu" value={topicMaterials} onChange={(e) => setTopicMaterials(e.target.value)} />
+          <Button type="primary" loading={addTopicMut.isPending} onClick={() => addTopicMut.mutate()}>
+            Lưu chủ đề
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal open={skillModal} onCancel={() => setSkillModal(false)} footer={null} title="Thêm kỹ năng tham chiếu">
+        <div style={{ display: 'grid', gap: 12 }}>
+          <Input placeholder="Tên kỹ năng (VD: Đọc thị tấu)" value={skillName} onChange={(e) => setSkillName(e.target.value)} />
+          <Input placeholder="Tác phẩm / bài mẫu tham chiếu" value={skillPiece} onChange={(e) => setSkillPiece(e.target.value)} />
+          <Button type="primary" loading={addSkillMut.isPending} onClick={() => addSkillMut.mutate()}>
+            Lưu kỹ năng
+          </Button>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+export function RoomsPage({ user }: { user: User }) {
+  const qc = useQueryClient();
+  const isManager = user.role === 'MANAGER';
+  const roomsQuery = useQuery({ queryKey: ['rooms'], queryFn: () => api.rooms() });
+
+  const [selectedRoomId, setSelectedRoomId] = useState<string>('');
+  const [editEq, setEditEq] = useState<{ roomId: string; eq: Record<string, unknown> } | null>(null);
+  const [goodQty, setGoodQty] = useState(0);
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'peach'; text: string } | null>(null);
+
+  const toggleStatusMut = useMutation({
+    mutationFn: ({ id, nextStatus }: { id: string; nextStatus: 'READY' | 'MAINTENANCE' }) =>
+      api.updateRoom(id, {
+        maintenanceStatus: nextStatus,
+        maintenanceNote: nextStatus === 'MAINTENANCE' ? 'Chuyển kiểm tra kỹ thuật nhạc cụ' : '',
+      }),
+    onSuccess: (res: unknown) => {
+      const r = res as { affectedFutureSessions?: number };
+      setFeedback({
+        tone: r.affectedFutureSessions ? 'peach' : 'mint',
+        text: r.affectedFutureSessions
+          ? `Đã cập nhật trạng thái phòng. Phát hiện ${r.affectedFutureSessions} buổi tương lai cần chuyển phòng (đã tạo nhắc việc).`
+          : 'Đã cập nhật trạng thái phòng đàn thành công.',
+      });
+      void qc.invalidateQueries({ queryKey: ['rooms'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    },
+  });
+
+  const updateEqMut = useMutation({
+    mutationFn: () => api.updateEquipment(editEq!.roomId, String(editEq!.eq.id), { goodQuantity: goodQty }),
+    onSuccess: (res: unknown) => {
+      const r = res as { affectedSessionsCount?: number };
+      setEditEq(null);
+      setFeedback({
+        tone: r.affectedSessionsCount ? 'peach' : 'mint',
+        text: r.affectedSessionsCount
+          ? `Đã cập nhật số thiết bị tốt. Lưu ý: có ${r.affectedSessionsCount} buổi tương lai vượt quá số nhạc cụ tốt hiện tại.`
+          : 'Đã cập nhật số nhạc cụ sử dụng tốt.',
+      });
+      void qc.invalidateQueries({ queryKey: ['rooms'] });
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+    },
+    onError: (err) => setFeedback({ tone: 'peach', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật thiết bị.' }),
+  });
+
+  const rooms = (roomsQuery.data ?? []) as Array<Record<string, unknown>>;
+  const activeRoom = rooms.find((r) => r.id === selectedRoomId) ?? rooms[0] ?? null;
+
+  return (
+    <>
+      <PageHeader
+        title="Phòng đàn, Sức chứa & Thiết bị"
+        subtitle="Sức chứa nhạc cụ cá nhân = min(Trần lớp, Phòng, Đàn tốt). Thanh nhạc tính theo người & hệ thống âm thanh."
+      />
+
+      {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
+
+      <div className="hm-card">
+        <div className="hm-rooms-strip">
+          {rooms.map((r) => {
+            const isMaint = r.maintenanceStatus !== 'READY';
+            const stateClass = isMaint ? 'MAINTENANCE' : r.currentSession ? 'TEACHING' : 'READY';
+            return (
+              <button
+                key={String(r.id)}
+                type="button"
+                className={`hm-room-tile state-${stateClass}`}
+                style={activeRoom?.id === r.id ? { outline: '2px solid var(--brand)' } : undefined}
+                onClick={() => setSelectedRoomId(String(r.id))}
+              >
+                <div>
+                  <strong>{String(r.roomCode)}</strong>
+                  <span>
+                    {isMaint ? 'Đang bảo trì' : `Tối đa ${Number(r.maxHumanCapacity)} người`}
+                  </span>
+                </div>
+                <RoomPianoIcon size={18} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {activeRoom && (
+        <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
+          <div className="hm-card-head" style={{ marginBottom: 0 }}>
+            <div>
+              <h2>
+                {String(activeRoom.roomCode)} · {String(activeRoom.name)}
+              </h2>
+              <p>
+                Sức chứa người: {Number(activeRoom.maxHumanCapacity)} · Khoảng đệm giữa 2 ca: {Number(activeRoom.bufferMinutes)} phút
+                {activeRoom.maintenanceNote ? ` · Ghi chú: ${String(activeRoom.maintenanceNote)}` : ''}
+              </p>
+            </div>
+
+            {isManager && (
+              <Select
+                style={{ width: 190 }}
+                value={String(activeRoom.maintenanceStatus)}
+                onChange={(val) =>
+                  toggleStatusMut.mutate({ id: String(activeRoom.id), nextStatus: val as 'READY' | 'MAINTENANCE' })
+                }
+                options={[
+                  { value: 'READY', label: 'Sẵn sàng đón lớp' },
+                  { value: 'MAINTENANCE', label: 'Đang bảo trì đàn' },
+                ]}
+              />
+            )}
+          </div>
+
+          <div className="hm-table-wrap">
+            <table className="hm-table">
+              <thead>
+                <tr>
+                  <th>Thiết bị / Nhạc cụ</th>
+                  <th>Bộ môn</th>
+                  <th>Cách tính sức chứa</th>
+                  <th>Số lượng tốt / Tổng</th>
+                  {isManager && <th>Thao tác</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {((activeRoom.equipments as Array<Record<string, unknown>>) ?? []).map((eq) => (
+                  <tr key={String(eq.id)}>
+                    <td>
+                      <strong>{String(eq.equipmentName)}</strong>
+                    </td>
+                    <td>{String(eq.subjectName)}</td>
+                    <td>
+                      <StatusPill tone={eq.isIndividualUnit ? 'brand' : 'mint'}>
+                        {eq.isIndividualUnit ? '1 học viên / 1 nhạc cụ' : 'Âm thanh chung (không đếm micro)'}
+                      </StatusPill>
+                    </td>
+                    <td className="tabular">
+                      <strong>
+                        {Number(eq.goodQuantity)}/{Number(eq.totalQuantity)} tốt
+                      </strong>
+                    </td>
+                    {isManager && (
+                      <td>
+                        <button
+                          type="button"
+                          className="hm-btn hm-btn-secondary hm-btn-sm"
+                          onClick={() => {
+                            setEditEq({ roomId: String(activeRoom.id), eq });
+                            setGoodQty(Number(eq.goodQuantity));
+                          }}
+                        >
+                          Cập nhật đàn tốt
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <Modal open={Boolean(editEq)} onCancel={() => setEditEq(null)} footer={null} title="Cập nhật số thiết bị sử dụng tốt">
+        {editEq && (
+          <div style={{ display: 'grid', gap: 14, paddingTop: 6 }}>
+            <p>
+              Thiết bị: <strong>{String(editEq.eq.equipmentName)}</strong> (tổng {Number(editEq.eq.totalQuantity)})
+            </p>
+            <InputNumber
+              min={0}
+              max={Number(editEq.eq.totalQuantity)}
+              value={goodQty}
+              onChange={(v) => setGoodQty(Number(v ?? 0))}
+              style={{ width: '100%' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setEditEq(null)}>Hủy</Button>
+              <Button type="primary" loading={updateEqMut.isPending} onClick={() => updateEqMut.mutate()}>
+                Lưu cập nhật
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
+  );
+}

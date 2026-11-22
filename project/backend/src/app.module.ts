@@ -1,29 +1,43 @@
-import { Controller, Get, Inject, Module, ServiceUnavailableException } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { DatabaseService } from './database.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
+import { DatabaseService } from './database.service';
+import { AttendanceProgressController } from './modules/attendance-progress/attendance-progress.controller';
+import { MusicProgressService } from './modules/attendance-progress/music-progress.service';
+import { CatalogController } from './modules/catalog/catalog.controller';
+import { RoomCapacityService } from './modules/catalog/room-capacity.service';
+import { ClassesController } from './modules/classes/classes.controller';
+import { DashboardController } from './modules/dashboard/dashboard.controller';
+import { EnrollmentBillingController } from './modules/enrollment-billing/enrollment-billing.controller';
+import { EnrollmentBillingService } from './modules/enrollment-billing/enrollment-billing.service';
+import { GovernanceController } from './modules/governance/governance.controller';
+import { MakeupAssistantController } from './modules/makeup-assistant/makeup-assistant.controller';
+import { MakeupAssistantService } from './modules/makeup-assistant/makeup-assistant.service';
+import { CenterRulesService } from './modules/shared/center-rules.service';
 import { ScheduleController } from './schedule/schedule.controller';
 
-@Controller()
-class CatalogController {
-  constructor(@Inject(DatabaseService) private readonly db:DatabaseService) {}
-  @Get('health')
-  async health() {
-    try { await this.db.$queryRaw`SELECT 1`; return {status:'ok'}; }
-    catch {throw new ServiceUnavailableException('Cơ sở dữ liệu chưa sẵn sàng.');}
-  }
-  @Get('public/programs')
-  async programs() {
-    const programs=await this.db.program.findMany({where:{isActive:true},orderBy:{code:'asc'},
-      select:{id:true,name:true,subject:{select:{name:true}},levelName:true,objective:true,deliveryModes:true}});
-    return {programs:programs.map(p=>({id:p.id,name:p.name,subject:p.subject.name,level:p.levelName,
-      description:p.objective??'',deliveryModes:p.deliveryModes}))};
-  }
-}
 @Module({
-  imports:[ThrottlerModule.forRoot([{name:'default',ttl:60_000,limit:30}])],
-  providers:[DatabaseService, AuthService],
-  controllers:[CatalogController, AuthController, ScheduleController],
+  imports: [ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }])],
+  providers: [
+    DatabaseService,
+    AuthService,
+    RoomCapacityService,
+    EnrollmentBillingService,
+    MusicProgressService,
+    MakeupAssistantService,
+    CenterRulesService,
+  ],
+  controllers: [
+    CatalogController,
+    AuthController,
+    ScheduleController,
+    DashboardController,
+    ClassesController,
+    EnrollmentBillingController,
+    AttendanceProgressController,
+    MakeupAssistantController,
+    GovernanceController,
+  ],
 })
-export class AppModule {}
+export class AppModule { }
