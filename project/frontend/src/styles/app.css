@@ -1884,6 +1884,24 @@ textarea {
 .hm-select-responsive {
   width: 100%;
   max-width: 420px;
+  min-width: 0;
+}
+
+.hm-card,
+.hm-card > *,
+.hm-toolbar > *,
+.hm-main-col,
+.hm-content {
+  min-width: 0;
+}
+
+.ant-select {
+  max-width: 100%;
+}
+
+.hm-level-group {
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 
 .hm-room-tile.selected {

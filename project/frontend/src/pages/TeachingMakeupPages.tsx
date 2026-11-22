@@ -152,7 +152,7 @@ export function AttendancePage({ user }: { user: User }) {
 
       <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
         <div className="hm-toolbar" style={{ marginBottom: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%', flex: '1 1 280px' }}>
             <label htmlFor="att-session-select" style={{ fontSize: 13.5, fontWeight: 600 }}>Chọn buổi học:</label>
             <Select
               id="att-session-select"
@@ -408,7 +408,7 @@ export function ProgressPage() {
 
       <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
         <div className="hm-toolbar" style={{ marginBottom: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%', flex: '1 1 280px' }}>
             <label htmlFor="prog-enrollment-select" style={{ fontSize: 13.5, fontWeight: 600 }}>Chọn hồ sơ ghi danh:</label>
             <Select
               id="prog-enrollment-select"
