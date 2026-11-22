@@ -50,6 +50,7 @@ export interface Program {
   level: string;
   description: string;
   deliveryModes: DeliveryMode[];
+  supportedClassTypes: ClassType[];
   defaultSessionsCount: number;
   defaultDurationMinutes: number;
   defaultGroupTuition: number;

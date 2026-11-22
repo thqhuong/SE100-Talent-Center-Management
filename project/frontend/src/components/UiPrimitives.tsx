@@ -187,21 +187,26 @@ export function SegmentedFilter<T extends string>({
   value,
   options,
   onChange,
+  ariaLabel,
+  disabled,
 }: {
   value: T;
   options: Array<{ value: T; label: string }>;
   onChange: (v: T) => void;
+  ariaLabel?: string;
+  disabled?: boolean;
 }) {
   return (
-    <div className="hm-segmented" role="tablist">
+    <div className="hm-segmented" role="radiogroup" aria-label={ariaLabel}>
       {options.map((opt) => (
         <button
           key={opt.value}
           type="button"
-          role="tab"
-          aria-selected={value === opt.value}
+          role="radio"
+          aria-checked={value === opt.value}
+          disabled={disabled}
           className={`hm-seg-btn ${value === opt.value ? 'active' : ''}`}
-          onClick={() => onChange(opt.value)}
+          onClick={() => !disabled && onChange(opt.value)}
         >
           {opt.label}
         </button>

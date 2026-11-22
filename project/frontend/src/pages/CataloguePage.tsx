@@ -1,10 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Button, Input, Modal, Select } from 'antd';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type ClassType, type DeliveryMode, type Program, type User } from '../api';
 import { ArrowRightIcon, HarmonyLogoMark, StudioPianoArt } from '../components/Icons';
 import {
+  classTypeLabel,
   formatDateVi,
   formatVnd,
   modeLabel,
@@ -14,15 +15,34 @@ import {
   subjectTone,
 } from '../components/UiPrimitives';
 
+function getSupportedClassTypes(p: Program): ClassType[] {
+  if (p.supportedClassTypes && p.supportedClassTypes.length > 0) return p.supportedClassTypes;
+  if (p.code.endsWith('-11') || p.name.includes('1:1')) return ['ONE_ON_ONE'];
+  return ['GROUP', 'ONE_ON_ONE'];
+}
+
 export default function CataloguePage({ user }: { user: User | null }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const subjectFilter = (searchParams.get('subject') ?? 'ALL').toUpperCase();
+  const rawMode = (searchParams.get('mode') ?? 'ALL').toUpperCase();
+  const modeFilter: 'ALL' | DeliveryMode = rawMode === 'ONSITE' || rawMode === 'ONLINE' ? rawMode : 'ALL';
+  const rawType = (searchParams.get('type') ?? 'ALL').toUpperCase();
+  const classTypeFilter: 'ALL' | ClassType =
+    rawType === 'GROUP' || rawType === 'ONE_ON_ONE' ? rawType : 'ALL';
+
+  function updateFilterParam(key: 'subject' | 'mode' | 'type', value: string) {
+    const next = new URLSearchParams(searchParams);
+    if (value === 'ALL') next.delete(key);
+    else next.set(key, value);
+    setSearchParams(next, { replace: true });
+  }
+
   const programsQuery = useQuery({
     queryKey: ['public-programs'],
     queryFn: ({ signal }) => api.publicPrograms(signal),
   });
 
-  const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
-  const [modeFilter, setModeFilter] = useState<'ALL' | DeliveryMode>('ALL');
-  const [classTypeFilter, setClassTypeFilter] = useState<ClassType>('GROUP');
   const [selectedProgram, setSelectedProgram] = useState<Program | null>(null);
 
   // Consultation form state
@@ -68,14 +88,26 @@ export default function CataloguePage({ user }: { user: User | null }) {
     return programs.filter((p) => {
       if (subjectFilter !== 'ALL' && p.subjectCode !== subjectFilter) return false;
       if (modeFilter !== 'ALL' && !p.deliveryModes.includes(modeFilter)) return false;
+      if (classTypeFilter !== 'ALL' && !getSupportedClassTypes(p).includes(classTypeFilter)) return false;
       return true;
     });
-  }, [programs, subjectFilter, modeFilter]);
+  }, [programs, subjectFilter, modeFilter, classTypeFilter]);
 
   function handleConsult(e: FormEvent) {
     e.preventDefault();
     setConsultResult(null);
     consultMutation.mutate();
+  }
+
+  function jumpToConsult(prog: Program) {
+    setSubjectCode(prog.subjectCode);
+    setNotes(`Quan tâm chương trình ${prog.name} (${prog.code}).`);
+    setSelectedProgram(null);
+    window.setTimeout(() => {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.getElementById('tu-van')?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+      document.getElementById('c-name')?.focus();
+    }, 60);
   }
 
   return (
@@ -148,35 +180,39 @@ export default function CataloguePage({ user }: { user: User | null }) {
             </div>
 
             <div className="hm-finder-controls">
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <div className="hm-finder-group">
                 <SegmentedFilter
+                  ariaLabel="Lọc theo bộ môn"
                   value={subjectFilter}
                   options={subjectOptions}
-                  onChange={setSubjectFilter}
+                  onChange={(v) => updateFilterParam('subject', v)}
                 />
                 <SegmentedFilter
+                  ariaLabel="Lọc theo hình thức học"
                   value={modeFilter}
                   options={[
                     { value: 'ALL', label: 'Mọi hình thức' },
                     { value: 'ONSITE', label: 'Tại trung tâm' },
                     { value: 'ONLINE', label: 'Trực tuyến' },
                   ]}
-                  onChange={setModeFilter}
+                  onChange={(v) => updateFilterParam('mode', v)}
                 />
               </div>
 
               <SegmentedFilter
+                ariaLabel="Lọc theo mô hình lớp"
                 value={classTypeFilter}
                 options={[
+                  { value: 'ALL', label: 'Tất cả mô hình' },
                   { value: 'GROUP', label: 'Lớp nhóm (2–5 HV)' },
                   { value: 'ONE_ON_ONE', label: 'Lớp kèm 1:1' },
                 ]}
-                onChange={setClassTypeFilter}
+                onChange={(v) => updateFilterParam('type', v)}
               />
             </div>
 
             {programsQuery.isPending ? (
-              <NoticeBanner>Đang tải danh mục chương trình...</NoticeBanner>
+              <NoticeBanner>Đang tải danh mục chương trình…</NoticeBanner>
             ) : programsQuery.isError ? (
               <NoticeBanner tone="coral" onRetry={() => void programsQuery.refetch()}>
                 Chưa tải được danh mục chương trình. Hãy kiểm tra kết nối máy chủ.
@@ -186,30 +222,45 @@ export default function CataloguePage({ user }: { user: User | null }) {
             ) : (
               <div className="hm-program-list">
                 {filteredPrograms.map((prog) => {
-                  const tuition =
-                    classTypeFilter === 'ONE_ON_ONE' ? prog.defaultOneOnOneTuition : prog.defaultGroupTuition;
+                  const supportedTypes = getSupportedClassTypes(prog);
+                  const onlyOneOnOne = supportedTypes.length === 1 && supportedTypes[0] === 'ONE_ON_ONE';
+                  const showOneOnOneFee = classTypeFilter === 'ONE_ON_ONE' || onlyOneOnOne;
+                  const tuition = showOneOnOneFee ? prog.defaultOneOnOneTuition : prog.defaultGroupTuition;
+                  const tuitionLabel = showOneOnOneFee
+                    ? 'Học phí kèm 1:1'
+                    : classTypeFilter === 'ALL'
+                      ? 'Học phí lớp nhóm'
+                      : 'Học phí trọn khóa';
                   const matchingOpen = prog.openClasses.filter(
                     (c) =>
                       (modeFilter === 'ALL' || c.deliveryMode === modeFilter) &&
-                      c.classType === classTypeFilter,
+                      (classTypeFilter === 'ALL' || c.classType === classTypeFilter),
                   );
+                  const enrollingOpen = matchingOpen.filter((c) => c.status === 'ENROLLING');
+                  const ongoingOpen = matchingOpen.filter((c) => c.status === 'ONGOING');
+                  const statusSummary =
+                    enrollingOpen.length > 0
+                      ? `${enrollingOpen.length} lớp đang mở ghi danh (${enrollingOpen[0].classCode} · khai giảng ${formatDateVi(enrollingOpen[0].startDate)})`
+                      : ongoingOpen.length > 0
+                        ? `${ongoingOpen.length} lớp đang học (${ongoingOpen[0].classCode} · mở lớp mới theo nhu cầu)`
+                        : 'Mở lớp mới theo nhu cầu đăng ký';
                   return (
                     <article key={prog.id} className="hm-program-card hm-anim-rise">
                       <div className="hm-program-card-top">
                         <StatusPill tone={subjectTone(prog.subjectCode)}>{prog.subject}</StatusPill>
-                        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink-3)' }}>
+                        <span className="hm-program-level-label">
                           Cấp độ {prog.level}
                         </span>
                       </div>
 
                       <div>
                         <h3>{prog.name}</h3>
-                        <p style={{ marginTop: 6 }}>{prog.description}</p>
+                        <p className="hm-program-desc">{prog.description}</p>
                       </div>
 
                       <div className="hm-program-specs">
                         <div>
-                          <span>Học phí trọn khóa</span>
+                          <span>{tuitionLabel}</span>
                           <strong>{formatVnd(tuition)}</strong>
                         </div>
                         <div>
@@ -224,12 +275,8 @@ export default function CataloguePage({ user }: { user: User | null }) {
                         </div>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 4, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 13.5, color: 'var(--ink-3)' }}>
-                          {matchingOpen.length > 0
-                            ? `${matchingOpen.length} lớp đang mở (${matchingOpen[0].classCode} · khai giảng ${formatDateVi(matchingOpen[0].startDate)})`
-                            : 'Mở lớp mới theo nhu cầu đăng ký'}
-                        </span>
+                      <div className="hm-program-card-footer">
+                        <span className="hm-program-open-note">{statusSummary}</span>
                         <button
                           type="button"
                           className="hm-btn hm-btn-secondary hm-btn-sm"
@@ -250,38 +297,38 @@ export default function CataloguePage({ user }: { user: User | null }) {
         <section id="tu-van" className="hm-public-band">
           <div className="hm-public-container hm-public-consult-split">
             <div>
-              <h2 style={{ fontSize: 'clamp(1.75rem, 2.8vw, 2.35rem)', fontWeight: 700, lineHeight: 1.15, letterSpacing: '-0.025em' }}>
+              <h2 className="hm-public-consult-title">
                 Để lại nhu cầu, Giáo vụ xếp lớp phù hợp.
               </h2>
-              <p style={{ marginTop: 14, color: 'var(--ink-2)', lineHeight: 1.65 }}>
+              <p className="hm-public-consult-lead">
                 Mỗi lớp tại trung tâm đều kiểm tra đủ nhạc cụ thực tế theo phòng đàn trước khi khai giảng. Sau khi ghi danh thành công, học viên được cấp tài khoản xem lịch, giáo trình từng buổi, tiến bộ âm nhạc và đường dẫn học trực tuyến riêng.
               </p>
-              <div style={{ marginTop: 24, display: 'grid', gap: 12 }}>
-                <div className="hm-card" style={{ padding: '16px 20px' }}>
-                  <strong style={{ display: 'block', fontSize: 15 }}>Quyền lợi học viên minh bạch</strong>
-                  <span style={{ fontSize: 14, color: 'var(--ink-3)' }}>
+              <ul className="hm-info-list">
+                <li>
+                  <strong>Quyền lợi học viên minh bạch</strong>
+                  <span>
                     Báo nghỉ trước 24 giờ được cấp quyền học bù trong 30 ngày tại lớp cùng cấp độ và hình thức.
                   </span>
-                </div>
-                <div className="hm-card" style={{ padding: '16px 20px' }}>
-                  <strong style={{ display: 'block', fontSize: 15 }}>Đã có tài khoản học viên?</strong>
-                  <span style={{ fontSize: 14, color: 'var(--ink-3)' }}>
-                    Đăng nhập ngay để xem lịch học cá nhân và liên kết Meet/Zoom của lớp bạn.
+                </li>
+                <li>
+                  <strong>Đã có tài khoản học viên?</strong>
+                  <span>
+                    <Link to="/dang-nhap">Đăng nhập ngay</Link> để xem lịch học cá nhân và liên kết Meet/Zoom của lớp bạn.
                   </span>
-                </div>
-              </div>
+                </li>
+              </ul>
             </div>
 
-            <form className="hm-card" onSubmit={handleConsult} style={{ display: 'grid', gap: 16 }}>
+            <form className="hm-card hm-consult-form" onSubmit={handleConsult}>
               <div>
-                <h3 style={{ fontSize: 20, fontWeight: 700 }}>Đăng ký tư vấn xếp lớp</h3>
-                <p style={{ fontSize: 13.5, color: 'var(--ink-3)', marginTop: 4 }}>
+                <h3 className="hm-consult-form-title">Đăng ký tư vấn xếp lớp</h3>
+                <p className="hm-consult-form-sub">
                   Thông tin gửi trực tiếp vào danh sách chờ tư vấn của Giáo vụ.
                 </p>
               </div>
 
               <div>
-                <label htmlFor="c-name" style={{ display: 'block', fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>
+                <label htmlFor="c-name" className="hm-public-field-label">
                   Họ tên học viên *
                 </label>
                 <Input
@@ -294,22 +341,25 @@ export default function CataloguePage({ user }: { user: User | null }) {
               </div>
 
               <div>
-                <label htmlFor="c-phone" style={{ display: 'block', fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>
+                <label htmlFor="c-phone" className="hm-public-field-label">
                   Số điện thoại phụ huynh / liên hệ *
                 </label>
                 <Input
                   id="c-phone"
                   required
-                  placeholder="0903 xxx xxx"
+                  placeholder="0903 …"
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="hm-form-grid-2">
                 <div>
-                  <label style={{ display: 'block', fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>Bộ môn quan tâm</label>
+                  <label htmlFor="c-subject" className="hm-public-field-label">
+                    Bộ môn quan tâm
+                  </label>
                   <Select
+                    id="c-subject"
                     style={{ width: '100%' }}
                     value={subjectCode}
                     onChange={setSubjectCode}
@@ -323,8 +373,11 @@ export default function CataloguePage({ user }: { user: User | null }) {
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>Khung giờ mong muốn</label>
+                  <label htmlFor="c-timeslot" className="hm-public-field-label">
+                    Khung giờ mong muốn
+                  </label>
                   <Input
+                    id="c-timeslot"
                     value={preferredTimeSlot}
                     onChange={(e) => setPreferredTimeSlot(e.target.value)}
                   />
@@ -332,10 +385,13 @@ export default function CataloguePage({ user }: { user: User | null }) {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>Ghi chú thêm</label>
+                <label htmlFor="c-notes" className="hm-public-field-label">
+                  Ghi chú thêm
+                </label>
                 <Input.TextArea
+                  id="c-notes"
                   rows={2}
-                  placeholder="Độ tuổi, trình độ hiện tại hoặc nhu cầu học tại trung tâm / online..."
+                  placeholder="Độ tuổi, trình độ hiện tại hoặc nhu cầu học tại trung tâm / online…"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />
@@ -349,7 +405,6 @@ export default function CataloguePage({ user }: { user: User | null }) {
                 type="primary"
                 htmlType="submit"
                 loading={consultMutation.isPending}
-                style={{ height: 44 }}
               >
                 Gửi nhu cầu tư vấn
               </Button>
@@ -359,7 +414,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
       </main>
 
       <footer className="hm-public-footer">
-        <div className="hm-public-container" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <div className="hm-public-container hm-public-footer-inner">
           <span>
             <strong>Harmony</strong> · Trung tâm đào tạo âm nhạc (Nhạc cụ & Thanh nhạc)
           </span>
@@ -375,42 +430,78 @@ export default function CataloguePage({ user }: { user: User | null }) {
         title={selectedProgram ? `${selectedProgram.name} · Cấp độ ${selectedProgram.level}` : ''}
       >
         {selectedProgram && (
-          <div style={{ display: 'grid', gap: 18, paddingTop: 8 }}>
-            <p style={{ color: 'var(--ink-2)' }}>{selectedProgram.description}</p>
+          <div className="hm-modal-stack">
+            <p className="hm-modal-lead">{selectedProgram.description}</p>
 
             <div>
-              <strong style={{ display: 'block', marginBottom: 8 }}>Chủ đề giáo trình mẫu ({selectedProgram.topics.length} buổi đầu)</strong>
-              <div style={{ display: 'grid', gap: 8 }}>
+              <strong className="hm-modal-section-title">
+                Lớp đang mở & lịch học hiện có ({selectedProgram.openClasses.length})
+              </strong>
+              {selectedProgram.openClasses.length === 0 ? (
+                <p className="hm-modal-empty">
+                  Chưa có lớp cố định đang mở; trung tâm sẽ xếp lịch theo nhu cầu tư vấn.
+                </p>
+              ) : (
+                <div className="hm-modal-list">
+                  {selectedProgram.openClasses.map((c) => (
+                    <div key={c.id} className="hm-modal-open-row">
+                      <div>
+                        <strong>
+                          {c.classCode} · {c.name}
+                        </strong>
+                        <p>
+                          {classTypeLabel(c.classType)} · {modeLabel(c.deliveryMode)} · Khai giảng {formatDateVi(c.startDate)} ·{' '}
+                          <span className="tabular">
+                            {c.occupiedSeats}/{c.maxCapacity} chỗ học
+                          </span>{' '}
+                          · <span className="tabular">{formatVnd(c.tuitionFee)}</span>
+                        </p>
+                      </div>
+                      <StatusPill tone={c.status === 'ENROLLING' ? 'brand' : 'mint'}>
+                        {c.status === 'ENROLLING' ? 'Mở ghi danh' : 'Đang học'}
+                      </StatusPill>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <strong className="hm-modal-section-title">
+                Chủ đề giáo trình mẫu ({selectedProgram.topics.length} buổi đầu)
+              </strong>
+              <div className="hm-modal-list">
                 {selectedProgram.topics.map((t) => (
-                  <div
-                    key={t.id}
-                    style={{
-                      padding: '10px 14px',
-                      borderRadius: 10,
-                      background: 'var(--bg-canvas)',
-                      border: '1px solid var(--border-frame)',
-                    }}
-                  >
-                    <strong style={{ fontSize: 13.5 }}>
+                  <div key={t.id} className="hm-modal-topic">
+                    <strong>
                       Buổi {t.sessionOrder}: {t.title}
                     </strong>
-                    {t.objective && (
-                      <p style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>{t.objective}</p>
-                    )}
+                    {t.objective && <p>{t.objective}</p>}
                   </div>
                 ))}
               </div>
             </div>
 
             <div>
-              <strong style={{ display: 'block', marginBottom: 8 }}>Kỹ năng theo dõi trong Hồ sơ tiến bộ</strong>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <strong className="hm-modal-section-title">Kỹ năng theo dõi trong Hồ sơ tiến bộ</strong>
+              <div className="hm-pill-wrap">
                 {selectedProgram.skills.map((s) => (
                   <span key={s.id} className="hm-pill tone-brand">
                     {s.skillName}
                   </span>
                 ))}
               </div>
+            </div>
+
+            <div className="hm-modal-cta-row">
+              <button
+                type="button"
+                className="hm-btn hm-btn-primary"
+                onClick={() => jumpToConsult(selectedProgram)}
+              >
+                Đăng ký tư vấn chương trình này
+                <ArrowRightIcon />
+              </button>
             </div>
           </div>
         )}

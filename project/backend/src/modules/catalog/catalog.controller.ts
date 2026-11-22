@@ -72,35 +72,47 @@ export class CatalogController {
     });
 
     return {
-      programs: programs.map((p) => ({
-        id: p.id,
-        code: p.code,
-        name: p.name,
-        subject: p.subject.name,
-        subjectCode: p.subject.code,
-        requiresIndividualInstrument: p.subject.requiresIndividualInstrument,
-        level: p.levelName,
-        description: p.objective ?? '',
-        deliveryModes: p.deliveryModes,
-        defaultSessionsCount: p.defaultSessionsCount,
-        defaultDurationMinutes: p.defaultDurationMinutes,
-        defaultGroupTuition: toNum(p.defaultGroupTuition),
-        defaultOneOnOneTuition: toNum(p.defaultOneOnOneTuition),
-        topics: p.topics,
-        skills: p.skillReferences,
-        openClasses: p.classes.map((c) => ({
-          id: c.id,
-          classCode: c.classCode,
-          name: c.name,
-          deliveryMode: c.deliveryMode,
-          classType: c.classType,
-          status: c.status,
-          startDate: c.startDate,
-          tuitionFee: toNum(c.committedTuitionFee),
-          occupiedSeats: c.enrollments.length,
-          maxCapacity: c.maxCapacity,
-        })),
-      })),
+      programs: programs.map((p) => {
+        const defaultGroupTuition = toNum(p.defaultGroupTuition);
+        const defaultOneOnOneTuition = toNum(p.defaultOneOnOneTuition);
+        const isDedicatedOneOnOne = p.code.endsWith('-11') || p.name.includes('1:1');
+        const supportedClassTypes: Array<'GROUP' | 'ONE_ON_ONE'> = isDedicatedOneOnOne
+          ? ['ONE_ON_ONE']
+          : [
+              ...(defaultGroupTuition > 0 ? (['GROUP'] as const) : []),
+              ...(defaultOneOnOneTuition > 0 ? (['ONE_ON_ONE'] as const) : []),
+            ];
+        return {
+          id: p.id,
+          code: p.code,
+          name: p.name,
+          subject: p.subject.name,
+          subjectCode: p.subject.code,
+          requiresIndividualInstrument: p.subject.requiresIndividualInstrument,
+          level: p.levelName,
+          description: p.objective ?? '',
+          deliveryModes: p.deliveryModes,
+          supportedClassTypes: supportedClassTypes.length > 0 ? supportedClassTypes : ['GROUP'],
+          defaultSessionsCount: p.defaultSessionsCount,
+          defaultDurationMinutes: p.defaultDurationMinutes,
+          defaultGroupTuition,
+          defaultOneOnOneTuition,
+          topics: p.topics,
+          skills: p.skillReferences,
+          openClasses: p.classes.map((c) => ({
+            id: c.id,
+            classCode: c.classCode,
+            name: c.name,
+            deliveryMode: c.deliveryMode,
+            classType: c.classType,
+            status: c.status,
+            startDate: c.startDate,
+            tuitionFee: toNum(c.committedTuitionFee),
+            occupiedSeats: c.enrollments.length,
+            maxCapacity: c.maxCapacity,
+          })),
+        };
+      }),
     };
   }
 
