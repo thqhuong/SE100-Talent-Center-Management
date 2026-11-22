@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { CheckIcon, PlusIcon, UserShieldIcon, XIcon } from '../components/Icons';
 import {
+  consultationStatusMeta,
   EmptyState,
   formatDateTimeVi,
   formatDateVi,
@@ -12,8 +13,10 @@ import {
   modeLabel,
   NoticeBanner,
   PageHeader,
+  pendingFundStatusMeta,
   SegmentedFilter,
   StatusPill,
+  waitlistStatusMeta,
 } from '../components/UiPrimitives';
 
 export function StudentsPage({ user }: { user: User }) {
@@ -311,7 +314,10 @@ export function StudentsPage({ user }: { user: User }) {
                           </td>
                           <td style={{ maxWidth: 260, fontSize: 13 }} data-label="Ghi chú">{String(c.notes ?? '')}</td>
                           <td data-label="Trạng thái">
-                            <StatusPill tone={c.status === 'CONSULTING' ? 'peach' : 'mint'}>{String(c.status)}</StatusPill>
+                            {(() => {
+                              const meta = consultationStatusMeta(String(c.status));
+                              return <StatusPill tone={meta.tone}>{meta.label}</StatusPill>;
+                            })()}
                           </td>
                         </tr>
                       ))}
@@ -351,9 +357,10 @@ export function StudentsPage({ user }: { user: User }) {
                             <strong>{String(w.classCode)}</strong> · {String(w.className)}
                           </td>
                           <td data-label="Trạng thái">
-                            <StatusPill tone={w.status === 'WAITING' ? 'cream' : w.status === 'ENROLLED' ? 'mint' : 'brand'}>
-                              {String(w.status)}
-                            </StatusPill>
+                            {(() => {
+                              const meta = waitlistStatusMeta(String(w.status));
+                              return <StatusPill tone={meta.tone}>{meta.label}</StatusPill>;
+                            })()}
                           </td>
                           <td data-label="Thao tác">
                             {w.status !== 'ENROLLED' && (
@@ -596,8 +603,22 @@ export function BillingPage({ user }: { user: User }) {
   const receiptsQuery = useQuery({ queryKey: ['receipts'], queryFn: () => api.receipts() });
   const reconQuery = useQuery({ queryKey: ['reconciliation'], queryFn: () => api.reconciliationReport() });
   const [selectedReceipt, setSelectedReceipt] = useState<Record<string, unknown> | null>(null);
+  const [receiptSearch, setReceiptSearch] = useState('');
+  const [receiptFilter, setReceiptFilter] = useState<'ALL' | 'ENROLLED' | 'PENDING'>('ALL');
 
   const receipts = receiptsQuery.data ?? [];
+  const filteredReceipts = useMemo(() => {
+    const term = receiptSearch.trim().toLowerCase();
+    return receipts.filter((r) => {
+      const hasClass = Boolean(r.classCode);
+      if (receiptFilter === 'ENROLLED' && !hasClass) return false;
+      if (receiptFilter === 'PENDING' && hasClass) return false;
+      if (!term) return true;
+      return [r.receiptCode, r.payerName, r.studentName, r.studentCode, r.classCode, r.bankReference].some((v) =>
+        String(v ?? '').toLowerCase().includes(term),
+      );
+    });
+  }, [receipts, receiptSearch, receiptFilter]);
   const fin = reconQuery.data?.financialSummary as Record<string, unknown> | null | undefined;
   const acad = reconQuery.data?.academicSummary as Record<string, unknown> | undefined;
 
@@ -637,6 +658,28 @@ export function BillingPage({ user }: { user: User }) {
             <h2>Danh sách phiếu thu học phí</h2>
             <p>Mỗi mã giao dịch ngân hàng chỉ phát hành tối đa một chứng từ hợp lệ.</p>
           </div>
+          <span className="hm-pill tone-brand tabular">{filteredReceipts.length} phiếu</span>
+        </div>
+
+        <div className="hm-toolbar">
+          <SegmentedFilter
+            ariaLabel="Lọc phiếu thu theo trạng thái"
+            value={receiptFilter}
+            options={[
+              { value: 'ALL', label: `Tất cả (${receipts.length})` },
+              { value: 'ENROLLED', label: 'Đã gắn ghi danh' },
+              { value: 'PENDING', label: 'Tiền chờ xử lý' },
+            ]}
+            onChange={setReceiptFilter}
+          />
+          <input
+            aria-label="Tìm phiếu thu theo số phiếu, người nộp, học viên hoặc lớp"
+            className="hm-input"
+            style={{ width: 300, maxWidth: '100%' }}
+            placeholder="Tìm số phiếu, người nộp, học viên…"
+            value={receiptSearch}
+            onChange={(e) => setReceiptSearch(e.target.value)}
+          />
         </div>
 
         {receiptsQuery.isPending ? (
@@ -645,6 +688,8 @@ export function BillingPage({ user }: { user: User }) {
           <NoticeBanner tone="coral" onRetry={() => void receiptsQuery.refetch()}>
             Chưa tải được danh sách phiếu thu học phí.
           </NoticeBanner>
+        ) : filteredReceipts.length === 0 ? (
+          <EmptyState title="Không tìm thấy phiếu thu phù hợp" description="Hãy thử xóa từ khóa tìm kiếm hoặc chuyển bộ lọc trạng thái." />
         ) : (
         <div className="hm-table-wrap">
           <table className="hm-table hm-table-responsive">
@@ -659,7 +704,7 @@ export function BillingPage({ user }: { user: User }) {
               </tr>
             </thead>
             <tbody>
-              {receipts.map((r) => (
+              {filteredReceipts.map((r) => (
                 <tr key={String(r.id)}>
                   <td data-label="Số phiếu thu">
                     <strong>{String(r.receiptCode)}</strong>
@@ -677,7 +722,7 @@ export function BillingPage({ user }: { user: User }) {
                         {String(r.classCode)} · {String(r.enrollmentCode)}
                       </StatusPill>
                     ) : (
-                      <StatusPill tone="peach">Tiền chờ xử lý ({String(r.pendingFundStatus ?? 'PENDING')})</StatusPill>
+                      <StatusPill tone="peach">Tiền chờ xử lý ({pendingFundStatusMeta(String(r.pendingFundStatus ?? 'PENDING')).label})</StatusPill>
                     )}
                   </td>
                   <td data-label="Hình thức & Mã NH">

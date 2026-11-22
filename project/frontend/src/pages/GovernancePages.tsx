@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type User } from '../api';
 import { PlusIcon } from '../components/Icons';
 import {
+  approvalTypeLabel,
+  auditActionLabel,
   EmptyState,
   formatDateTimeVi,
   formatDateVi,
@@ -78,7 +80,7 @@ export function ApprovalsPage({ user }: { user: User }) {
                       <StatusPill tone={st === 'PENDING' ? 'peach' : st === 'APPROVED' ? 'mint' : 'coral'}>
                         {st === 'PENDING' ? 'Chờ duyệt' : st === 'APPROVED' ? 'Đã duyệt' : 'Từ chối'}
                       </StatusPill>
-                      <strong>{String(a.approvalType)}</strong>
+                      <strong>{approvalTypeLabel(String(a.approvalType))}</strong>
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 4 }}>
                       Người đề nghị: {String(a.requestedByName)} · {formatDateTimeVi(String(a.createdAt))}
@@ -596,7 +598,7 @@ export function AuditLogsPage() {
                     </div>
                   </td>
                   <td data-label="Hành động">
-                    <StatusPill tone="brand">{String(log.action)}</StatusPill>
+                    <StatusPill tone="brand">{auditActionLabel(String(log.action))}</StatusPill>
                   </td>
                   <td style={{ fontSize: 13 }} data-label="Nội dung chi tiết">{String(log.summary)}</td>
                 </tr>

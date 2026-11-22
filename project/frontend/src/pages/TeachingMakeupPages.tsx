@@ -10,6 +10,7 @@ import {
   formatClock,
   formatDateTimeVi,
   formatDateVi,
+  makeupStatusMeta,
   modeLabel,
   NoticeBanner,
   PageHeader,
@@ -445,7 +446,7 @@ export function ProgressPage() {
               const badge = LEVEL_BADGE[String(item.currentLevel)] ?? LEVEL_BADGE.NOT_ASSESSED;
               const history = (item.history as Array<Record<string, unknown>>) ?? [];
               return (
-                <div key={String(item.skillReferenceId)} className="hm-context-panel">
+                <div key={String(item.skillReferenceId)} className="hm-flat-item">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <strong style={{ fontSize: 15 }}>{String(item.skillName)}</strong>
                     <StatusPill tone={badge.tone}>{badge.label}</StatusPill>
@@ -479,7 +480,7 @@ const CRITERIA_LABELS = [
   ['c1_subjectAndLevel', '1. Bộ môn & Cấp độ'],
   ['c2_equivalentTopic', '2. Chủ đề'],
   ['c3_matchingClassType', '3. Hình thức'],
-  ['c4_roomAndSeatCapacity', '4. Chỗ đàn'],
+  ['c4_roomAndSeatCapacity', '4. Sức chứa / Chỗ học'],
   ['c5_noStudentScheduleConflict', '5. Không trùng lịch'],
   ['c6_durationAndWithinExpiry', '6. Thời lượng & Hạn'],
 ] as const;
@@ -488,6 +489,7 @@ export function MakeupPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<'ASSISTANT' | 'LEAVES'>('ASSISTANT');
   const [selectedRightId, setSelectedRightId] = useState('');
+  const [showRejected, setShowRejected] = useState(false);
 
   // Record Leave Modal
   const [leaveModal, setLeaveModal] = useState(false);
@@ -665,23 +667,10 @@ export function MakeupPage() {
                         </td>
                         <td className="tabular" data-label="Hạn quyền bù">{formatDateVi(String(r.expiresAt))}</td>
                         <td data-label="Trạng thái">
-                          <StatusPill
-                            tone={
-                              st === 'PENDING_SLOT'
-                                ? 'peach'
-                                : st === 'SCHEDULED' || st === 'USED'
-                                  ? 'mint'
-                                  : 'coral'
-                            }
-                          >
-                            {st === 'PENDING_SLOT'
-                              ? 'Chờ xếp lịch'
-                              : st === 'SCHEDULED'
-                                ? 'Đã xếp lịch'
-                                : st === 'REVOKED'
-                                  ? 'Đã thu hồi'
-                                  : st}
-                          </StatusPill>
+                          {(() => {
+                            const meta = makeupStatusMeta(st);
+                            return <StatusPill tone={meta.tone}>{meta.label}</StatusPill>;
+                          })()}
                           {booking && (
                             <div style={{ fontSize: 12, color: 'var(--mint-fg)', marginTop: 4 }}>
                               {String(booking.targetClassCode)} · {formatClock(String(booking.targetStartTime))} {formatDateVi(String(booking.targetStartTime))}
@@ -693,7 +682,10 @@ export function MakeupPage() {
                             <button
                               type="button"
                               className="hm-btn hm-btn-secondary hm-btn-sm"
-                              onClick={() => setSelectedRightId(String(r.id))}
+                              onClick={() => {
+                                setSelectedRightId(String(r.id));
+                                setShowRejected(false);
+                              }}
                             >
                               Soi 6 tiêu chí
                             </button>
@@ -735,67 +727,95 @@ export function MakeupPage() {
 
                 {candidates.length === 0 ? (
                   <EmptyState title="Chưa có buổi học tương lai nào để đối chiếu" />
-                ) : (
-                  <div style={{ display: 'grid', gap: 10 }}>
-                    {candidates.map((c) => {
-                      const criteria = c.criteriaResults as Record<string, boolean>;
-                      const isElig = Boolean(c.isEligible);
-                      return (
-                        <div
-                          key={String(c.sessionId)}
-                          style={{
-                            padding: '14px 16px',
-                            borderRadius: 12,
-                            border: isElig ? '1.5px solid #C7B9EA' : '1px solid var(--border-frame)',
-                            background: isElig ? 'var(--bg-active-row)' : 'var(--bg-surface)',
-                            display: 'grid',
-                            gap: 10,
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                {c.priorityRank === 1 && <StatusPill tone="brand">Đề xuất ưu tiên #1</StatusPill>}
-                                <strong>
-                                  {String(c.classCode)} · {String(c.className)} (Buổi {Number(c.sessionNumber)})
-                                </strong>
-                              </div>
-                              <div style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 3 }}>
-                                {formatClock(String(c.startTime))} – {formatClock(String(c.endTime))} · {formatDateVi(String(c.startTime))} · {String(c.roomName)} · GV: {String(c.teacherName)} · Còn <strong>{Number(c.remainingSeats)}/{Number(c.effectiveCapacity)}</strong> chỗ
-                              </div>
+                ) : (() => {
+                  const eligibleCandidates = candidates.filter((c) => Boolean(c.isEligible));
+                  const rejectedCandidates = candidates.filter((c) => !Boolean(c.isEligible));
+                  const renderCandidateCard = (c: (typeof candidates)[number]) => {
+                    const criteria = c.criteriaResults as Record<string, boolean>;
+                    const isElig = Boolean(c.isEligible);
+                    return (
+                      <div
+                        key={String(c.sessionId)}
+                        style={{
+                          padding: '14px 16px',
+                          borderRadius: 12,
+                          border: isElig ? '1.5px solid var(--border-brand-hover)' : '1px solid var(--border-frame)',
+                          background: isElig ? 'var(--bg-active-row)' : 'var(--bg-surface)',
+                          display: 'grid',
+                          gap: 10,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              {c.priorityRank === 1 && <StatusPill tone="brand">Đề xuất ưu tiên #1</StatusPill>}
+                              <strong>
+                                {String(c.classCode)} · {String(c.className)} (Buổi {Number(c.sessionNumber)})
+                              </strong>
                             </div>
-
-                            {isElig && activeRight.status === 'PENDING_SLOT' && (
-                              <Button
-                                type="primary"
-                                loading={confirmMutation.isPending}
-                                onClick={() => confirmMutation.mutate(String(c.sessionId))}
-                              >
-                                Xác nhận ghép ca bù này
-                              </Button>
-                            )}
+                            <div style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 3 }}>
+                              {formatClock(String(c.startTime))} – {formatClock(String(c.endTime))} · {formatDateVi(String(c.startTime))} · {String(c.roomName)} · GV: {String(c.teacherName)} · Còn <strong>{Number(c.remainingSeats)}/{Number(c.effectiveCapacity)}</strong> chỗ
+                            </div>
                           </div>
 
-                          <div className="hm-criteria-row">
-                            {CRITERIA_LABELS.map(([key, label]) => {
-                              const ok = Boolean(criteria[key]);
-                              return (
-                                <span key={key} className={`hm-criterion-chip ${ok ? 'pass' : 'fail'}`}>
-                                  {ok ? <CheckIcon size={12} /> : <XIcon size={12} />}
-                                  {label}
-                                </span>
-                              );
-                            })}
-                          </div>
-
-                          <div style={{ fontSize: 13, fontWeight: 600, color: isElig ? 'var(--mint-fg)' : 'var(--coral-fg)' }}>
-                            {String(c.explanationReason)}
-                          </div>
+                          {isElig && activeRight.status === 'PENDING_SLOT' && (
+                            <Button
+                              type="primary"
+                              loading={confirmMutation.isPending}
+                              onClick={() => confirmMutation.mutate(String(c.sessionId))}
+                            >
+                              Xác nhận ghép ca bù này
+                            </Button>
+                          )}
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+
+                        <div className="hm-criteria-row">
+                          {CRITERIA_LABELS.map(([key, label]) => {
+                            const ok = Boolean(criteria[key]);
+                            return (
+                              <span key={key} className={`hm-criterion-chip ${ok ? 'pass' : 'fail'}`}>
+                                {ok ? <CheckIcon size={12} /> : <XIcon size={12} />}
+                                {label}
+                              </span>
+                            );
+                          })}
+                        </div>
+
+                        <div style={{ fontSize: 13, fontWeight: 600, color: isElig ? 'var(--mint-fg)' : 'var(--coral-fg)' }}>
+                          {String(c.explanationReason)}
+                        </div>
+                      </div>
+                    );
+                  };
+
+                  return (
+                    <div style={{ display: 'grid', gap: 10 }}>
+                      {eligibleCandidates.length === 0 ? (
+                        <NoticeBanner tone="cream">
+                          Chưa có buổi học nhóm nào đạt đủ 6 tiêu chí. Mở danh sách đối chiếu bên dưới để xem lý do hoặc xếp buổi bù 1:1 riêng.
+                        </NoticeBanner>
+                      ) : (
+                        eligibleCandidates.map(renderCandidateCard)
+                      )}
+
+                      {rejectedCandidates.length > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            className="hm-btn hm-btn-ghost hm-btn-sm hm-collapse-toggle"
+                            aria-expanded={showRejected}
+                            onClick={() => setShowRejected((v) => !v)}
+                          >
+                            {showRejected
+                              ? `Ẩn ${rejectedCandidates.length} buổi không đạt tiêu chí`
+                              : `Xem ${rejectedCandidates.length} buổi không đạt tiêu chí & lý do chi tiết`}
+                          </button>
+                          {showRejected && rejectedCandidates.map(renderCandidateCard)}
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>

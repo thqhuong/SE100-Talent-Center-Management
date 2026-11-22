@@ -138,7 +138,7 @@ export function ProgramsPage({ user }: { user: User }) {
                 <strong style={{ display: 'block', marginBottom: 8 }}>Kỹ năng tham chiếu (Hồ sơ tiến bộ âm nhạc)</strong>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {((activeProg.skills as Array<Record<string, unknown>>) ?? []).map((sk) => (
-                    <div key={String(sk.id)} className="hm-context-panel" style={{ padding: '10px 14px', gap: 4 }}>
+                    <div key={String(sk.id)} className="hm-flat-item">
                       <strong style={{ fontSize: 13.5 }}>{String(sk.skillName)}</strong>
                       <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(sk.referencePiece ?? '')}</span>
                     </div>

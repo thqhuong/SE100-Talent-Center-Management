@@ -1891,6 +1891,19 @@ textarea {
   outline-offset: 1px;
 }
 
+.hm-flat-item {
+  padding: 12px 14px;
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  border-left: 3px solid var(--border-brand-subtle);
+  background: var(--bg-canvas);
+  display: grid;
+  gap: 6px;
+}
+
+.hm-collapse-toggle {
+  justify-self: start;
+}
+
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS (1180 / 900 / 768 / 640)
    ========================================================================== */

@@ -20,6 +20,134 @@ export function classTypeLabel(t: string) {
   return t === 'ONE_ON_ONE' ? 'Kèm 1:1' : 'Nhóm nhỏ';
 }
 
+export interface StatusMeta {
+  label: string;
+  tone: Tone;
+}
+
+export function classStatusMeta(status?: string): StatusMeta {
+  switch ((status ?? '').toUpperCase()) {
+    case 'ENROLLING':
+      return { label: 'Đang tuyển sinh', tone: 'brand' };
+    case 'ONGOING':
+      return { label: 'Đang học', tone: 'mint' };
+    case 'PREPARING':
+      return { label: 'Chờ duyệt mở', tone: 'cream' };
+    case 'COMPLETED':
+      return { label: 'Đã hoàn thành', tone: 'neutral' };
+    case 'CANCELLED':
+      return { label: 'Đã hủy', tone: 'coral' };
+    default:
+      return { label: status ?? '—', tone: 'neutral' };
+  }
+}
+
+export function consultationStatusMeta(status?: string): StatusMeta {
+  switch ((status ?? '').toUpperCase()) {
+    case 'CONSULTING':
+      return { label: 'Đang tư vấn', tone: 'peach' };
+    case 'ENROLLED':
+      return { label: 'Đã ghi danh', tone: 'mint' };
+    case 'CLOSED':
+      return { label: 'Đã đóng', tone: 'neutral' };
+    default:
+      return { label: status ?? '—', tone: 'neutral' };
+  }
+}
+
+export function waitlistStatusMeta(status?: string): StatusMeta {
+  switch ((status ?? '').toUpperCase()) {
+    case 'WAITING':
+      return { label: 'Đang chờ chỗ', tone: 'cream' };
+    case 'NOTIFIED':
+      return { label: 'Đã báo mở lớp', tone: 'brand' };
+    case 'ENROLLED':
+      return { label: 'Đã ghi danh', tone: 'mint' };
+    case 'CANCELLED':
+      return { label: 'Đã hủy', tone: 'neutral' };
+    default:
+      return { label: status ?? '—', tone: 'neutral' };
+  }
+}
+
+export function pendingFundStatusMeta(status?: string): StatusMeta {
+  switch ((status ?? '').toUpperCase()) {
+    case 'PENDING':
+      return { label: 'Chờ xử lý', tone: 'peach' };
+    case 'ALLOCATED':
+      return { label: 'Đã phân bổ', tone: 'mint' };
+    case 'REFUNDED':
+      return { label: 'Đã hoàn trả', tone: 'neutral' };
+    default:
+      return { label: status ?? '—', tone: 'neutral' };
+  }
+}
+
+export function makeupStatusMeta(status?: string): StatusMeta {
+  switch ((status ?? '').toUpperCase()) {
+    case 'PENDING_SLOT':
+      return { label: 'Chờ xếp lịch', tone: 'peach' };
+    case 'SCHEDULED':
+      return { label: 'Đã xếp lịch bù', tone: 'mint' };
+    case 'USED':
+      return { label: 'Đã học bù', tone: 'mint' };
+    case 'EXPIRED':
+      return { label: 'Đã hết hạn', tone: 'neutral' };
+    case 'REVOKED':
+      return { label: 'Đã thu hồi', tone: 'coral' };
+    default:
+      return { label: status ?? '—', tone: 'neutral' };
+  }
+}
+
+const APPROVAL_TYPE_LABELS: Record<string, string> = {
+  POST_LOCK_ATTENDANCE_EDIT: 'Đề nghị sửa điểm danh sau chốt',
+  POST_LOCK_ASSESSMENT_EDIT: 'Đề nghị sửa đánh giá tiến bộ sau chốt',
+  PENDING_FUND_REFUND: 'Đề nghị hoàn trả tiền chờ xử lý',
+  UNDER_MIN_CAPACITY_CLASS: 'Đề nghị mở lớp dưới sĩ số tối thiểu',
+};
+
+export function approvalTypeLabel(kind?: string): string {
+  const key = (kind ?? '').toUpperCase();
+  return APPROVAL_TYPE_LABELS[key] ?? (kind || 'Yêu cầu phê duyệt');
+}
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  SEED_INITIALIZE: 'Khởi tạo dữ liệu',
+  LOCK_SESSION: 'Chốt sổ buổi học',
+  LOCK_ATTENDANCE_AND_ASSESSMENTS: 'Chốt điểm danh & tiến bộ',
+  REQUEST_POST_LOCK_EDIT: 'Trình sửa sau chốt',
+  CREATE_PROGRAM: 'Thêm chương trình',
+  ADD_PROGRAM_TOPIC: 'Thêm chủ đề giáo trình',
+  ADD_SKILL_REFERENCE: 'Thêm kỹ năng tham chiếu',
+  UPDATE_ROOM: 'Cập nhật phòng đàn',
+  UPDATE_ROOM_EQUIPMENT: 'Cập nhật thiết bị',
+  CREATE_CLASS: 'Mở lớp & sinh lịch',
+  ADJUST_SESSION: 'Điều chỉnh buổi học',
+  POSTPONE_REPLACE_SESSION: 'Hoãn & bù buổi học',
+  CREATE_STUDENT: 'Tạo hồ sơ học viên',
+  ADD_WAITLIST: 'Thêm danh sách chờ',
+  ENROLLMENT_TO_PENDING_FUND: 'Chuyển tiền chờ xử lý',
+  CONFIRM_ENROLLMENT_AND_RECEIPT: 'Ghi danh & thu học phí',
+  ALLOCATE_PENDING_FUND: 'Phân bổ tiền chờ',
+  REQUEST_PENDING_FUND_REFUND: 'Trình duyệt hoàn tiền chờ',
+  UPDATE_PARAMETER: 'Cập nhật tham số',
+  UPDATE_ACTION_TASK: 'Cập nhật nhắc việc',
+  APPROVAL_APPROVED: 'Phê duyệt yêu cầu',
+  APPROVAL_REJECTED: 'Từ chối yêu cầu',
+  CREATE_STAFF_ACCOUNT: 'Cấp tài khoản nhân sự',
+  PROVISION_STUDENT_ACCOUNT: 'Cấp tài khoản học viên',
+  TOGGLE_ACCOUNT_STATUS: 'Đổi trạng thái tài khoản',
+  RECORD_LEAVE_REQUEST: 'Tiếp nhận báo nghỉ',
+  CONFIRM_MAKEUP_BOOKING: 'Xếp lịch học bù',
+  CREATE_PRIVATE_MAKEUP_SESSION: 'Tạo buổi bù 1:1',
+};
+
+export function auditActionLabel(action?: string): string {
+  const key = (action ?? '').toUpperCase();
+  return AUDIT_ACTION_LABELS[key] ?? (action || 'Thao tác hệ thống');
+}
+
 export function subjectColorVar(code?: string): string {
   switch ((code ?? '').toUpperCase()) {
     case 'PIANO':

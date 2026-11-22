@@ -8,6 +8,7 @@ import {
   formatClock,
   formatDateVi,
   formatVnd,
+  makeupStatusMeta,
   modeLabel,
   NoticeBanner,
   PageHeader,
@@ -218,7 +219,7 @@ export function StudentProgressPage() {
                   const meta = LEVEL_META[String(sk.currentLevel)] ?? LEVEL_META.NOT_ASSESSED;
                   const history = (sk.history as Array<Record<string, unknown>>) ?? [];
                   return (
-                    <div key={String(sk.skillReferenceId)} className="hm-context-panel">
+                    <div key={String(sk.skillReferenceId)} className="hm-flat-item">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <strong style={{ fontSize: 15 }}>{String(sk.skillName)}</strong>
                         <StatusPill tone={meta.tone}>{meta.label}</StatusPill>
@@ -282,30 +283,12 @@ export function StudentBillingPage() {
                 const bookings = (r.bookings as Array<Record<string, unknown>>) ?? [];
                 const activeBooking = bookings[0];
                 const targetSess = activeBooking?.targetSession as Record<string, unknown> | undefined;
-                const statusStr = String(r.status);
+                const meta = makeupStatusMeta(String(r.status));
                 return (
-                  <div key={String(r.id)} className="hm-context-panel">
+                  <div key={String(r.id)} className="hm-flat-item">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <strong>{String(topic?.title ?? 'Buổi học bù')}</strong>
-                      <StatusPill
-                        tone={
-                          statusStr === 'SCHEDULED'
-                            ? 'mint'
-                            : statusStr === 'PENDING_SLOT'
-                              ? 'peach'
-                              : statusStr === 'REVOKED'
-                                ? 'coral'
-                                : 'neutral'
-                        }
-                      >
-                        {statusStr === 'PENDING_SLOT'
-                          ? 'Chờ Giáo vụ xếp ca'
-                          : statusStr === 'SCHEDULED'
-                            ? 'Đã xếp lịch bù'
-                            : statusStr === 'REVOKED'
-                              ? 'Đã thu hồi'
-                              : statusStr}
-                      </StatusPill>
+                      <StatusPill tone={meta.tone}>{meta.label}</StatusPill>
                     </div>
                     <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
                       Hạn sử dụng: {formatDateVi(String(r.expiresAt))}
@@ -340,7 +323,7 @@ export function StudentBillingPage() {
           ) : (
             <div style={{ display: 'grid', gap: 12 }}>
               {receipts.map((rc) => (
-                <div key={String(rc.id)} className="hm-context-panel">
+                <div key={String(rc.id)} className="hm-flat-item">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <strong>{String(rc.receiptCode)}</strong>
                     <StatusPill tone="mint">{formatVnd(Number(rc.amount))}</StatusPill>
