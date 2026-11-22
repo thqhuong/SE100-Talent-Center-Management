@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { PianoWatermark } from './Icons';
 
-export type Tone = 'brand' | 'mint' | 'peach' | 'cream' | 'coral' | 'neutral';
+export type Tone = 'brand' | 'mint' | 'peach' | 'cream' | 'coral' | 'rose' | 'neutral';
 
 export const roleNames: Record<string, string> = {
   MANAGER: 'Quản lý',
@@ -46,7 +46,7 @@ export function subjectTone(code?: string): Tone {
     case 'GUITAR':
       return 'peach';
     case 'VIOLIN':
-      return 'coral';
+      return 'rose';
     case 'DRUMS':
       return 'cream';
     default:

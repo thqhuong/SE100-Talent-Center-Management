@@ -1,4 +1,4 @@
-import type { SVGProps } from 'react';
+import { useId, type SVGProps } from 'react';
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -24,7 +24,7 @@ export function HarmonyLogoMark({ size = 38 }: { size?: number }) {
       <rect x="25" y="10.5" width="5" height="18" rx="1.2" fill="#FFFFFF" />
       <rect x="10.8" y="10.5" width="3" height="10.5" rx="0.8" fill="#7450D5" />
       <rect x="16.8" y="10.5" width="3" height="10.5" rx="0.8" fill="#7450D5" />
-      <rect x="24.2" y="10.5" width="3" height="10.5" rx="0.8" fill="#7450D5" />
+      <rect x="22.8" y="10.5" width="3" height="10.5" rx="0.8" fill="#7450D5" />
     </svg>
   );
 }
@@ -43,24 +43,39 @@ export function PianoWatermark({ className = '' }: { className?: string }) {
 }
 
 export function StudioPianoArt() {
+  const clipId = useId();
   return (
     <svg className="studio-piano-art" viewBox="0 0 460 320" fill="none" role="img" aria-label="Minh họa phòng đàn Piano Harmony">
-      <rect width="460" height="320" rx="16" fill="#EEE8FC" />
-      <circle cx="385" cy="52" r="82" fill="#E3D9FB" />
-      <circle cx="72" cy="272" r="96" fill="#E6F5F0" />
-      <rect x="52" y="44" width="356" height="232" rx="16" fill="#FFFFFF" />
-      <rect x="76" y="68" width="308" height="38" rx="8" fill="#F6F4FA" />
-      <circle cx="96" cy="87" r="5" fill="#7450D5" />
-      <circle cx="114" cy="87" r="5" fill="#247A63" />
-      <rect x="294" y="83" width="70" height="8" rx="4" fill="#DFD8EC" />
-      <rect x="76" y="122" width="308" height="128" rx="10" fill="#28243D" />
-      {Array.from({ length: 12 }, (_, i) => (
-        <rect key={i} x={86 + i * 24.5} y="130" width="21.5" height="110" rx="3" fill="#FFFFFF" />
-      ))}
-      {[0, 1, 3, 4, 5, 7, 8, 10].map((i) => (
-        <rect key={i} x={101 + i * 24.5} y="130" width="14" height="68" rx="2.5" fill="#28243D" />
-      ))}
-      <rect x="150" y="130" width="14" height="68" rx="2.5" fill="#7450D5" />
+      <defs>
+        <clipPath id={clipId}>
+          <rect width="460" height="320" rx="16" />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clipId})`}>
+        <rect width="460" height="320" rx="16" fill="#EEE8FC" />
+        <circle cx="385" cy="52" r="82" fill="#E3D9FB" />
+        <circle cx="72" cy="272" r="96" fill="#E6F5F0" />
+        <rect x="52" y="44" width="356" height="232" rx="16" fill="#FFFFFF" />
+        <rect x="76" y="68" width="308" height="38" rx="8" fill="#F6F4FA" />
+        <circle cx="96" cy="87" r="5" fill="#7450D5" />
+        <circle cx="114" cy="87" r="5" fill="#247A63" />
+        <rect x="294" y="83" width="70" height="8" rx="4" fill="#DFD8EC" />
+        <rect x="76" y="122" width="308" height="128" rx="10" fill="#28243D" />
+        {Array.from({ length: 12 }, (_, i) => (
+          <rect key={i} x={86 + i * 24.5} y="130" width="21.5" height="110" rx="3" fill="#FFFFFF" />
+        ))}
+        {[0, 1, 3, 4, 5, 7, 8, 10].map((i) => (
+          <rect
+            key={i}
+            x={101 + i * 24.5}
+            y="130"
+            width="14"
+            height="68"
+            rx="2.5"
+            fill={i === 4 ? '#7450D5' : '#28243D'}
+          />
+        ))}
+      </g>
     </svg>
   );
 }

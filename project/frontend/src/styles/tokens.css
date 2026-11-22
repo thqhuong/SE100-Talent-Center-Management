@@ -14,6 +14,16 @@
    ========================================================================== */
 :root {
   --font-sans: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* Spacing Scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
 
   /* Surfaces */
   --bg-canvas: #F8F7FB;
@@ -26,6 +36,8 @@
   --border-frame: #EEEAF4;
   --border-row: #F0EDF5;
   --border-control: #DFD8EC;
+  --border-brand-subtle: #D5C8F4;
+  --border-brand-hover: #C7B9EA;
 
   /* Tinted Inks (Verified >= 4.5:1 WCAG AA on white/canvas) */
   --ink-1: #28243D;
@@ -36,10 +48,14 @@
   /* Brand Primary */
   --brand: #7450D5;
   --brand-hover: #623EC4;
+  --brand-active: #5532B4;
+  --brand-hover-border: #9E84E4;
   --brand-soft: #EEE8FC;
   --brand-soft-fg: #5935B8;
   --brand-on-solid: #FFFFFF;
-  --brand-sub-on-solid: #E9E1FA;
+  --brand-sub-on-solid: #F5F1FE;
+  --on-brand-muted: rgba(255, 255, 255, 0.92);
+  --scrim: rgba(40, 36, 61, 0.35);
 
   /* Semantic Tonal Pairs (All >= 5.5:1 AA contrast) */
   --mint-bg: #E6F5F0;
@@ -57,6 +73,12 @@
   --coral-bg: #FDECEB;
   --coral-fg: #A6342C;
   --coral-accent: #C94A40;
+  --danger-border: #F4C7C3;
+  --danger-hover-bg: #FAD8D5;
+
+  --rose-bg: #FDECF2;
+  --rose-fg: #9B2E5B;
+  --rose-accent: #B54B74;
 
   /* Subject Bar Accents */
   --subj-piano: #7450D5;

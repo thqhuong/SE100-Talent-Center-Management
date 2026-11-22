@@ -1,0 +1,18 @@
+export const harmonyPalette = {
+  brand: '#7450D5',
+  brandHover: '#623EC4',
+  brandActive: '#5532B4',
+  brandHoverBorder: '#9E84E4',
+  brandSoftFg: '#5935B8',
+  bgCanvas: '#F8F7FB',
+  bgSurface: '#FFFFFF',
+  bgActiveRow: '#F7F3FE',
+  ink1: '#28243D',
+  ink3: '#625C74',
+  inkLabel: '#6E667F',
+  borderControl: '#DFD8EC',
+  borderRow: '#F0EDF5',
+  mintFg: '#1E5E4C',
+  peachFg: '#9A4318',
+  coralFg: '#A6342C',
+} as const;
