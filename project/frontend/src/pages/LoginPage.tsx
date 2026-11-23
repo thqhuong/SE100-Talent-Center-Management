@@ -44,6 +44,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
   return (
     <div className="hm-login-wrap">
       <aside className="hm-login-aside" aria-label="Giới thiệu Harmony">
+        <div className="hm-login-aside-bg" aria-hidden="true" />
         <Link to="/" className="hm-brand hm-login-brand" aria-label="Trang chủ Harmony">
           <div className="hm-login-logo-box">
             <HarmonyLogoMark size={38} />
@@ -54,7 +55,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
           </div>
         </Link>
 
-        <div>
+        <div className="hm-login-aside-copy">
           <h2 className="hm-login-hero-title">Mỗi ngày, một giai điệu mới.</h2>
           <p>
             Không gian điều hành học vụ, xếp lịch phòng đàn, thu học phí, ghi nhận tiến bộ âm nhạc và lớp học trực tuyến cho bốn vai trò tại Harmony.

@@ -860,24 +860,6 @@ textarea {
   pointer-events: none;
 }
 
-.hm-progress-track {
-  width: 68px;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--bg-subtle);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.hm-progress-fill {
-  height: 100%;
-  border-radius: 3px;
-}
-
-.hm-progress-fill.tone-peach { background: var(--peach-accent); }
-.hm-progress-fill.tone-mint { background: var(--mint-accent); }
-.hm-progress-fill.tone-brand { background: var(--brand); }
-
 /* Rich Expressive Solid KPI Cards & Soft Tinted Operational Panels */
 .hm-kpi-solid {
   color: var(--brand-on-solid);
@@ -912,14 +894,6 @@ textarea {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-}
-
-.hm-kpi-solid .hm-progress-track {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.hm-kpi-solid .hm-progress-fill {
-  background: #FFFFFF;
 }
 
 .hm-card-tinted.tone-brand {
@@ -1873,6 +1847,50 @@ textarea {
   overflow: hidden;
 }
 
+.hm-login-aside-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url('/images/login-hero-bg.jpg');
+  background-size: cover;
+  background-position: 62% center;
+  opacity: 0.48;
+  -webkit-mask-image: linear-gradient(
+    105deg,
+    rgba(0, 0, 0, 0.14) 0%,
+    rgba(0, 0, 0, 0.42) 48%,
+    rgba(0, 0, 0, 0.85) 100%
+  );
+  mask-image: linear-gradient(
+    105deg,
+    rgba(0, 0, 0, 0.14) 0%,
+    rgba(0, 0, 0, 0.42) 48%,
+    rgba(0, 0, 0, 0.85) 100%
+  );
+}
+
+.hm-login-aside::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    125deg,
+    rgba(84, 51, 200, 0.86) 0%,
+    rgba(108, 71, 224, 0.56) 58%,
+    rgba(62, 37, 158, 0.34) 100%
+  );
+}
+
+.hm-login-brand,
+.hm-login-aside-copy,
+.hm-login-aside-foot {
+  position: relative;
+  z-index: 2;
+}
+
 .hm-login-brand {
   color: var(--brand-on-solid);
   padding: 0;
@@ -2683,6 +2701,15 @@ textarea {
 /* Dark Mode subtle polish on flat surfaces */
 [data-theme="dark"] .hm-login-aside {
   background: var(--kpi-brand-bg);
+}
+
+[data-theme="dark"] .hm-login-aside::after {
+  background: linear-gradient(
+    125deg,
+    rgba(35, 22, 92, 0.9) 0%,
+    rgba(56, 36, 138, 0.62) 58%,
+    rgba(28, 17, 74, 0.42) 100%
+  );
 }
 
 [data-theme="dark"] .hm-public-header,

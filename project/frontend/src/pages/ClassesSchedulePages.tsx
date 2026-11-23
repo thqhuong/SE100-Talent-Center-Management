@@ -267,7 +267,7 @@ export function ClassesPage({ user }: { user: User }) {
 
     confirmAction({
       title: `Xóa vĩnh viễn lớp ${code}?`,
-      description: `Lớp "${className}" chưa có học viên ghi danh. Thao tác này sẽ xóa lớp và toàn bộ buổi học nháp khỏi cơ sở dữ liệu và không thể hoàn tác.`,
+      description: `Lớp "${className}" chưa có học viên ghi danh. Thao tác này sẽ xóa vĩnh viễn lớp và toàn bộ buổi học nháp, không thể hoàn tác.`,
       confirmText: 'Xóa vĩnh viễn lớp',
       danger: true,
       onConfirm: () => deleteMutation.mutateAsync(id),

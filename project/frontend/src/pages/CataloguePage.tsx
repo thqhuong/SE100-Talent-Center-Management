@@ -218,7 +218,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
               <CardGridSkeleton count={4} />
             ) : programsQuery.isError ? (
               <NoticeBanner tone="coral" onRetry={() => void programsQuery.refetch()}>
-                Chưa tải được danh mục chương trình. Hãy kiểm tra kết nối máy chủ.
+                Chưa tải được danh mục chương trình. Vui lòng thử lại sau ít phút.
               </NoticeBanner>
             ) : filteredPrograms.length === 0 ? (
               <NoticeBanner>Không có chương trình nào khớp bộ lọc đang chọn.</NoticeBanner>
@@ -296,7 +296,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
           </div>
         </section>
 
-        {/* Section 3: Canvas Band — Live Consultation Form connected to PostgreSQL */}
+        {/* Section 3: Canvas Band — Live Consultation Form */}
         <section id="tu-van" className="hm-public-band">
           <div className="hm-public-container hm-public-consult-split">
             <div>

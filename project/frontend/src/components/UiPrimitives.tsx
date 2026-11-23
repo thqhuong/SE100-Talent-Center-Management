@@ -283,7 +283,6 @@ export function KpiCard({
   variant = 'clean',
   tone = 'brand',
   solidTone = 'brand',
-  progressPercent,
 }: {
   label: string;
   value: string | number;
@@ -293,7 +292,6 @@ export function KpiCard({
   variant?: 'hero' | 'solid' | 'clean';
   tone?: Tone;
   solidTone?: SolidKpiTone;
-  progressPercent?: number;
 }) {
   if (variant === 'hero' || variant === 'solid') {
     const resolvedSolidTone: SolidKpiTone =
@@ -312,11 +310,6 @@ export function KpiCard({
         </div>
         <div className="hm-kpi-foot">
           <p>{hint}</p>
-          {typeof progressPercent === 'number' && (
-            <div className="hm-progress-track" aria-hidden="true">
-              <div className="hm-progress-fill" style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }} />
-            </div>
-          )}
           <PianoWatermark className="hm-kpi-watermark" />
         </div>
       </div>
@@ -334,11 +327,6 @@ export function KpiCard({
       </div>
       <div className="hm-kpi-foot">
         <p>{hint}</p>
-        {typeof progressPercent === 'number' && (
-          <div className="hm-progress-track" aria-hidden="true">
-            <div className={`hm-progress-fill tone-${tone}`} style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }} />
-          </div>
-        )}
       </div>
     </div>
   );

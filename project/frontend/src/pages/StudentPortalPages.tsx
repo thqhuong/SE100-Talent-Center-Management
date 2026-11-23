@@ -249,7 +249,7 @@ export function StudentSchedulePage() {
         {meetingInfo && (
           <div style={{ display: 'grid', gap: 14, paddingTop: 6 }}>
             <p>
-              Bạn đã được xác thực quyền tham gia lớp <strong>{meetingInfo.className}</strong> ({meetingInfo.platform}).
+              Bạn đã đủ điều kiện tham gia lớp <strong>{meetingInfo.className}</strong> ({meetingInfo.platform}).
             </p>
             <div className="hm-context-panel">
               <a href={meetingInfo.url} target="_blank" rel="noreferrer" style={{ fontWeight: 700, wordBreak: 'break-all' }}>

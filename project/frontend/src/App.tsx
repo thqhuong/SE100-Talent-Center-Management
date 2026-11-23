@@ -136,7 +136,7 @@ export default function App() {
       return (
         <div style={{ padding: 48, maxWidth: 540, margin: '0 auto' }}>
           <NoticeBanner tone="coral" onRetry={() => void viewer.refetch()}>
-            Chưa kết nối được với máy chủ. Hãy thử lại.
+            Không thể tải hệ thống lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.
           </NoticeBanner>
         </div>
       );

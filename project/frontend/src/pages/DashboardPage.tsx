@@ -76,7 +76,7 @@ export default function DashboardPage({ user }: { user: User }) {
   if (summaryQuery.isError || !data) {
     return (
       <NoticeBanner tone="coral" onRetry={() => void summaryQuery.refetch()}>
-        Chưa tải được dữ liệu tổng quan. Hãy kiểm tra kết nối máy chủ.
+        Chưa tải được dữ liệu tổng quan. Vui lòng thử lại sau ít phút.
       </NoticeBanner>
     );
   }
@@ -246,7 +246,7 @@ export default function DashboardPage({ user }: { user: User }) {
                 Lớp: <strong>{meetingInfo.className}</strong> ({meetingInfo.platform})
               </p>
               <div className="hm-context-panel">
-                <span className="hm-muted-xs">Liên kết đã xác thực quyền truy cập từ máy chủ:</span>
+                <span className="hm-muted-xs">Đường dẫn lớp học trực tuyến của bạn:</span>
                 <a href={meetingInfo.url} target="_blank" rel="noreferrer" className="hm-meeting-url">
                   {meetingInfo.url}
                 </a>
@@ -333,7 +333,6 @@ export default function DashboardPage({ user }: { user: User }) {
             unit="triệu ₫"
             hint={`Đạt ${targetPct}% mục tiêu đối soát`}
             icon={<ReceiptIcon size={18} />}
-            progressPercent={targetPct}
           />
         ) : (
           <KpiCard
@@ -541,7 +540,7 @@ export default function DashboardPage({ user }: { user: User }) {
           </div>
 
           <div className="hm-card-foot hm-mt-auto">
-            <span>Đồng bộ trực tiếp PostgreSQL</span>
+            <span />
             <button
               type="button"
               className="hm-btn-link"
