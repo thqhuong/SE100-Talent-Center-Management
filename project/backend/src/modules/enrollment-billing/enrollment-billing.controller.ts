@@ -89,6 +89,178 @@ export class EnrollmentBillingController {
     };
   }
 
+  @Get('students/:id')
+  async getStudentDetail(@Param('id') studentId: string, @Req() req: Request) {
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']);
+
+    const s = await this.db.student.findUnique({
+      where: { id: studentId },
+      include: {
+        account: { select: { id: true, email: true, mustChangePassword: true, createdAt: true } },
+        contacts: { include: { contactPerson: true }, orderBy: { isPrimary: 'desc' } },
+        enrollments: {
+          orderBy: { enrolledAt: 'desc' },
+          include: {
+            courseClass: {
+              include: {
+                program: {
+                  include: {
+                    subject: true,
+                    skillReferences: { where: { isActive: true }, orderBy: { displayOrder: 'asc' } },
+                  },
+                },
+              },
+            },
+            receipts: { orderBy: { issuedAt: 'desc' } },
+            attendances: { select: { id: true, status: true, sessionId: true } },
+            skillAssessments: {
+              orderBy: { assessedAt: 'desc' },
+              include: {
+                skillReference: { select: { id: true, skillName: true, skillCode: true } },
+                actualSession: { select: { sessionNumber: true, startTime: true } },
+                assessedByTeacher: { select: { fullName: true } },
+              },
+            },
+            makeupRights: {
+              orderBy: { createdAt: 'desc' },
+              include: {
+                originalSession: { include: { topic: { select: { title: true, topicCode: true } } } },
+                bookings: {
+                  where: { status: { in: ['CONFIRMED', 'ATTENDED'] } },
+                  include: {
+                    targetSession: {
+                      include: {
+                        courseClass: { select: { id: true, classCode: true, name: true } },
+                        room: { select: { name: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        pendingFunds: {
+          orderBy: { updatedAt: 'desc' },
+          include: { receipt: { select: { receiptCode: true, issuedAt: true, paymentMethod: true } } },
+        },
+      },
+    });
+    if (!s) throw new NotFoundException('Không tìm thấy hồ sơ học viên.');
+
+    const isFinanceVisible = actor.role === 'MANAGER' || actor.role === 'ACADEMIC_STAFF';
+
+    const enrollments = s.enrollments.map((e) => {
+      const latestBySkill = new Map<string, (typeof e.skillAssessments)[number]>();
+      for (const sa of e.skillAssessments) {
+        if (!sa.isEffective) continue;
+        if (!latestBySkill.has(sa.skillReferenceId)) latestBySkill.set(sa.skillReferenceId, sa);
+      }
+      const skillsSummary = e.courseClass.program.skillReferences.map((sr) => {
+        const hit = latestBySkill.get(sr.id);
+        return {
+          skillReferenceId: sr.id,
+          skillName: sr.skillName,
+          level: hit?.level ?? 'NOT_ASSESSED',
+          practiceSegment: hit?.practiceSegment ?? sr.referencePiece ?? '—',
+          comment: hit?.comment ?? null,
+          assessedAt: hit?.assessedAt ?? null,
+        };
+      });
+
+      const presentCount = e.attendances.filter((a) => a.status === 'PRESENT').length;
+      const absentCount = e.attendances.filter((a) => a.status === 'ABSENT').length;
+
+      return {
+        id: e.id,
+        enrollmentCode: e.enrollmentCode,
+        status: e.status,
+        enrolledAt: e.enrolledAt,
+        classId: e.courseClass.id,
+        classCode: e.courseClass.classCode,
+        className: e.courseClass.name,
+        classStatus: e.courseClass.status,
+        deliveryMode: e.courseClass.deliveryMode,
+        classType: e.courseClass.classType,
+        programName: e.courseClass.program.name,
+        subjectCode: e.courseClass.program.subject.code,
+        subjectName: e.courseClass.program.subject.name,
+        agreedTuitionFee: isFinanceVisible ? toNum(e.agreedTuitionFee) : null,
+        presentCount,
+        absentCount,
+        skills: skillsSummary,
+      };
+    });
+
+    const receipts = isFinanceVisible
+      ? s.enrollments.flatMap((e) =>
+          e.receipts.map((r) => ({
+            id: r.id,
+            receiptCode: r.receiptCode,
+            amount: toNum(r.amount),
+            paymentMethod: r.paymentMethod,
+            bankReference: r.bankReference,
+            issuedAt: r.issuedAt,
+            classCode: e.courseClass.classCode,
+            className: e.courseClass.name,
+          })),
+        )
+      : [];
+
+    const makeupRights = s.enrollments.flatMap((e) =>
+      e.makeupRights.map((mr) => ({
+        id: mr.id,
+        status: mr.status,
+        expiresAt: mr.expiresAt,
+        classCode: e.courseClass.classCode,
+        originalTopicTitle: mr.originalSession.topic.title,
+        originalStartTime: mr.originalSession.startTime,
+        booking: mr.bookings[0]
+          ? {
+              targetClassCode: mr.bookings[0].targetSession.courseClass.classCode,
+              targetStartTime: mr.bookings[0].targetSession.startTime,
+              roomName: mr.bookings[0].targetSession.room?.name ?? 'Trực tuyến',
+            }
+          : null,
+      })),
+    );
+
+    return {
+      student: {
+        id: s.id,
+        studentCode: s.studentCode,
+        fullName: s.fullName,
+        dateOfBirth: s.dateOfBirth,
+        learningNotes: s.learningNotes,
+        isActive: s.isActive,
+        createdAt: s.createdAt,
+        account: s.account ? { id: s.account.id, email: s.account.email } : null,
+        contacts: s.contacts.map((c) => ({
+          id: c.id,
+          fullName: c.contactPerson.fullName,
+          phoneNumber: c.contactPerson.phoneNumber,
+          email: c.contactPerson.email,
+          relationship: c.relationship,
+          isPrimary: c.isPrimary,
+        })),
+      },
+      enrollments,
+      receipts,
+      pendingFunds: isFinanceVisible
+        ? s.pendingFunds.map((pf) => ({
+            id: pf.id,
+            receiptCode: pf.receipt.receiptCode,
+            originalAmount: toNum(pf.originalAmount),
+            remainingBalance: toNum(pf.remainingBalance),
+            status: pf.status,
+            reason: pf.reason,
+          }))
+        : [],
+      makeupRights,
+    };
+  }
+
   @Post('students')
   async createStudent(@Body() body: Record<string, unknown>, @Req() req: Request) {
     requireJsonMutation(req);

@@ -399,12 +399,11 @@ export default function DashboardPage({ user }: { user: User }) {
                   const seatNoun = s.deliveryMode === 'ONLINE' || s.subjectCode === 'VOCAL' ? 'chỗ học' : 'chỗ đàn';
                   const rowTarget =
                     user.role === 'ACADEMIC_STAFF'
-                      ? '/app/schedule'
+                      ? `/app/classes/${s.classId}`
                       : `/app/attendance?sessionId=${encodeURIComponent(s.id)}`;
                   return (
-                    <button
+                    <div
                       key={s.id}
-                      type="button"
                       className={`hm-session-row ${idx === 0 && s.status === 'SCHEDULED' ? 'highlight' : ''}`}
                       onClick={() => navigate(rowTarget)}
                     >
@@ -416,7 +415,13 @@ export default function DashboardPage({ user }: { user: User }) {
                       <div className="hm-class-cell">
                         <span className="hm-subj-bar" style={{ background: subjectColorVar(s.subjectCode) }} />
                         <div className="hm-cell-min">
-                          <strong>{s.className}</strong>
+                          <Link
+                            to={`/app/classes/${s.classId}`}
+                            className="hm-entity-link"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <strong>{s.className}</strong>
+                          </Link>
                           <span>
                             {classTypeLabel(s.classType)} · Buổi {s.sessionNumber}
                           </span>
@@ -442,7 +447,7 @@ export default function DashboardPage({ user }: { user: User }) {
                       </div>
 
                       <ChevronRightIcon size={16} style={{ color: 'var(--ink-3)' }} />
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -597,7 +602,7 @@ export default function DashboardPage({ user }: { user: User }) {
                 key={room.id}
                 type="button"
                 className={`hm-room-tile state-${room.state}`}
-                onClick={() => navigate('/app/rooms')}
+                onClick={() => navigate(`/app/rooms/${room.id}`)}
               >
                 {tileContent}
               </button>

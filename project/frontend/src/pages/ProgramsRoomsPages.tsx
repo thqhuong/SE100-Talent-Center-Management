@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { PlusIcon, RoomPianoIcon } from '../components/Icons';
 import {
@@ -333,34 +334,39 @@ export function RoomsPage({ user }: { user: User }) {
               </p>
             </div>
 
-            {isManager && (
-              <Select
-                aria-label="Trạng thái phòng đàn"
-                style={{ width: 190 }}
-                value={String(activeRoom.maintenanceStatus)}
-                onChange={(val) => {
-                  const nextStatus = val as 'READY' | 'MAINTENANCE';
-                  if (nextStatus === activeRoom.maintenanceStatus) return;
-                  confirmAction({
-                    title:
-                      nextStatus === 'MAINTENANCE'
-                        ? `Chuyển phòng ${String(activeRoom.roomCode)} sang bảo trì?`
-                        : `Mở lại phòng ${String(activeRoom.roomCode)}?`,
-                    description:
-                      nextStatus === 'MAINTENANCE'
-                        ? 'Phòng đang bảo trì sẽ cảnh báo các buổi tương lai và không thể xếp lớp mới tại đây cho tới khi mở lại.'
-                        : 'Phòng sẽ trở lại trạng thái Sẵn sàng đón lớp.',
-                    confirmText: nextStatus === 'MAINTENANCE' ? 'Chuyển bảo trì' : 'Sẵn sàng đón lớp',
-                    danger: nextStatus === 'MAINTENANCE',
-                    onConfirm: () => toggleStatusMut.mutateAsync({ id: String(activeRoom.id), nextStatus }),
-                  });
-                }}
-                options={[
-                  { value: 'READY', label: 'Sẵn sàng đón lớp' },
-                  { value: 'MAINTENANCE', label: 'Đang bảo trì đàn' },
-                ]}
-              />
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <Link to={`/app/rooms/${String(activeRoom.id)}`} className="hm-btn hm-btn-secondary hm-btn-sm">
+                Xem chi tiết phòng →
+              </Link>
+              {isManager && (
+                <Select
+                  aria-label="Trạng thái phòng đàn"
+                  style={{ width: 190 }}
+                  value={String(activeRoom.maintenanceStatus)}
+                  onChange={(val) => {
+                    const nextStatus = val as 'READY' | 'MAINTENANCE';
+                    if (nextStatus === activeRoom.maintenanceStatus) return;
+                    confirmAction({
+                      title:
+                        nextStatus === 'MAINTENANCE'
+                          ? `Chuyển phòng ${String(activeRoom.roomCode)} sang bảo trì?`
+                          : `Mở lại phòng ${String(activeRoom.roomCode)}?`,
+                      description:
+                        nextStatus === 'MAINTENANCE'
+                          ? 'Phòng đang bảo trì sẽ cảnh báo các buổi tương lai và không thể xếp lớp mới tại đây cho tới khi mở lại.'
+                          : 'Phòng sẽ trở lại trạng thái Sẵn sàng đón lớp.',
+                      confirmText: nextStatus === 'MAINTENANCE' ? 'Chuyển bảo trì' : 'Sẵn sàng đón lớp',
+                      danger: nextStatus === 'MAINTENANCE',
+                      onConfirm: () => toggleStatusMut.mutateAsync({ id: String(activeRoom.id), nextStatus }),
+                    });
+                  }}
+                  options={[
+                    { value: 'READY', label: 'Sẵn sàng đón lớp' },
+                    { value: 'MAINTENANCE', label: 'Đang bảo trì đàn' },
+                  ]}
+                />
+              )}
+            </div>
           </div>
 
           <div className="hm-table-wrap">

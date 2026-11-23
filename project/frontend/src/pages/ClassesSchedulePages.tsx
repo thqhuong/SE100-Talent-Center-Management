@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { CheckSquareIcon, EditIcon, PlusIcon, SparklesIcon, TrashIcon, VideoIcon } from '../components/Icons';
 import {
@@ -378,14 +378,26 @@ export function ClassesPage({ user }: { user: User }) {
                   const primaryTeacher = c.primaryTeacher as Record<string, unknown> | null;
                   const st = String(c.status);
                   return (
-                    <tr key={String(c.id)}>
+                    <tr
+                      key={String(c.id)}
+                      className="hm-clickable-row"
+                      onClick={() => {
+                        if (!editMode) navigate(`/app/classes/${String(c.id)}`);
+                      }}
+                    >
                       <td data-label="Lớp & Chương trình">
                         <div className="hm-class-cell">
                           <span className="hm-subj-bar" style={{ background: subjectColorVar(String(c.subjectCode)) }} />
                           <div>
-                            <strong>
-                              {String(c.name)} ({String(c.classCode)})
-                            </strong>
+                            <Link
+                              to={`/app/classes/${String(c.id)}`}
+                              className="hm-entity-link"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <strong>
+                                {String(c.name)} ({String(c.classCode)})
+                              </strong>
+                            </Link>
                             <span>
                               {String(c.programName)} · {classTypeLabel(String(c.classType))} · {Number(c.scheduledSessionsCount)} buổi đã xếp
                             </span>
@@ -446,7 +458,7 @@ export function ClassesPage({ user }: { user: User }) {
                         </StatusPill>
                       </td>
                       {canManage && editMode && (
-                        <td data-label="Thao tác">
+                        <td data-label="Thao tác" onClick={(e) => e.stopPropagation()}>
                           <div className="hm-row-actions-inline">
                             <button
                               type="button"
@@ -978,9 +990,11 @@ export function SchedulePage({ user }: { user: User }) {
                       <div className="hm-class-cell">
                         <span className="hm-subj-bar" style={{ background: subjectColorVar(String(s.subjectCode)) }} />
                         <div>
-                          <strong>
-                            {String(s.className)} · Buổi {Number(s.sessionNumber)}
-                          </strong>
+                          <Link to={`/app/classes/${String(s.classId)}`} className="hm-entity-link">
+                            <strong>
+                              {String(s.className)} · Buổi {Number(s.sessionNumber)}
+                            </strong>
+                          </Link>
                           <span>{String(s.topicTitle)}</span>
                         </div>
                       </div>

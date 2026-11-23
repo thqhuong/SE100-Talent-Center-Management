@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { CheckIcon, PlusIcon, UserShieldIcon, XIcon } from '../components/Icons';
 import {
@@ -224,9 +224,19 @@ export function StudentsPage({ user }: { user: User }) {
                   const contact = st.primaryContact as Record<string, unknown> | null;
                   const activeEnrollments = (st.activeEnrollments as Array<Record<string, unknown>>) ?? [];
                   return (
-                    <tr key={String(st.id)}>
+                    <tr
+                      key={String(st.id)}
+                      className="hm-clickable-row"
+                      onClick={() => navigate(`/app/students/${String(st.id)}`)}
+                    >
                       <td data-label="Học viên">
-                        <strong>{String(st.fullName)}</strong>
+                        <Link
+                          to={`/app/students/${String(st.id)}`}
+                          className="hm-entity-link"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <strong>{String(st.fullName)}</strong>
+                        </Link>
                         <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(st.studentCode)}</div>
                       </td>
                       <td data-label="Người liên hệ chính">
@@ -235,20 +245,22 @@ export function StudentsPage({ user }: { user: User }) {
                           {contact ? `${String(contact.phoneNumber)} · ${String(contact.relationship)}` : ''}
                         </span>
                       </td>
-                      <td data-label="Lớp đang theo học">
+                      <td data-label="Lớp đang theo học" onClick={(e) => e.stopPropagation()}>
                         {activeEnrollments.length === 0 ? (
                           <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Chưa có lớp hiệu lực</span>
                         ) : (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                             {activeEnrollments.map((ae) => (
-                              <StatusPill key={String(ae.enrollmentId)} tone={ae.deliveryMode === 'ONLINE' ? 'brand' : 'mint'}>
-                                {String(ae.classCode)}
-                              </StatusPill>
+                              <Link key={String(ae.enrollmentId)} to={`/app/classes/${String(ae.classId)}`}>
+                                <StatusPill tone={ae.deliveryMode === 'ONLINE' ? 'brand' : 'mint'}>
+                                  {String(ae.classCode)}
+                                </StatusPill>
+                              </Link>
                             ))}
                           </div>
                         )}
                       </td>
-                      <td data-label="Tài khoản cổng HV">
+                      <td data-label="Tài khoản cổng HV" onClick={(e) => e.stopPropagation()}>
                         {st.hasAccount ? (
                           <StatusPill tone="mint">{String(st.accountEmail)}</StatusPill>
                         ) : activeEnrollments.length > 0 ? (
@@ -264,7 +276,7 @@ export function StudentsPage({ user }: { user: User }) {
                           <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Cần ghi danh trước</span>
                         )}
                       </td>
-                      <td data-label="Thao tác">
+                      <td data-label="Thao tác" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           className="hm-btn hm-btn-primary hm-btn-sm"

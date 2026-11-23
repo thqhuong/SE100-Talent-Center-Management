@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Input, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { PlusIcon } from '../components/Icons';
 import {
@@ -319,6 +320,7 @@ export function TasksPage() {
 
 export function AccountsPage({ user }: { user: User }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const confirmAction = useConfirmAction();
   const isManager = user.role === 'MANAGER';
   const accountsQuery = useQuery({ queryKey: ['accounts'], queryFn: () => api.accounts() });
@@ -392,10 +394,32 @@ export function AccountsPage({ user }: { user: User }) {
               </tr>
             </thead>
             <tbody>
-              {(accountsQuery.data ?? []).map((acc) => (
-                <tr key={String(acc.id)}>
+              {(accountsQuery.data ?? []).map((acc) => {
+                const detailRoute = acc.staffId
+                  ? `/app/teachers/${String(acc.staffId)}`
+                  : acc.studentId
+                    ? `/app/students/${String(acc.studentId)}`
+                    : null;
+                return (
+                <tr
+                  key={String(acc.id)}
+                  className={detailRoute ? 'hm-clickable-row' : undefined}
+                  onClick={() => {
+                    if (detailRoute) navigate(detailRoute);
+                  }}
+                >
                   <td data-label="Họ tên & Mã">
-                    <strong>{String(acc.fullName)}</strong>
+                    {detailRoute ? (
+                      <Link
+                        to={detailRoute}
+                        className="hm-entity-link"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <strong>{String(acc.fullName)}</strong>
+                      </Link>
+                    ) : (
+                      <strong>{String(acc.fullName)}</strong>
+                    )}
                     <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(acc.code)}</div>
                   </td>
                   <td data-label="Email đăng nhập">{String(acc.email)}</td>
@@ -410,7 +434,7 @@ export function AccountsPage({ user }: { user: User }) {
                     </StatusPill>
                   </td>
                   {isManager && (
-                    <td data-label="Thao tác">
+                    <td data-label="Thao tác" onClick={(e) => e.stopPropagation()}>
                       {acc.id !== user.id && (
                         <button
                           type="button"
@@ -435,7 +459,8 @@ export function AccountsPage({ user }: { user: User }) {
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -307,7 +307,7 @@ export class DashboardController {
           type: 'Lớp học của tôi',
           title: e.courseClass.name,
           subtitle: e.courseClass.classCode,
-          route: '/app/my-schedule',
+          route: `/app/classes/${e.courseClass.id}`,
         })),
       };
     }
@@ -331,8 +331,8 @@ export class DashboardController {
 
     return {
       results: [
-        ...classes.map((c) => ({ type: 'Lớp học', title: c.name, subtitle: c.classCode, route: '/app/classes' })),
-        ...students.map((s) => ({ type: 'Học viên', title: s.fullName, subtitle: s.studentCode, route: '/app/students' })),
+        ...classes.map((c) => ({ type: 'Lớp học', title: c.name, subtitle: c.classCode, route: `/app/classes/${c.id}` })),
+        ...students.map((s) => ({ type: 'Học viên', title: s.fullName, subtitle: s.studentCode, route: `/app/students/${s.id}` })),
         ...programs.map((p) => ({ type: 'Chương trình', title: p.name, subtitle: p.code, route: '/app/programs' })),
       ],
     };

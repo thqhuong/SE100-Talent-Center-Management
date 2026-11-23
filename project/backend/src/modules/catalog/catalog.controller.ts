@@ -412,6 +412,72 @@ export class CatalogController {
     };
   }
 
+  @Get('rooms/:id')
+  async getRoomDetail(@Param('id') roomId: string, @Req() req: Request) {
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']);
+
+    const room = await this.db.room.findUnique({
+      where: { id: roomId },
+      include: {
+        equipments: { include: { subject: true }, orderBy: { equipmentName: 'asc' } },
+        sessions: {
+          orderBy: [{ startTime: 'asc' }],
+          take: 40,
+          include: {
+            courseClass: {
+              include: {
+                program: { include: { subject: true } },
+                _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } },
+              },
+            },
+            assignedTeacher: { select: { id: true, fullName: true } },
+            topic: { select: { title: true, topicCode: true } },
+          },
+        },
+      },
+    });
+    if (!room) throw new NotFoundException('Không tìm thấy phòng học.');
+
+    return {
+      room: {
+        id: room.id,
+        roomCode: room.roomCode,
+        name: room.name,
+        maxHumanCapacity: room.maxHumanCapacity,
+        bufferMinutes: room.bufferMinutes,
+        maintenanceStatus: room.maintenanceStatus,
+        maintenanceNote: room.maintenanceNote,
+        isActive: room.isActive,
+      },
+      equipments: room.equipments.map((e) => ({
+        id: e.id,
+        subjectCode: e.subject.code,
+        subjectName: e.subject.name,
+        equipmentName: e.equipmentName,
+        totalQuantity: e.totalQuantity,
+        goodQuantity: e.goodQuantity,
+        brokenQuantity: Math.max(0, e.totalQuantity - e.goodQuantity),
+        isIndividualUnit: e.isIndividualUnit,
+      })),
+      sessions: room.sessions.map((s) => ({
+        id: s.id,
+        classId: s.classId,
+        classCode: s.courseClass.classCode,
+        className: s.courseClass.name,
+        subjectCode: s.courseClass.program.subject.code,
+        sessionNumber: s.sessionNumber,
+        topicTitle: s.topic.title,
+        teacherId: s.assignedTeacher.id,
+        teacherName: s.assignedTeacher.fullName,
+        enrolledCount: s.courseClass._count.enrollments,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        status: s.status,
+      })),
+    };
+  }
+
   @Patch('rooms/:id')
   async updateRoom(@Param('id') id: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
     requireJsonMutation(req);

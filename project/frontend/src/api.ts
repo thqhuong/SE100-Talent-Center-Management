@@ -282,6 +282,13 @@ export const api = {
   rooms() {
     return request<{ rooms: Array<Record<string, unknown>> }>('/rooms').then((r) => r.rooms);
   },
+  roomDetail(id: string) {
+    return request<{
+      room: Record<string, unknown>;
+      equipments: Array<Record<string, unknown>>;
+      sessions: Array<Record<string, unknown>>;
+    }>(`/rooms/${encodeURIComponent(id)}`);
+  },
   updateRoom(id: string, payload: Record<string, unknown>) {
     return request(`/rooms/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
   },
@@ -343,6 +350,15 @@ export const api = {
     return request<{ students: Array<Record<string, unknown>> }>(
       `/students${q ? `?q=${encodeURIComponent(q)}` : ''}`,
     ).then((r) => r.students);
+  },
+  studentDetail(id: string) {
+    return request<{
+      student: Record<string, unknown>;
+      enrollments: Array<Record<string, unknown>>;
+      receipts: Array<Record<string, unknown>>;
+      pendingFunds: Array<Record<string, unknown>>;
+      makeupRights: Array<Record<string, unknown>>;
+    }>(`/students/${encodeURIComponent(id)}`);
   },
   createStudent(payload: Record<string, unknown>) {
     return request('/students', { method: 'POST', body: JSON.stringify(payload) });
@@ -476,6 +492,14 @@ export const api = {
   },
   accounts() {
     return request<{ accounts: Array<Record<string, unknown>> }>('/accounts').then((r) => r.accounts);
+  },
+  teacherDetail(id: string) {
+    return request<{
+      teacher: Record<string, unknown>;
+      qualifications: Array<Record<string, unknown>>;
+      assignedClasses: Array<Record<string, unknown>>;
+      sessions: Array<Record<string, unknown>>;
+    }>(`/teachers/${encodeURIComponent(id)}`);
   },
   createStaffAccount(payload: Record<string, unknown>) {
     return request<{ account: Record<string, unknown>; temporaryPassword: string }>('/accounts/staff', {

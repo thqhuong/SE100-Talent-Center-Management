@@ -12,6 +12,7 @@ import { BillingPage, PendingFundsPage, StudentsPage } from './pages/StudentsBil
 import { ProgramsPage, RoomsPage } from './pages/ProgramsRoomsPages';
 import { AttendancePage, MakeupPage, ProgressPage } from './pages/TeachingMakeupPages';
 import { AccountsPage, ApprovalsPage, AuditLogsPage, ParametersPage, TasksPage } from './pages/GovernancePages';
+import { ClassDetailPage, RoomDetailPage, StudentDetailPage, TeacherDetailPage } from './pages/DetailPages';
 import { StudentBillingPage, StudentProgressPage, StudentSchedulePage } from './pages/StudentPortalPages';
 
 function RoleGate({
@@ -83,7 +84,18 @@ export default function App() {
       '/app/my-progress': 'Tiến bộ của tôi',
       '/app/my-billing': 'Học bù & Biên nhận',
     };
-    document.title = `${titles[location.pathname] ?? 'Harmony'} · Harmony`;
+    const resolvedTitle =
+      titles[location.pathname] ??
+      (location.pathname.startsWith('/app/classes/')
+        ? 'Chi tiết lớp học'
+        : location.pathname.startsWith('/app/students/')
+          ? 'Hồ sơ học viên'
+          : location.pathname.startsWith('/app/teachers/')
+            ? 'Hồ sơ giảng viên'
+            : location.pathname.startsWith('/app/rooms/')
+              ? 'Chi tiết phòng đàn'
+              : 'Harmony');
+    document.title = `${resolvedTitle} · Harmony`;
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
@@ -174,6 +186,22 @@ export default function App() {
       <Route
         path="/app/classes"
         element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><ClassesPage user={user} /></RoleGate>)}
+      />
+      <Route
+        path="/app/classes/:id"
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER', 'STUDENT']}><ClassDetailPage user={user} /></RoleGate>)}
+      />
+      <Route
+        path="/app/students/:id"
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><StudentDetailPage user={user} /></RoleGate>)}
+      />
+      <Route
+        path="/app/teachers/:id"
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><TeacherDetailPage user={user} /></RoleGate>)}
+      />
+      <Route
+        path="/app/rooms/:id"
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><RoomDetailPage user={user} /></RoleGate>)}
       />
       <Route
         path="/app/schedule"

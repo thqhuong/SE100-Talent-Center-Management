@@ -320,10 +320,110 @@ export class GovernanceController {
         mustChangePassword: a.mustChangePassword,
         createdAt: a.createdAt,
         role: a.staff ? a.staff.role : 'STUDENT',
+        staffId: a.staff?.id ?? null,
+        studentId: a.student?.id ?? null,
         fullName: a.staff?.fullName ?? a.student?.fullName ?? '',
         code: a.staff?.staffCode ?? a.student?.studentCode ?? '',
         isActive: a.staff?.isActive ?? a.student?.isActive ?? false,
         activeEnrollmentsCount: a.student?.enrollments.length ?? null,
+      })),
+    };
+  }
+
+  @Get('teachers/:id')
+  async getTeacherDetail(@Param('id') staffId: string, @Req() req: Request) {
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']);
+
+    const staff = await this.db.staffUser.findUnique({
+      where: { id: staffId },
+      include: {
+        account: { select: { id: true, email: true } },
+        teacherQualifications: { include: { subject: true } },
+        assignedSessions: {
+          orderBy: [{ startTime: 'asc' }],
+          take: 60,
+          include: {
+            courseClass: {
+              include: {
+                program: { include: { subject: true } },
+                _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } },
+              },
+            },
+            room: { select: { id: true, roomCode: true, name: true } },
+            topic: { select: { topicCode: true, title: true } },
+          },
+        },
+      },
+    });
+    if (!staff) throw new NotFoundException('Không tìm thấy hồ sơ giảng viên / nhân sự.');
+
+    const classMap = new Map<
+      string,
+      {
+        id: string;
+        classCode: string;
+        name: string;
+        status: string;
+        deliveryMode: string;
+        subjectCode: string;
+        subjectName: string;
+        enrolledCount: number;
+        sessionsCount: number;
+      }
+    >();
+
+    for (const s of staff.assignedSessions) {
+      const existing = classMap.get(s.courseClass.id);
+      if (existing) {
+        existing.sessionsCount += 1;
+      } else {
+        classMap.set(s.courseClass.id, {
+          id: s.courseClass.id,
+          classCode: s.courseClass.classCode,
+          name: s.courseClass.name,
+          status: s.courseClass.status,
+          deliveryMode: s.courseClass.deliveryMode,
+          subjectCode: s.courseClass.program.subject.code,
+          subjectName: s.courseClass.program.subject.name,
+          enrolledCount: s.courseClass._count.enrollments,
+          sessionsCount: 1,
+        });
+      }
+    }
+
+    return {
+      teacher: {
+        id: staff.id,
+        staffCode: staff.staffCode,
+        fullName: staff.fullName,
+        phoneNumber: staff.phoneNumber,
+        role: staff.role,
+        isActive: staff.isActive,
+        transitionBufferMinutes: staff.transitionBufferMinutes,
+        email: staff.account?.email ?? null,
+      },
+      qualifications: staff.teacherQualifications.map((q) => ({
+        id: q.id,
+        subjectCode: q.subject.code,
+        subjectName: q.subject.name,
+        levelName: q.levelName,
+      })),
+      assignedClasses: Array.from(classMap.values()),
+      sessions: staff.assignedSessions.map((s) => ({
+        id: s.id,
+        classId: s.classId,
+        classCode: s.courseClass.classCode,
+        className: s.courseClass.name,
+        subjectCode: s.courseClass.program.subject.code,
+        deliveryMode: s.courseClass.deliveryMode,
+        sessionNumber: s.sessionNumber,
+        topicTitle: s.topic.title,
+        roomId: s.roomId,
+        roomName: s.room?.name ?? 'Phòng trực tuyến',
+        startTime: s.startTime,
+        endTime: s.endTime,
+        status: s.status,
       })),
     };
   }
