@@ -873,16 +873,17 @@
 .hm-lp-logo-mark {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: var(--ink-3);
-  opacity: 0.85;
+  gap: 10px;
+  color: var(--ink-2);
+  opacity: 0.92;
 }
 
 .hm-lp-logo-mark .glyph {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--border-control);
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--brand);
+  flex-shrink: 0;
 }
 
 .hm-lp-logo-mark.style-editorial {
@@ -1212,9 +1213,8 @@
 }
 
 .hm-lp-price-num {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+  display: grid;
+  gap: 4px;
   margin: 14px 0 8px;
 }
 

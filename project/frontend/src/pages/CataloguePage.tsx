@@ -36,13 +36,13 @@ const FEED_EVENTS = [
   { title: 'Phòng P-106 · Yamaha P-125', detail: 'Báo kiểm tra pedal phím 36', time: '2 giờ', tone: 'warn' },
 ];
 
-const PARTNER_LOGOS = [
-  { name: 'Solfège Academy', style: 'style-sans' },
-  { name: 'PHÍM VÀNG', style: 'style-mono' },
-  { name: 'Crescendo Studio', style: 'style-editorial' },
-  { name: 'âm nhạc sài gòn', style: 'style-sans' },
-  { name: 'Harmonia & Co', style: 'style-serif' },
-  { name: 'Nhịp Phách', style: 'style-sans' },
+const SUPPORTED_DISCIPLINES = [
+  { name: 'Piano', style: 'style-sans', color: 'var(--subj-piano)' },
+  { name: 'Guitar', style: 'style-sans', color: 'var(--subj-guitar)' },
+  { name: 'Trống', style: 'style-mono', color: 'var(--subj-drums)' },
+  { name: 'Thanh nhạc', style: 'style-serif', color: 'var(--subj-vocal)' },
+  { name: 'Violin', style: 'style-sans', color: 'var(--subj-violin)' },
+  { name: 'Và hơn thế nữa…', style: 'style-editorial', color: 'var(--brand)' },
 ];
 
 const ROLE_SHOWCASE: Record<
@@ -116,8 +116,6 @@ const PRICING_TIERS = [
   {
     name: 'Khởi đầu',
     desc: 'Phù hợp lớp nhạc nhỏ 1–3 phòng học đang cần chuẩn hóa lịch và học phí.',
-    monthly: '890.000 ₫',
-    yearly: '710.000 ₫',
     badge: '',
     features: [
       'Tối đa 5 phòng học & 120 học viên đang học',
@@ -130,8 +128,6 @@ const PRICING_TIERS = [
   {
     name: 'Chuyên nghiệp',
     desc: 'Lựa chọn chuẩn mực cho trung tâm âm nhạc 1 chi nhánh vận hành đầy đủ.',
-    monthly: '1.890.000 ₫',
-    yearly: '1.510.000 ₫',
     badge: 'Phổ biến nhất',
     features: [
       'Không giới hạn phòng đàn, bộ môn & học viên',
@@ -144,12 +140,10 @@ const PRICING_TIERS = [
   {
     name: 'Học viện',
     desc: 'Cho trung tâm quy mô lớn cần hỗ trợ nhập liệu danh mục & đào tạo nhân sự.',
-    monthly: '3.290.000 ₫',
-    yearly: '2.630.000 ₫',
     badge: '',
     features: [
       'Toàn bộ tính năng gói Chuyên nghiệp',
-      'Hỗ trợ nhập sẵn giáo trình Piano, Vocal, Guitar…',
+      'Hỗ trợ nhập sẵn giáo trình Piano, Thanh nhạc, Guitar…',
       'Đào tạo trực tiếp cho Quản lý, Giáo vụ & Giảng viên',
       'Kênh hỗ trợ ưu tiên trong khung giờ 08:00–21:00',
     ],
@@ -160,7 +154,6 @@ const PRICING_TIERS = [
 export default function CataloguePage({ user }: { user: User | null }) {
   const [heroTab, setHeroTab] = useState<HeroTab>('makeup');
   const [activeRole, setActiveRole] = useState<Role>('MANAGER');
-  const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('YEARLY');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // B2B Demo Consultation Form State
@@ -267,7 +260,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
               4 vai trò
             </a>
             <a href="#bang-gia" className="hm-lp-nav-link">
-              Bảng giá
+              Gói triển khai
             </a>
             <a href="#dat-lich-demo" className="hm-lp-nav-link">
               Đặt lịch demo
@@ -316,7 +309,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
             Phân quyền 4 vai trò
           </a>
           <a href="#bang-gia" className="hm-lp-nav-link" style={{ fontSize: 18, padding: '10px 4px' }} onClick={() => setMobileMenuOpen(false)}>
-            Bảng giá triển khai
+            Gói triển khai
           </a>
           <a href="#dat-lich-demo" className="hm-lp-nav-link" style={{ fontSize: 18, padding: '10px 4px' }} onClick={() => setMobileMenuOpen(false)}>
             Đặt lịch demo
@@ -403,10 +396,10 @@ export default function CataloguePage({ user }: { user: User | null }) {
                   <div className="hm-lp-app-side">
                     <div>
                       <div className="hm-lp-app-workspace">
-                        <span className="hm-lp-ws-badge">S</span>
+                        <span className="hm-lp-ws-badge">H</span>
                         <div>
-                          <strong>Solfège Music</strong>
-                          <small>Chi nhánh Quận 3 · 6 phòng</small>
+                          <strong>Harmony Demo</strong>
+                          <small>Trung tâm mẫu · 6 phòng</small>
                         </div>
                       </div>
 
@@ -592,14 +585,14 @@ export default function CataloguePage({ user }: { user: User | null }) {
           </div>
         </section>
 
-        {/* Section 2: Music Center Logo Cloud */}
+        {/* Section 2: Supported Music Disciplines Strip */}
         <section className="hm-lp-band band-surface">
           <div className="hm-lp-container hm-lp-logos-inner hm-lp-reveal">
-            <p className="hm-lp-mono-caption">Được tin tưởng thiết kế cho các trung tâm &amp; học viện âm nhạc</p>
+            <p className="hm-lp-mono-caption">Phù hợp cho các trung tâm chuyên về các lĩnh vực</p>
             <div className="hm-lp-logos-row">
-              {PARTNER_LOGOS.map((item) => (
+              {SUPPORTED_DISCIPLINES.map((item) => (
                 <div key={item.name} className={`hm-lp-logo-mark ${item.style}`}>
-                  <span className="glyph" aria-hidden="true" />
+                  <span className="glyph" style={{ background: item.color }} aria-hidden="true" />
                   <span>{item.name}</span>
                 </div>
               ))}
@@ -800,32 +793,19 @@ export default function CataloguePage({ user }: { user: User | null }) {
           </div>
         </section>
 
-        {/* Section 5: Pricing */}
+        {/* Section 5: Deployment Tiers (Contact for Pricing) */}
         <section id="bang-gia" className="hm-lp-band">
           <div className="hm-lp-container hm-lp-section-inner hm-lp-reveal">
             <div className="hm-lp-section-head">
               <div>
-                <span className="hm-lp-eyebrow">03 — Bảng giá triển khai</span>
+                <span className="hm-lp-eyebrow">03 — Gói triển khai</span>
                 <h2 className="hm-lp-section-title">
-                  Chi phí rõ ràng, <em>đồng hành</em> theo quy mô phòng đàn.
+                  Linh hoạt gói triển khai, <em>đồng hành</em> theo quy mô phòng đàn.
                 </h2>
               </div>
-              <div className="hm-lp-billing-toggle" role="group" aria-label="Chu kỳ thanh toán">
-                <button
-                  type="button"
-                  className={`hm-lp-billing-btn ${billingCycle === 'MONTHLY' ? 'active' : ''}`}
-                  onClick={() => setBillingCycle('MONTHLY')}
-                >
-                  Thanh toán tháng
-                </button>
-                <button
-                  type="button"
-                  className={`hm-lp-billing-btn ${billingCycle === 'YEARLY' ? 'active' : ''}`}
-                  onClick={() => setBillingCycle('YEARLY')}
-                >
-                  Thanh toán năm (-20%)
-                </button>
-              </div>
+              <p className="hm-lp-section-lead">
+                Mỗi trung tâm có số lượng phòng đàn và nhu cầu nhập liệu khác nhau. Liên hệ đội ngũ Harmony để được tư vấn phương án phù hợp nhất.
+              </p>
             </div>
 
             <div className="hm-lp-pricing-grid">
@@ -840,10 +820,8 @@ export default function CataloguePage({ user }: { user: User | null }) {
                       <p style={{ marginTop: 8 }}>{tier.desc}</p>
 
                       <div className="hm-lp-price-num">
-                        <strong className="tabular">
-                          {billingCycle === 'YEARLY' ? tier.yearly : tier.monthly}
-                        </strong>
-                        <span>/ tháng</span>
+                        <strong>Liên hệ</strong>
+                        <span>Báo giá theo quy mô phòng học</span>
                       </div>
 
                       <div className="hm-lp-check-list" style={{ marginTop: 18 }}>
@@ -922,7 +900,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
                     <Input
                       id="c-name"
                       required
-                      placeholder="Ví dụ: Trung tâm Âm nhạc Solfège · Cô Thanh Thảo"
+                      placeholder="Ví dụ: Trung tâm Âm nhạc Minh Tâm · Cô Thanh Thảo"
                       value={centerOrName}
                       onChange={(e) => setCenterOrName(e.target.value)}
                     />
@@ -1052,7 +1030,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
                 <li><a href="#tinh-nang">Xếp lịch &amp; sức chứa đàn</a></li>
                 <li><a href="#tinh-nang">Trợ lý học bù 6 tiêu chí</a></li>
                 <li><a href="#tinh-nang">Hồ sơ tiến bộ 3 mức</a></li>
-                <li><a href="#bang-gia">Bảng giá triển khai</a></li>
+                <li><a href="#bang-gia">Gói triển khai</a></li>
               </ul>
             </div>
 
