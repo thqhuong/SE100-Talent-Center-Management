@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError, type SkillLevel, type User } from '../api';
 import { CheckIcon, PlusIcon, XIcon } from '../components/Icons';
+import { useToast } from '../components/ToastContext';
 import {
   CardGridSkeleton,
   classTypeLabel,
@@ -31,6 +32,7 @@ export function AttendancePage({ user }: { user: User }) {
   const [searchParams] = useSearchParams();
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
 
   const sessionsQuery = useQuery({ queryKey: ['weekly-schedule', 'att'], queryFn: () => api.weeklySchedule() });
   const [selectedSessionId, setSelectedSessionId] = useState(searchParams.get('sessionId') ?? '');
@@ -119,6 +121,10 @@ export function AttendancePage({ user }: { user: User }) {
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
       void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Chốt điểm danh & đánh giá thành công.',
+        description: res.message,
+      });
     },
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể chốt điểm danh.' }),
   });
@@ -137,6 +143,10 @@ export function AttendancePage({ user }: { user: User }) {
       setEditReason('');
       void qc.invalidateQueries({ queryKey: ['approvals'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Gửi đề nghị sửa điểm danh thành công.',
+        description: res.message,
+      });
     },
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không gửi được đề nghị sửa.' }),
   });
@@ -531,6 +541,7 @@ export function MakeupPage() {
   });
 
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral' | 'peach'; text: string } | null>(null);
+  const toast = useToast();
 
   const rightsQuery = useQuery({ queryKey: ['makeup-rights'], queryFn: () => api.makeupRights() });
   const leavesQuery = useQuery({ queryKey: ['leave-requests'], queryFn: () => api.leaveRequests() });
@@ -561,6 +572,10 @@ export function MakeupPage() {
       void qc.invalidateQueries({ queryKey: ['makeup-candidates', activeRightId] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
       void qc.invalidateQueries({ queryKey: ['me-schedule'] });
+      toast({
+        message: 'Xếp lịch học bù thành công.',
+        description: res.message,
+      });
     },
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể xếp lịch bù.' }),
   });
@@ -577,6 +592,10 @@ export function MakeupPage() {
       setPrivateModalRight(null);
       void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      toast({
+        message: 'Tạo buổi học bù 1:1 thành công.',
+        description: res.message,
+      });
     },
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không tạo được buổi bù 1:1.' }),
   });
@@ -595,6 +614,10 @@ export function MakeupPage() {
       setLeaveModal(false);
       setLeaveReason('');
       void qc.invalidateQueries({ queryKey: ['leave-requests'] });
+      toast({
+        message: 'Ghi nhận đơn báo nghỉ thành công.',
+        description: res.message,
+      });
     },
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không lưu được đơn báo nghỉ.' }),
   });

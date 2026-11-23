@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { PlusIcon, RoomPianoIcon } from '../components/Icons';
+import { useToast } from '../components/ToastContext';
 import {
   CardGridSkeleton,
   modeLabel,
@@ -16,6 +17,7 @@ import {
 
 export function ProgramsPage({ user }: { user: User }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const isManager = user.role === 'MANAGER';
   const catalogQuery = useQuery({ queryKey: ['catalog-overview'], queryFn: () => api.catalogOverview() });
 
@@ -33,19 +35,32 @@ export function ProgramsPage({ user }: { user: User }) {
   const activeProg = programs.find((p) => p.id === selectedId) ?? programs[0] ?? null;
 
   const addTopicMut = useMutation({
+    onMutate: () => ({ programId: String(activeProg!.id) }),
     mutationFn: () =>
       api.addProgramTopic(String(activeProg!.id), {
         title: topicTitle,
         objective: topicObj,
         practiceMaterials: topicMaterials,
       }),
-    onSuccess: () => {
+    onSuccess: (res, _vars, ctx) => {
       setTopicModal(false);
       setTopicTitle('');
       setTopicObj('');
       setTopicMaterials('');
       setFeedback({ tone: 'mint', text: 'Đã bổ sung chủ đề buổi học vào giáo trình.' });
       void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+      const createdId = res?.topic?.id ? String(res.topic.id) : '';
+      toast({
+        message: 'Thêm chủ đề buổi học thành công.',
+        undoSuccessMessage: 'Đã xóa chủ đề vừa thêm.',
+        onUndo:
+          createdId && ctx?.programId
+            ? async () => {
+                await api.deleteProgramTopic(ctx.programId, createdId);
+                void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+              }
+            : undefined,
+      });
     },
     onError: (err) =>
       setFeedback({
@@ -55,13 +70,26 @@ export function ProgramsPage({ user }: { user: User }) {
   });
 
   const addSkillMut = useMutation({
+    onMutate: () => ({ programId: String(activeProg!.id) }),
     mutationFn: () => api.addProgramSkill(String(activeProg!.id), { skillName, referencePiece: skillPiece }),
-    onSuccess: () => {
+    onSuccess: (res, _vars, ctx) => {
       setSkillModal(false);
       setSkillName('');
       setSkillPiece('');
       setFeedback({ tone: 'mint', text: 'Đã bổ sung kỹ năng tham chiếu cho Hồ sơ tiến bộ.' });
       void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+      const createdId = res?.skill?.id ? String(res.skill.id) : '';
+      toast({
+        message: 'Thêm kỹ năng tham chiếu thành công.',
+        undoSuccessMessage: 'Đã xóa kỹ năng vừa thêm.',
+        onUndo:
+          createdId && ctx?.programId
+            ? async () => {
+                await api.deleteProgramSkill(ctx.programId, createdId);
+                void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+              }
+            : undefined,
+      });
     },
     onError: (err) =>
       setFeedback({
@@ -227,6 +255,7 @@ export function ProgramsPage({ user }: { user: User }) {
 export function RoomsPage({ user }: { user: User }) {
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
   const isManager = user.role === 'MANAGER';
   const roomsQuery = useQuery({ queryKey: ['rooms'], queryFn: () => api.rooms() });
 
@@ -236,12 +265,20 @@ export function RoomsPage({ user }: { user: User }) {
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'peach' | 'coral'; text: string } | null>(null);
 
   const toggleStatusMut = useMutation({
+    onMutate: ({ id }) => {
+      const prevRoom = (roomsQuery.data ?? []).find((r) => String(r.id) === id);
+      return {
+        id,
+        prevStatus: String(prevRoom?.maintenanceStatus ?? 'READY'),
+        prevNote: String(prevRoom?.maintenanceNote ?? ''),
+      };
+    },
     mutationFn: ({ id, nextStatus }: { id: string; nextStatus: 'READY' | 'MAINTENANCE' }) =>
       api.updateRoom(id, {
         maintenanceStatus: nextStatus,
         maintenanceNote: nextStatus === 'MAINTENANCE' ? 'Chuyển kiểm tra kỹ thuật nhạc cụ' : '',
       }),
-    onSuccess: (res: unknown) => {
+    onSuccess: (res: unknown, _vars, ctx) => {
       const r = res as { affectedFutureSessions?: number };
       setFeedback({
         tone: r.affectedFutureSessions ? 'peach' : 'mint',
@@ -250,7 +287,23 @@ export function RoomsPage({ user }: { user: User }) {
           : 'Đã cập nhật trạng thái phòng đàn thành công.',
       });
       void qc.invalidateQueries({ queryKey: ['rooms'] });
+      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Cập nhật trạng thái phòng đàn thành công.',
+        undoSuccessMessage: 'Đã hoàn tác trạng thái phòng đàn.',
+        onUndo: ctx
+          ? async () => {
+              await api.updateRoom(ctx.id, {
+                maintenanceStatus: ctx.prevStatus,
+                maintenanceNote: ctx.prevNote,
+              });
+              void qc.invalidateQueries({ queryKey: ['rooms'] });
+              void qc.invalidateQueries({ queryKey: ['master-calendar'] });
+              void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) =>
       setFeedback({
@@ -260,8 +313,13 @@ export function RoomsPage({ user }: { user: User }) {
   });
 
   const updateEqMut = useMutation({
+    onMutate: () => ({
+      roomId: editEq!.roomId,
+      eqId: String(editEq!.eq.id),
+      prevGoodQty: Number(editEq!.eq.goodQuantity ?? 0),
+    }),
     mutationFn: () => api.updateEquipment(editEq!.roomId, String(editEq!.eq.id), { goodQuantity: goodQty }),
-    onSuccess: (res: unknown) => {
+    onSuccess: (res: unknown, _vars, ctx) => {
       const r = res as { affectedSessionsCount?: number };
       setEditEq(null);
       setFeedback({
@@ -272,6 +330,17 @@ export function RoomsPage({ user }: { user: User }) {
       });
       void qc.invalidateQueries({ queryKey: ['rooms'] });
       void qc.invalidateQueries({ queryKey: ['classes'] });
+      toast({
+        message: 'Cập nhật số lượng nhạc cụ thành công.',
+        undoSuccessMessage: 'Đã hoàn tác số lượng nhạc cụ.',
+        onUndo: ctx
+          ? async () => {
+              await api.updateEquipment(ctx.roomId, ctx.eqId, { goodQuantity: ctx.prevGoodQty });
+              void qc.invalidateQueries({ queryKey: ['rooms'] });
+              void qc.invalidateQueries({ queryKey: ['classes'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) => setFeedback({ tone: 'peach', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật thiết bị.' }),
   });

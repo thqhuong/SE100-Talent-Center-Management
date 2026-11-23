@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Inject,
@@ -15,7 +16,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { requireJsonMutation, requireRoles, toNum, writeAudit } from '../../auth/auth.helpers';
-import { AuthService } from '../../auth/auth.service';
+import { AuthService, requireSameOrigin } from '../../auth/auth.service';
 import { DatabaseService } from '../../database.service';
 import { CenterRulesService } from '../shared/center-rules.service';
 import { EnrollmentBillingService } from './enrollment-billing.service';
@@ -309,6 +310,59 @@ export class EnrollmentBillingController {
     });
 
     return { student: created };
+  }
+
+  @Delete('students/:id')
+  async deleteStudent(@Param('id') studentId: string, @Req() req: Request) {
+    requireSameOrigin(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
+
+    const student = await this.db.student.findUnique({
+      where: { id: studentId },
+      include: {
+        account: { select: { id: true } },
+        contacts: { select: { contactPersonId: true } },
+        _count: {
+          select: {
+            enrollments: true,
+            pendingFunds: true,
+            attendances: true,
+            skillAssessments: true,
+            waitlistEntries: true,
+            consultationNeeds: true,
+          },
+        },
+      },
+    });
+    if (!student) throw new NotFoundException('Không tìm thấy hồ sơ học viên.');
+
+    const hasActivity =
+      Boolean(student.account) ||
+      student._count.enrollments > 0 ||
+      student._count.pendingFunds > 0 ||
+      student._count.attendances > 0 ||
+      student._count.skillAssessments > 0 ||
+      student._count.waitlistEntries > 0 ||
+      student._count.consultationNeeds > 0;
+    if (hasActivity) {
+      throw new ConflictException('Hồ sơ học viên đã phát sinh giao dịch hoặc tài khoản nên không thể xóa hoàn tác.');
+    }
+
+    await this.db.$transaction(async (tx) => {
+      await tx.actionTask.deleteMany({ where: { studentId: student.id } });
+      await tx.studentContact.deleteMany({ where: { studentId: student.id } });
+      await tx.student.delete({ where: { id: student.id } });
+      for (const link of student.contacts) {
+        const remaining = await tx.studentContact.count({ where: { contactPersonId: link.contactPersonId } });
+        if (remaining === 0) {
+          await tx.contactPerson.delete({ where: { id: link.contactPersonId } });
+        }
+      }
+      await writeAudit(tx, actor, 'DELETE_STUDENT', 'Student', student.id, `Xóa hồ sơ học viên ${student.fullName} (${student.studentCode})`);
+    });
+
+    return { deleted: true, id: student.id };
   }
 
   @Get('waitlist')

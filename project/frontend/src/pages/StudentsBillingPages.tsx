@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { CheckIcon, PlusIcon, UserShieldIcon, XIcon } from '../components/Icons';
+import { useToast } from '../components/ToastContext';
 import {
   consultationStatusMeta,
   EmptyState,
@@ -27,6 +28,7 @@ export function StudentsPage({ user }: { user: User }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
 
   const [tab, setTab] = useState<'STUDENTS' | 'WAITLIST'>('STUDENTS');
   const [q, setQ] = useState('');
@@ -80,12 +82,25 @@ export function StudentsPage({ user }: { user: User }) {
 
   const addStudentMutation = useMutation({
     mutationFn: () => api.createStudent({ fullName, contactName, phoneNumber, relationship }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setAddOpen(false);
       setFullName('');
       setContactName('');
       setPhoneNumber('');
       void qc.invalidateQueries({ queryKey: ['students'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      const createdId = res?.student?.id ? String(res.student.id) : '';
+      toast({
+        message: 'Thêm hồ sơ học viên thành công.',
+        undoSuccessMessage: 'Đã xóa hồ sơ học viên vừa thêm.',
+        onUndo: createdId
+          ? async () => {
+              await api.deleteStudent(createdId);
+              void qc.invalidateQueries({ queryKey: ['students'] });
+              void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) => setAddErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể tạo hồ sơ.'),
   });
@@ -108,6 +123,9 @@ export function StudentsPage({ user }: { user: User }) {
       void qc.invalidateQueries({ queryKey: ['receipts'] });
       void qc.invalidateQueries({ queryKey: ['pending-funds'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Xác nhận ghi danh & phát hành phiếu thu thành công.',
+      });
     },
     onError: (err) => {
       setEnrollErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể xác nhận ghi danh.');
@@ -125,6 +143,20 @@ export function StudentsPage({ user }: { user: User }) {
       });
       void qc.invalidateQueries({ queryKey: ['students'] });
       void qc.invalidateQueries({ queryKey: ['accounts'] });
+      const accountId = res.account?.id ? String(res.account.id) : '';
+      toast({
+        message: 'Cấp tài khoản học viên thành công.',
+        description: res.message,
+        undoSuccessMessage: 'Đã khóa tài khoản vừa cấp.',
+        onUndo:
+          !res.alreadyExists && accountId
+            ? async () => {
+                await api.toggleAccountStatus(accountId, false);
+                void qc.invalidateQueries({ queryKey: ['accounts'] });
+                void qc.invalidateQueries({ queryKey: ['students'] });
+              }
+            : undefined,
+      });
     },
     onError: (err) => {
       setProvisionErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cấp tài khoản học viên lúc này.');
@@ -208,89 +240,89 @@ export function StudentsPage({ user }: { user: User }) {
               Chưa tải được danh sách học viên.
             </NoticeBanner>
           ) : (
-          <div className="hm-table-wrap">
-            <table className="hm-table hm-table-responsive">
-              <thead>
-                <tr>
-                  <th>Học viên</th>
-                  <th>Người liên hệ chính</th>
-                  <th>Lớp đang theo học</th>
-                  <th>Tài khoản cổng HV</th>
-                  <th>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {students.map((st) => {
-                  const contact = st.primaryContact as Record<string, unknown> | null;
-                  const activeEnrollments = (st.activeEnrollments as Array<Record<string, unknown>>) ?? [];
-                  return (
-                    <tr
-                      key={String(st.id)}
-                      className="hm-clickable-row"
-                      onClick={() => navigate(`/app/students/${String(st.id)}`)}
-                    >
-                      <td data-label="Học viên">
-                        <Link
-                          to={`/app/students/${String(st.id)}`}
-                          className="hm-entity-link"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <strong>{String(st.fullName)}</strong>
-                        </Link>
-                        <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(st.studentCode)}</div>
-                      </td>
-                      <td data-label="Người liên hệ chính">
-                        <div>{contact ? String(contact.fullName) : '—'}</div>
-                        <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                          {contact ? `${String(contact.phoneNumber)} · ${String(contact.relationship)}` : ''}
-                        </span>
-                      </td>
-                      <td data-label="Lớp đang theo học" onClick={(e) => e.stopPropagation()}>
-                        {activeEnrollments.length === 0 ? (
-                          <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Chưa có lớp hiệu lực</span>
-                        ) : (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            {activeEnrollments.map((ae) => (
-                              <Link key={String(ae.enrollmentId)} to={`/app/classes/${String(ae.classId)}`}>
-                                <StatusPill tone={ae.deliveryMode === 'ONLINE' ? 'brand' : 'mint'}>
-                                  {String(ae.classCode)}
-                                </StatusPill>
-                              </Link>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td data-label="Tài khoản cổng HV" onClick={(e) => e.stopPropagation()}>
-                        {st.hasAccount ? (
-                          <StatusPill tone="mint">{String(st.accountEmail)}</StatusPill>
-                        ) : activeEnrollments.length > 0 ? (
+            <div className="hm-table-wrap">
+              <table className="hm-table hm-table-responsive">
+                <thead>
+                  <tr>
+                    <th>Học viên</th>
+                    <th>Người liên hệ chính</th>
+                    <th>Lớp đang theo học</th>
+                    <th>Tài khoản cổng HV</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.map((st) => {
+                    const contact = st.primaryContact as Record<string, unknown> | null;
+                    const activeEnrollments = (st.activeEnrollments as Array<Record<string, unknown>>) ?? [];
+                    return (
+                      <tr
+                        key={String(st.id)}
+                        className="hm-clickable-row"
+                        onClick={() => navigate(`/app/students/${String(st.id)}`)}
+                      >
+                        <td data-label="Học viên">
+                          <Link
+                            to={`/app/students/${String(st.id)}`}
+                            className="hm-entity-link"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <strong>{String(st.fullName)}</strong>
+                          </Link>
+                          <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(st.studentCode)}</div>
+                        </td>
+                        <td data-label="Người liên hệ chính">
+                          <div>{contact ? String(contact.fullName) : '—'}</div>
+                          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                            {contact ? `${String(contact.phoneNumber)} · ${String(contact.relationship)}` : ''}
+                          </span>
+                        </td>
+                        <td data-label="Lớp đang theo học" onClick={(e) => e.stopPropagation()}>
+                          {activeEnrollments.length === 0 ? (
+                            <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Chưa có lớp hiệu lực</span>
+                          ) : (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                              {activeEnrollments.map((ae) => (
+                                <Link key={String(ae.enrollmentId)} to={`/app/classes/${String(ae.classId)}`}>
+                                  <StatusPill tone={ae.deliveryMode === 'ONLINE' ? 'brand' : 'mint'}>
+                                    {String(ae.classCode)}
+                                  </StatusPill>
+                                </Link>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td data-label="Tài khoản cổng HV" onClick={(e) => e.stopPropagation()}>
+                          {st.hasAccount ? (
+                            <StatusPill tone="mint">{String(st.accountEmail)}</StatusPill>
+                          ) : activeEnrollments.length > 0 ? (
+                            <button
+                              type="button"
+                              className="hm-btn hm-btn-secondary hm-btn-sm"
+                              onClick={() => provisionMutation.mutate(String(st.id))}
+                            >
+                              <UserShieldIcon size={14} />
+                              Cấp tài khoản
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Cần ghi danh trước</span>
+                          )}
+                        </td>
+                        <td data-label="Thao tác" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
-                            className="hm-btn hm-btn-secondary hm-btn-sm"
-                            onClick={() => provisionMutation.mutate(String(st.id))}
+                            className="hm-btn hm-btn-primary hm-btn-sm"
+                            onClick={() => openEnrollModal(String(st.id))}
                           >
-                            <UserShieldIcon size={14} />
-                            Cấp tài khoản
+                            Ghi danh lớp
                           </button>
-                        ) : (
-                          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Cần ghi danh trước</span>
-                        )}
-                      </td>
-                      <td data-label="Thao tác" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          className="hm-btn hm-btn-primary hm-btn-sm"
-                          onClick={() => openEnrollModal(String(st.id))}
-                        >
-                          Ghi danh lớp
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )
         ) : waitlistQuery.isPending ? (
           <TableCardSkeleton rows={4} />
@@ -556,9 +588,8 @@ export function StudentsPage({ user }: { user: User }) {
                     setEnrollErr('');
                     confirmAction({
                       title: 'Xác nhận ghi danh & thu học phí trọn khóa?',
-                      description: `Xác nhận ghi danh và lập phiếu thu ${formatVnd(receivedAmount)} (${
-                        paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'
-                      }) cho học viên đã chọn.`,
+                      description: `Xác nhận ghi danh và lập phiếu thu ${formatVnd(receivedAmount)} (${paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'
+                        }) cho học viên đã chọn.`,
                       confirmText: 'Xác nhận thu phí & ghi danh',
                       onConfirm: () => confirmEnrollMutation.mutateAsync(),
                     });
@@ -720,59 +751,59 @@ export function BillingPage({ user }: { user: User }) {
         ) : filteredReceipts.length === 0 ? (
           <EmptyState title="Không tìm thấy phiếu thu phù hợp" description="Hãy thử xóa từ khóa tìm kiếm hoặc chuyển bộ lọc trạng thái." />
         ) : (
-        <div className="hm-table-wrap">
-          <table className="hm-table hm-table-responsive">
-            <thead>
-              <tr>
-                <th>Số phiếu thu</th>
-                <th>Người nộp & Học viên</th>
-                <th>Lớp / Trạng thái</th>
-                <th>Hình thức & Mã NH</th>
-                <th>Số tiền</th>
-                <th>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredReceipts.map((r) => (
-                <tr key={String(r.id)}>
-                  <td data-label="Số phiếu thu">
-                    <strong>{String(r.receiptCode)}</strong>
-                    <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{formatDateVi(String(r.issuedAt))}</div>
-                  </td>
-                  <td data-label="Người nộp & Học viên">
-                    <strong>{String(r.payerName)}</strong>
-                    <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                      {r.studentName ? `${String(r.studentName)} (${String(r.studentCode)})` : 'Chờ gắn ghi danh'}
-                    </div>
-                  </td>
-                  <td data-label="Lớp / Trạng thái">
-                    {r.classCode ? (
-                      <StatusPill tone="mint">
-                        {String(r.classCode)} · {String(r.enrollmentCode)}
-                      </StatusPill>
-                    ) : (
-                      <StatusPill tone="peach">Tiền chờ xử lý ({pendingFundStatusMeta(String(r.pendingFundStatus ?? 'PENDING')).label})</StatusPill>
-                    )}
-                  </td>
-                  <td data-label="Hình thức & Mã NH">
-                    <div>{r.paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'}</div>
-                    {Boolean(r.bankReference) && (
-                      <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(r.bankReference)}</span>
-                    )}
-                  </td>
-                  <td className="tabular" data-label="Số tiền">
-                    <strong>{formatVnd(Number(r.amount))}</strong>
-                  </td>
-                  <td data-label="Thao tác">
-                    <button type="button" className="hm-btn hm-btn-secondary hm-btn-sm" onClick={() => setSelectedReceipt(r)}>
-                      Xem phiếu
-                    </button>
-                  </td>
+          <div className="hm-table-wrap">
+            <table className="hm-table hm-table-responsive">
+              <thead>
+                <tr>
+                  <th>Số phiếu thu</th>
+                  <th>Người nộp & Học viên</th>
+                  <th>Lớp / Trạng thái</th>
+                  <th>Hình thức & Mã NH</th>
+                  <th>Số tiền</th>
+                  <th>Thao tác</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {filteredReceipts.map((r) => (
+                  <tr key={String(r.id)}>
+                    <td data-label="Số phiếu thu">
+                      <strong>{String(r.receiptCode)}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{formatDateVi(String(r.issuedAt))}</div>
+                    </td>
+                    <td data-label="Người nộp & Học viên">
+                      <strong>{String(r.payerName)}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                        {r.studentName ? `${String(r.studentName)} (${String(r.studentCode)})` : 'Chờ gắn ghi danh'}
+                      </div>
+                    </td>
+                    <td data-label="Lớp / Trạng thái">
+                      {r.classCode ? (
+                        <StatusPill tone="mint">
+                          {String(r.classCode)} · {String(r.enrollmentCode)}
+                        </StatusPill>
+                      ) : (
+                        <StatusPill tone="peach">Tiền chờ xử lý ({pendingFundStatusMeta(String(r.pendingFundStatus ?? 'PENDING')).label})</StatusPill>
+                      )}
+                    </td>
+                    <td data-label="Hình thức & Mã NH">
+                      <div>{r.paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'}</div>
+                      {Boolean(r.bankReference) && (
+                        <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(r.bankReference)}</span>
+                      )}
+                    </td>
+                    <td className="tabular" data-label="Số tiền">
+                      <strong>{formatVnd(Number(r.amount))}</strong>
+                    </td>
+                    <td data-label="Thao tác">
+                      <button type="button" className="hm-btn hm-btn-secondary hm-btn-sm" onClick={() => setSelectedReceipt(r)}>
+                        Xem phiếu
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -798,6 +829,7 @@ export function BillingPage({ user }: { user: User }) {
 export function PendingFundsPage() {
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
   const fundsQuery = useQuery({ queryKey: ['pending-funds'], queryFn: () => api.pendingFunds() });
   const classesQuery = useQuery({ queryKey: ['classes'], queryFn: () => api.classes() });
 
@@ -816,6 +848,10 @@ export function PendingFundsPage() {
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: ['receipts'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Phân bổ tiền chờ xử lý thành công.',
+        description: res.message,
+      });
     },
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể phân bổ.' }),
   });
@@ -828,6 +864,10 @@ export function PendingFundsPage() {
       setRefundReason('');
       void qc.invalidateQueries({ queryKey: ['approvals'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Đã gửi yêu cầu hoàn trả tiền chờ.',
+        description: res.message,
+      });
     },
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể gửi trình duyệt.' }),
   });

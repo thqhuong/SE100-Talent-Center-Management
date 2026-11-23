@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { PlusIcon } from '../components/Icons';
+import { useToast } from '../components/ToastContext';
 import {
   approvalTypeLabel,
   auditActionLabel,
@@ -32,6 +33,7 @@ function parseSnap(raw: unknown): Record<string, unknown> | null {
 export function ApprovalsPage({ user }: { user: User }) {
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
   const isManager = user.role === 'MANAGER';
   const approvalsQuery = useQuery({ queryKey: ['approvals'], queryFn: () => api.approvals() });
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -46,6 +48,10 @@ export function ApprovalsPage({ user }: { user: User }) {
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       void qc.invalidateQueries({ queryKey: ['pending-funds'] });
       void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
+      toast({
+        message: 'Đã lưu quyết định phê duyệt.',
+        description: res.effectSummary || undefined,
+      });
     },
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không xử lý được yêu cầu.' }),
   });
@@ -177,6 +183,7 @@ export function ApprovalsPage({ user }: { user: User }) {
 
 export function TasksPage() {
   const qc = useQueryClient();
+  const toast = useToast();
   const tasksQuery = useQuery({ queryKey: ['tasks'], queryFn: () => api.tasks() });
   const [filter, setFilter] = useState('ALL');
   const [editTask, setEditTask] = useState<Record<string, unknown> | null>(null);
@@ -185,13 +192,32 @@ export function TasksPage() {
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
 
   const updateMut = useMutation({
+    onMutate: () => ({
+      id: String(editTask!.id),
+      prevStatus: String(editTask!.status ?? 'OPEN'),
+      prevContactResult: String(editTask!.latestContactResult ?? ''),
+    }),
     mutationFn: () => api.updateTask(String(editTask!.id), { status: nextStatus, latestContactResult: contactNote }),
-    onSuccess: () => {
+    onSuccess: (_res, _vars, ctx) => {
       setEditTask(null);
       setContactNote('');
       setFeedback({ tone: 'mint', text: 'Đã cập nhật tiến độ xử lý nhắc việc.' });
       void qc.invalidateQueries({ queryKey: ['tasks'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Cập nhật nhắc việc thành công.',
+        undoSuccessMessage: 'Đã hoàn tác cập nhật nhắc việc.',
+        onUndo: ctx?.id
+          ? async () => {
+              await api.updateTask(ctx.id, {
+                status: ctx.prevStatus,
+                latestContactResult: ctx.prevContactResult,
+              });
+              void qc.invalidateQueries({ queryKey: ['tasks'] });
+              void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) =>
       setFeedback({
@@ -250,52 +276,52 @@ export function TasksPage() {
             description="Hiện chưa có đầu việc hoặc nhắc việc nào được giao cho bạn."
           />
         ) : (
-        <div className="hm-table-wrap">
-          <table className="hm-table hm-table-responsive">
-            <thead>
-              <tr>
-                <th>Đầu việc</th>
-                <th>Học viên / SĐT</th>
-                <th>Kết quả liên hệ</th>
-                <th>Trạng thái</th>
-                <th>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map((t) => (
-                <tr key={String(t.id)}>
-                  <td data-label="Đầu việc">
-                    <strong>{String(t.title)}</strong>
-                    <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(t.description)}</div>
-                  </td>
-                  <td data-label="Học viên / SĐT">
-                    <div>{String(t.studentName ?? 'Hệ thống')}</div>
-                    <span style={{ fontSize: 12, color: 'var(--brand-soft-fg)' }}>{String(t.contactPhone ?? '')}</span>
-                  </td>
-                  <td style={{ maxWidth: 240, fontSize: 13 }} data-label="Kết quả liên hệ">{String(t.latestContactResult ?? 'Chưa ghi nhận')}</td>
-                  <td data-label="Trạng thái">
-                    <StatusPill tone={t.status === 'OPEN' ? 'peach' : t.status === 'IN_PROGRESS' ? 'cream' : 'mint'}>
-                      {t.status === 'OPEN' ? 'Mới' : t.status === 'IN_PROGRESS' ? 'Đang xử lý' : 'Đã xong'}
-                    </StatusPill>
-                  </td>
-                  <td data-label="Thao tác">
-                    <button
-                      type="button"
-                      className="hm-btn hm-btn-secondary hm-btn-sm"
-                      onClick={() => {
-                        setEditTask(t);
-                        setContactNote(String(t.latestContactResult ?? ''));
-                        setNextStatus(String(t.status === 'OPEN' ? 'IN_PROGRESS' : 'RESOLVED'));
-                      }}
-                    >
-                      Cập nhật kết quả
-                    </button>
-                  </td>
+          <div className="hm-table-wrap">
+            <table className="hm-table hm-table-responsive">
+              <thead>
+                <tr>
+                  <th>Đầu việc</th>
+                  <th>Học viên / SĐT</th>
+                  <th>Kết quả liên hệ</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {tasks.map((t) => (
+                  <tr key={String(t.id)}>
+                    <td data-label="Đầu việc">
+                      <strong>{String(t.title)}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(t.description)}</div>
+                    </td>
+                    <td data-label="Học viên / SĐT">
+                      <div>{String(t.studentName ?? 'Hệ thống')}</div>
+                      <span style={{ fontSize: 12, color: 'var(--brand-soft-fg)' }}>{String(t.contactPhone ?? '')}</span>
+                    </td>
+                    <td style={{ maxWidth: 240, fontSize: 13 }} data-label="Kết quả liên hệ">{String(t.latestContactResult ?? 'Chưa ghi nhận')}</td>
+                    <td data-label="Trạng thái">
+                      <StatusPill tone={t.status === 'OPEN' ? 'peach' : t.status === 'IN_PROGRESS' ? 'cream' : 'mint'}>
+                        {t.status === 'OPEN' ? 'Mới' : t.status === 'IN_PROGRESS' ? 'Đang xử lý' : 'Đã xong'}
+                      </StatusPill>
+                    </td>
+                    <td data-label="Thao tác">
+                      <button
+                        type="button"
+                        className="hm-btn hm-btn-secondary hm-btn-sm"
+                        onClick={() => {
+                          setEditTask(t);
+                          setContactNote(String(t.latestContactResult ?? ''));
+                          setNextStatus(String(t.status === 'OPEN' ? 'IN_PROGRESS' : 'RESOLVED'));
+                        }}
+                      >
+                        Cập nhật kết quả
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -340,6 +366,7 @@ export function AccountsPage({ user }: { user: User }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
   const isManager = user.role === 'MANAGER';
   const accountsQuery = useQuery({ queryKey: ['accounts'], queryFn: () => api.accounts() });
 
@@ -357,6 +384,18 @@ export function AccountsPage({ user }: { user: User }) {
       setEmail('');
       setFeedback({ tone: 'mint', text: `Đã cấp tài khoản ${String(res.account.email)} · Mật khẩu tạm: ${res.temporaryPassword}` });
       void qc.invalidateQueries({ queryKey: ['accounts'] });
+      const createdId = res.account?.id ? String(res.account.id) : '';
+      toast({
+        message: 'Cấp tài khoản nhân sự thành công.',
+        description: String(res.account.email ?? ''),
+        undoSuccessMessage: 'Đã khóa tài khoản vừa cấp.',
+        onUndo: createdId
+          ? async () => {
+              await api.toggleAccountStatus(createdId, false);
+              void qc.invalidateQueries({ queryKey: ['accounts'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) =>
       setFeedback({
@@ -367,7 +406,17 @@ export function AccountsPage({ user }: { user: User }) {
 
   const toggleMut = useMutation({
     mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => api.toggleAccountStatus(id, isActive),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['accounts'] }),
+    onSuccess: (_res, { id, isActive }) => {
+      void qc.invalidateQueries({ queryKey: ['accounts'] });
+      toast({
+        message: isActive ? 'Mở khóa tài khoản thành công.' : 'Khóa tài khoản thành công.',
+        undoSuccessMessage: isActive ? 'Đã khóa lại tài khoản.' : 'Đã mở khóa lại tài khoản.',
+        onUndo: async () => {
+          await api.toggleAccountStatus(id, !isActive);
+          void qc.invalidateQueries({ queryKey: ['accounts'] });
+        },
+      });
+    },
     onError: (err) =>
       setFeedback({
         tone: 'coral',
@@ -400,88 +449,88 @@ export function AccountsPage({ user }: { user: User }) {
             Chưa tải được danh sách tài khoản.
           </NoticeBanner>
         ) : (
-        <div className="hm-table-wrap">
-          <table className="hm-table hm-table-responsive">
-            <thead>
-              <tr>
-                <th>Họ tên & Mã</th>
-                <th>Email đăng nhập</th>
-                <th>Vai trò</th>
-                <th>Trạng thái</th>
-                {isManager && <th>Thao tác</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {(accountsQuery.data ?? []).map((acc) => {
-                const detailRoute = acc.staffId
-                  ? `/app/teachers/${String(acc.staffId)}`
-                  : acc.studentId
-                    ? `/app/students/${String(acc.studentId)}`
-                    : null;
-                return (
-                <tr
-                  key={String(acc.id)}
-                  className={detailRoute ? 'hm-clickable-row' : undefined}
-                  onClick={() => {
-                    if (detailRoute) navigate(detailRoute);
-                  }}
-                >
-                  <td data-label="Họ tên & Mã">
-                    {detailRoute ? (
-                      <Link
-                        to={detailRoute}
-                        className="hm-entity-link"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <strong>{String(acc.fullName)}</strong>
-                      </Link>
-                    ) : (
-                      <strong>{String(acc.fullName)}</strong>
-                    )}
-                    <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(acc.code)}</div>
-                  </td>
-                  <td data-label="Email đăng nhập">{String(acc.email)}</td>
-                  <td data-label="Vai trò">
-                    <StatusPill tone={acc.role === 'MANAGER' ? 'brand' : acc.role === 'STUDENT' ? 'mint' : 'peach'}>
-                      {roleNames[String(acc.role)] ?? String(acc.role)}
-                    </StatusPill>
-                  </td>
-                  <td data-label="Trạng thái">
-                    <StatusPill tone={acc.isActive ? 'mint' : 'coral'}>
-                      {acc.isActive ? 'Đang hoạt động' : 'Đã khóa'}
-                    </StatusPill>
-                  </td>
-                  {isManager && (
-                    <td data-label="Thao tác" onClick={(e) => e.stopPropagation()}>
-                      {acc.id !== user.id && (
-                        <button
-                          type="button"
-                          className="hm-btn hm-btn-secondary hm-btn-sm"
-                          onClick={() =>
-                            confirmAction({
-                              title: acc.isActive
-                                ? `Khóa tài khoản ${String(acc.fullName)}?`
-                                : `Mở khóa tài khoản ${String(acc.fullName)}?`,
-                              description: acc.isActive
-                                ? `Tài khoản ${String(acc.email)} (${roleNames[String(acc.role)] ?? String(acc.role)}) sẽ bị khóa và thu hồi toàn bộ phiên đăng nhập ngay lập tức.`
-                                : `Khôi phục quyền đăng nhập cho tài khoản ${String(acc.email)}.`,
-                              confirmText: acc.isActive ? 'Khóa tài khoản' : 'Mở khóa',
-                              danger: Boolean(acc.isActive),
-                              onConfirm: () => toggleMut.mutateAsync({ id: String(acc.id), isActive: !acc.isActive }),
-                            })
-                          }
-                        >
-                          {acc.isActive ? 'Khóa tài khoản' : 'Mở khóa'}
-                        </button>
-                      )}
-                    </td>
-                  )}
+          <div className="hm-table-wrap">
+            <table className="hm-table hm-table-responsive">
+              <thead>
+                <tr>
+                  <th>Họ tên & Mã</th>
+                  <th>Email đăng nhập</th>
+                  <th>Vai trò</th>
+                  <th>Trạng thái</th>
+                  {isManager && <th>Thao tác</th>}
                 </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {(accountsQuery.data ?? []).map((acc) => {
+                  const detailRoute = acc.staffId
+                    ? `/app/teachers/${String(acc.staffId)}`
+                    : acc.studentId
+                      ? `/app/students/${String(acc.studentId)}`
+                      : null;
+                  return (
+                    <tr
+                      key={String(acc.id)}
+                      className={detailRoute ? 'hm-clickable-row' : undefined}
+                      onClick={() => {
+                        if (detailRoute) navigate(detailRoute);
+                      }}
+                    >
+                      <td data-label="Họ tên & Mã">
+                        {detailRoute ? (
+                          <Link
+                            to={detailRoute}
+                            className="hm-entity-link"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <strong>{String(acc.fullName)}</strong>
+                          </Link>
+                        ) : (
+                          <strong>{String(acc.fullName)}</strong>
+                        )}
+                        <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(acc.code)}</div>
+                      </td>
+                      <td data-label="Email đăng nhập">{String(acc.email)}</td>
+                      <td data-label="Vai trò">
+                        <StatusPill tone={acc.role === 'MANAGER' ? 'brand' : acc.role === 'STUDENT' ? 'mint' : 'peach'}>
+                          {roleNames[String(acc.role)] ?? String(acc.role)}
+                        </StatusPill>
+                      </td>
+                      <td data-label="Trạng thái">
+                        <StatusPill tone={acc.isActive ? 'mint' : 'coral'}>
+                          {acc.isActive ? 'Đang hoạt động' : 'Đã khóa'}
+                        </StatusPill>
+                      </td>
+                      {isManager && (
+                        <td data-label="Thao tác" onClick={(e) => e.stopPropagation()}>
+                          {acc.id !== user.id && (
+                            <button
+                              type="button"
+                              className="hm-btn hm-btn-secondary hm-btn-sm"
+                              onClick={() =>
+                                confirmAction({
+                                  title: acc.isActive
+                                    ? `Khóa tài khoản ${String(acc.fullName)}?`
+                                    : `Mở khóa tài khoản ${String(acc.fullName)}?`,
+                                  description: acc.isActive
+                                    ? `Tài khoản ${String(acc.email)} (${roleNames[String(acc.role)] ?? String(acc.role)}) sẽ bị khóa và thu hồi toàn bộ phiên đăng nhập ngay lập tức.`
+                                    : `Khôi phục quyền đăng nhập cho tài khoản ${String(acc.email)}.`,
+                                  confirmText: acc.isActive ? 'Khóa tài khoản' : 'Mở khóa',
+                                  danger: Boolean(acc.isActive),
+                                  onConfirm: () => toggleMut.mutateAsync({ id: String(acc.id), isActive: !acc.isActive }),
+                                })
+                              }
+                            >
+                              {acc.isActive ? 'Khóa tài khoản' : 'Mở khóa'}
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -520,6 +569,7 @@ const MECH_LABEL: Record<string, { label: string; tone: 'brand' | 'mint' | 'peac
 export function ParametersPage({ user }: { user: User }) {
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
   const isManager = user.role === 'MANAGER';
   const paramsQuery = useQuery({ queryKey: ['parameters'], queryFn: () => api.parameters() });
 
@@ -529,11 +579,30 @@ export function ParametersPage({ user }: { user: User }) {
   const [msg, setMsg] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
 
   const saveMut = useMutation({
+    onMutate: () => ({
+      id: String(editParam!.id),
+      prevVal: String(editParam!.expectedValue ?? ''),
+      prevRule: String(editParam!.shortRule ?? ''),
+    }),
     mutationFn: () => api.updateParameter(String(editParam!.id), { expectedValue: val, shortRule: rule }),
-    onSuccess: (res) => {
+    onSuccess: (res, _vars, ctx) => {
       setMsg({ tone: 'mint', text: res.message });
       setEditParam(null);
       void qc.invalidateQueries({ queryKey: ['parameters'] });
+      toast({
+        message: 'Cập nhật tham số nghiệp vụ thành công.',
+        description: res.message,
+        undoSuccessMessage: 'Đã hoàn tác tham số về giá trị trước đó.',
+        onUndo: ctx?.id
+          ? async () => {
+              await api.updateParameter(ctx.id, {
+                expectedValue: ctx.prevVal,
+                shortRule: ctx.prevRule,
+              });
+              void qc.invalidateQueries({ queryKey: ['parameters'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) =>
       setMsg({
@@ -559,59 +628,59 @@ export function ParametersPage({ user }: { user: User }) {
             Chưa tải được cấu hình tham số.
           </NoticeBanner>
         ) : (
-        <div className="hm-table-wrap">
-          <table className="hm-table hm-table-responsive">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Tham số & Phạm vi</th>
-                <th>Giá trị đang áp dụng</th>
-                <th>Cơ chế hiệu lực</th>
-                <th>Quy tắc áp dụng</th>
-                {isManager && <th>Thao tác</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {(paramsQuery.data ?? []).map((p) => {
-                const mech = MECH_LABEL[String(p.effectMechanism)] ?? MECH_LABEL.COMMITMENT_SNAPSHOT;
-                return (
-                  <tr key={String(p.id)}>
-                    <td className="tabular" data-label="STT">
-                      <strong>{Number(p.paramOrder)}</strong>
-                    </td>
-                    <td data-label="Tham số & Phạm vi">
-                      <strong>{String(p.paramName)}</strong>
-                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(p.scopeAndUnit)}</div>
-                    </td>
-                    <td data-label="Giá trị đang áp dụng">
-                      <strong>{String(p.expectedValue)}</strong>
-                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Hiệu lực từ: {formatDateVi(String(p.effectiveFrom))}</div>
-                    </td>
-                    <td data-label="Cơ chế hiệu lực">
-                      <StatusPill tone={mech.tone}>{mech.label}</StatusPill>
-                    </td>
-                    <td style={{ maxWidth: 320, fontSize: 13 }} data-label="Quy tắc áp dụng">{String(p.shortRule)}</td>
-                    {isManager && (
-                      <td data-label="Thao tác">
-                        <button
-                          type="button"
-                          className="hm-btn hm-btn-secondary hm-btn-sm"
-                          onClick={() => {
-                            setEditParam(p);
-                            setVal(String(p.expectedValue));
-                            setRule(String(p.shortRule));
-                          }}
-                        >
-                          Điều chỉnh
-                        </button>
+          <div className="hm-table-wrap">
+            <table className="hm-table hm-table-responsive">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Tham số & Phạm vi</th>
+                  <th>Giá trị đang áp dụng</th>
+                  <th>Cơ chế hiệu lực</th>
+                  <th>Quy tắc áp dụng</th>
+                  {isManager && <th>Thao tác</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {(paramsQuery.data ?? []).map((p) => {
+                  const mech = MECH_LABEL[String(p.effectMechanism)] ?? MECH_LABEL.COMMITMENT_SNAPSHOT;
+                  return (
+                    <tr key={String(p.id)}>
+                      <td className="tabular" data-label="STT">
+                        <strong>{Number(p.paramOrder)}</strong>
                       </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      <td data-label="Tham số & Phạm vi">
+                        <strong>{String(p.paramName)}</strong>
+                        <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(p.scopeAndUnit)}</div>
+                      </td>
+                      <td data-label="Giá trị đang áp dụng">
+                        <strong>{String(p.expectedValue)}</strong>
+                        <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Hiệu lực từ: {formatDateVi(String(p.effectiveFrom))}</div>
+                      </td>
+                      <td data-label="Cơ chế hiệu lực">
+                        <StatusPill tone={mech.tone}>{mech.label}</StatusPill>
+                      </td>
+                      <td style={{ maxWidth: 320, fontSize: 13 }} data-label="Quy tắc áp dụng">{String(p.shortRule)}</td>
+                      {isManager && (
+                        <td data-label="Thao tác">
+                          <button
+                            type="button"
+                            className="hm-btn hm-btn-secondary hm-btn-sm"
+                            onClick={() => {
+                              setEditParam(p);
+                              setVal(String(p.expectedValue));
+                              setRule(String(p.shortRule));
+                            }}
+                          >
+                            Điều chỉnh
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -662,37 +731,37 @@ export function AuditLogsPage() {
             Chưa tải được nhật ký kiểm toán.
           </NoticeBanner>
         ) : (
-        <div className="hm-table-wrap">
-          <table className="hm-table hm-table-responsive">
-            <thead>
-              <tr>
-                <th>Thời gian</th>
-                <th>Người thực hiện</th>
-                <th>Hành động</th>
-                <th>Nội dung chi tiết</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(logsQuery.data ?? []).map((log) => (
-                <tr key={String(log.id)}>
-                  <td className="tabular" style={{ whiteSpace: 'nowrap' }} data-label="Thời gian">
-                    {formatDateTimeVi(String(log.createdAt))}
-                  </td>
-                  <td data-label="Người thực hiện">
-                    <strong>{String(log.actorName)}</strong>
-                    <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                      {roleNames[String(log.actorRole)] ?? String(log.actorRole)}
-                    </div>
-                  </td>
-                  <td data-label="Hành động">
-                    <StatusPill tone="brand">{auditActionLabel(String(log.action))}</StatusPill>
-                  </td>
-                  <td style={{ fontSize: 13 }} data-label="Nội dung chi tiết">{String(log.summary)}</td>
+          <div className="hm-table-wrap">
+            <table className="hm-table hm-table-responsive">
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Người thực hiện</th>
+                  <th>Hành động</th>
+                  <th>Nội dung chi tiết</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {(logsQuery.data ?? []).map((log) => (
+                  <tr key={String(log.id)}>
+                    <td className="tabular" style={{ whiteSpace: 'nowrap' }} data-label="Thời gian">
+                      {formatDateTimeVi(String(log.createdAt))}
+                    </td>
+                    <td data-label="Người thực hiện">
+                      <strong>{String(log.actorName)}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+                        {roleNames[String(log.actorRole)] ?? String(log.actorRole)}
+                      </div>
+                    </td>
+                    <td data-label="Hành động">
+                      <StatusPill tone="brand">{auditActionLabel(String(log.action))}</StatusPill>
+                    </td>
+                    <td style={{ fontSize: 13 }} data-label="Nội dung chi tiết">{String(log.summary)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </>

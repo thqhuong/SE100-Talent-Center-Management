@@ -5,6 +5,7 @@ import { App as AntApp, ConfigProvider } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
+import { ToastProvider } from './components/ToastContext';
 import { getHarmonyTheme } from './theme/harmonyTheme';
 import { ThemeProvider, useTheme } from './theme/ThemeContext';
 import './styles/app.css';
@@ -18,9 +19,11 @@ function HarmonyRoot() {
     <ConfigProvider locale={viVN} theme={getHarmonyTheme(resolvedTheme)}>
       <AntApp>
         <QueryClientProvider client={client}>
-          <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-            <App />
-          </BrowserRouter>
+          <ToastProvider>
+            <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+              <App />
+            </BrowserRouter>
+          </ToastProvider>
         </QueryClientProvider>
       </AntApp>
     </ConfigProvider>

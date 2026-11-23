@@ -352,6 +352,12 @@ export class ClassesController {
           data: { status: 'CANCELLED' },
         });
       } else {
+        if (cls.status === 'CANCELLED') {
+          await tx.classSession.updateMany({
+            where: { classId: cls.id, status: 'CANCELLED' },
+            data: { status: 'SCHEDULED' },
+          });
+        }
         for (const s of scheduledSessions) {
           const patchData: Record<string, unknown> = {};
           if (nextTeacherId) patchData.assignedTeacherId = nextTeacherId;
@@ -385,6 +391,18 @@ export class ClassesController {
 
     return {
       courseClass: updated,
+      previousSnapshot: {
+        classCode: cls.classCode,
+        name: cls.name,
+        committedTuitionFee: toNum(cls.committedTuitionFee),
+        status: cls.status,
+        teacherId: cls.sessions[0]?.assignedTeacherId,
+        roomId: cls.deliveryMode === 'ONSITE' ? (cls.sessions[0]?.roomId ?? undefined) : undefined,
+        onlineMeetingUrl: cls.deliveryMode === 'ONLINE' ? (cls.sessions[0]?.onlineMeetingUrl ?? undefined) : undefined,
+        minCapacity: cls.minCapacity,
+        maxCapacity: cls.maxCapacity,
+        startDate: cls.startDate.toISOString(),
+      },
       message:
         nextStatus === 'CANCELLED'
           ? `Đã chuyển lớp ${updated.classCode} sang trạng thái Đã hủy.`
@@ -403,8 +421,15 @@ export class ClassesController {
       include: {
         _count: { select: { enrollments: true } },
         sessions: {
+          orderBy: { sessionNumber: 'asc' },
           select: {
             id: true,
+            startTime: true,
+            endTime: true,
+            roomId: true,
+            assignedTeacherId: true,
+            onlineMeetingUrl: true,
+            meetingPlatform: true,
             _count: {
               select: {
                 attendances: true,
@@ -435,6 +460,34 @@ export class ClassesController {
       );
     }
 
+    const firstSession = cls.sessions[0];
+    const intervalDays =
+      cls.sessions.length >= 2
+        ? Math.max(1, Math.round((cls.sessions[1].startTime.getTime() - cls.sessions[0].startTime.getTime()) / (24 * 3600_000)))
+        : 7;
+
+    const restorePayload = firstSession
+      ? {
+          programId: cls.programId,
+          classCode: cls.classCode,
+          name: cls.name,
+          deliveryMode: cls.deliveryMode,
+          classType: cls.classType,
+          committedTuitionFee: toNum(cls.committedTuitionFee),
+          roomId: cls.deliveryMode === 'ONSITE' ? firstSession.roomId : null,
+          teacherId: firstSession.assignedTeacherId,
+          onlineMeetingUrl: cls.deliveryMode === 'ONLINE' ? (firstSession.onlineMeetingUrl ?? undefined) : undefined,
+          meetingPlatform: cls.deliveryMode === 'ONLINE' ? (firstSession.meetingPlatform ?? 'GOOGLE_MEET') : undefined,
+          firstSessionStart: firstSession.startTime.toISOString(),
+          intervalDays,
+          sessionsToGenerate: Math.max(1, cls.sessions.length),
+          durationMinutes: cls.committedDurationMinutes,
+          minCapacity: cls.minCapacity,
+          maxCapacity: cls.maxCapacity,
+          underMinReason: cls.classType === 'GROUP' && cls.minCapacity < 2 ? 'Khôi phục lớp vừa xóa' : undefined,
+        }
+      : null;
+
     await this.db.$transaction(async (tx) => {
       await tx.classSession.updateMany({
         where: { classId: cls.id },
@@ -452,6 +505,7 @@ export class ClassesController {
       deleted: true,
       id: cls.id,
       classCode: cls.classCode,
+      restorePayload,
       message: `Đã xóa vĩnh viễn lớp ${cls.classCode} khỏi hệ thống.`,
     };
   }

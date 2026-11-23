@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Inject,
@@ -358,6 +360,46 @@ export class CatalogController {
     });
     await writeAudit(this.db, actor, 'ADD_SKILL_REFERENCE', 'SkillReference', created.id, `Thêm kỹ năng ${created.skillName} cho ${program.code}`);
     return { skill: created };
+  }
+
+  @Delete('catalog/programs/:id/topics/:topicId')
+  async deleteProgramTopic(@Param('id') programId: string, @Param('topicId') topicId: string, @Req() req: Request) {
+    requireSameOrigin(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER']);
+
+    const topic = await this.db.programTopic.findFirst({
+      where: { id: topicId, programId },
+      include: { _count: { select: { sessions: true } } },
+    });
+    if (!topic) throw new NotFoundException('Không tìm thấy chủ đề buổi học.');
+    if (topic._count.sessions > 0) {
+      throw new ConflictException('Chủ đề đã được gắn vào lịch buổi học nên không thể xóa hoàn tác.');
+    }
+
+    await this.db.programTopic.delete({ where: { id: topic.id } });
+    await writeAudit(this.db, actor, 'DELETE_PROGRAM_TOPIC', 'ProgramTopic', topic.id, `Xóa chủ đề ${topic.topicCode}`);
+    return { deleted: true, id: topic.id };
+  }
+
+  @Delete('catalog/programs/:id/skills/:skillId')
+  async deleteProgramSkill(@Param('id') programId: string, @Param('skillId') skillId: string, @Req() req: Request) {
+    requireSameOrigin(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER']);
+
+    const skill = await this.db.skillReference.findFirst({
+      where: { id: skillId, programId },
+      include: { _count: { select: { assessments: true } } },
+    });
+    if (!skill) throw new NotFoundException('Không tìm thấy kỹ năng tham chiếu.');
+    if (skill._count.assessments > 0) {
+      throw new ConflictException('Kỹ năng đã phát sinh đánh giá tiến bộ nên không thể xóa hoàn tác.');
+    }
+
+    await this.db.skillReference.delete({ where: { id: skill.id } });
+    await writeAudit(this.db, actor, 'DELETE_SKILL_REFERENCE', 'SkillReference', skill.id, `Xóa kỹ năng ${skill.skillName}`);
+    return { deleted: true, id: skill.id };
   }
 
   @Get('rooms')

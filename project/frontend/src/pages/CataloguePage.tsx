@@ -22,6 +22,7 @@ import {
   VideoIcon,
   ViolinIcon,
 } from '../components/Icons';
+import { useToast } from '../components/ToastContext';
 import { NoticeBanner, StatusPill, ThemeToggle } from '../components/UiPrimitives';
 
 type HeroTab = 'makeup' | 'rooms' | 'progress';
@@ -156,6 +157,7 @@ const PRICING_TIERS = [
 ];
 
 export default function CataloguePage({ user }: { user: User | null }) {
+  const toast = useToast();
   const [heroTab, setHeroTab] = useState<HeroTab>('makeup');
   const [activeRole, setActiveRole] = useState<Role>('MANAGER');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -185,6 +187,9 @@ export default function CataloguePage({ user }: { user: User | null }) {
       setCenterOrName('');
       setPhoneNumber('');
       setNotes('');
+      toast({
+        message: 'Gửi đăng ký lịch demo thành công.',
+      });
     },
     onError: (err) => {
       setConsultResult({

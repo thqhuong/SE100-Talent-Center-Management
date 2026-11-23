@@ -269,16 +269,28 @@ export const api = {
     return request('/catalog/programs', { method: 'POST', body: JSON.stringify(payload) });
   },
   addProgramTopic(programId: string, payload: Record<string, unknown>) {
-    return request(`/catalog/programs/${encodeURIComponent(programId)}/topics`, {
+    return request<{ topic: Record<string, unknown> }>(`/catalog/programs/${encodeURIComponent(programId)}/topics`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
+  deleteProgramTopic(programId: string, topicId: string) {
+    return request<{ deleted: boolean; id: string }>(
+      `/catalog/programs/${encodeURIComponent(programId)}/topics/${encodeURIComponent(topicId)}`,
+      { method: 'DELETE' },
+    );
+  },
   addProgramSkill(programId: string, payload: Record<string, unknown>) {
-    return request(`/catalog/programs/${encodeURIComponent(programId)}/skills`, {
+    return request<{ skill: Record<string, unknown> }>(`/catalog/programs/${encodeURIComponent(programId)}/skills`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+  deleteProgramSkill(programId: string, skillId: string) {
+    return request<{ deleted: boolean; id: string }>(
+      `/catalog/programs/${encodeURIComponent(programId)}/skills/${encodeURIComponent(skillId)}`,
+      { method: 'DELETE' },
+    );
   },
   rooms() {
     return request<{ rooms: Array<Record<string, unknown>> }>('/rooms').then((r) => r.rooms);
@@ -321,13 +333,13 @@ export const api = {
     );
   },
   updateClass(id: string, payload: Record<string, unknown>) {
-    return request<{ courseClass: Record<string, unknown>; message: string }>(
+    return request<{ courseClass: Record<string, unknown>; previousSnapshot?: Record<string, unknown>; message: string }>(
       `/classes/${encodeURIComponent(id)}`,
       { method: 'PATCH', body: JSON.stringify(payload) },
     );
   },
   deleteClass(id: string) {
-    return request<{ deleted: boolean; id: string; classCode: string; message: string }>(
+    return request<{ deleted: boolean; id: string; classCode: string; restorePayload?: Record<string, unknown> | null; message: string }>(
       `/classes/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
     );
@@ -402,7 +414,10 @@ export const api = {
     }>(`/students/${encodeURIComponent(id)}`);
   },
   createStudent(payload: Record<string, unknown>) {
-    return request('/students', { method: 'POST', body: JSON.stringify(payload) });
+    return request<{ student: Record<string, unknown> }>('/students', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  deleteStudent(id: string) {
+    return request<{ deleted: boolean; id: string }>(`/students/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
   waitlistAndConsultations() {
     return request<{ consultations: Array<Record<string, unknown>>; waitlist: Array<Record<string, unknown>> }>('/waitlist');

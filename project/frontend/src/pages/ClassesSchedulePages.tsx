@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import HarmonyCalendar, { getCalendarRange, type HarmonyCalEvent } from '../components/HarmonyCalendar';
 import { CheckSquareIcon, EditIcon, PlusIcon, SparklesIcon, TrashIcon, VideoIcon } from '../components/Icons';
+import { useToast } from '../components/ToastContext';
 import {
   CalendarSkeleton,
   classTypeLabel,
@@ -33,6 +34,7 @@ export function ClassesPage({ user }: { user: User }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
   const canManage = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
 
   const classesQuery = useQuery({ queryKey: ['classes'], queryFn: () => api.classes() });
@@ -156,7 +158,23 @@ export function ClassesPage({ user }: { user: User }) {
       setSuggestNote('');
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      const createdId = res.courseClass?.id ? String(res.courseClass.id) : '';
+      toast({
+        message: 'Thêm lớp thành công.',
+        description: res.message,
+        undoSuccessMessage: 'Đã xóa lớp vừa tạo.',
+        onUndo: createdId
+          ? async () => {
+              await api.deleteClass(createdId);
+              void qc.invalidateQueries({ queryKey: ['classes'] });
+              void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+              void qc.invalidateQueries({ queryKey: ['master-calendar'] });
+              void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) => {
       setFormError(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể mở lớp mới.');
@@ -164,6 +182,10 @@ export function ClassesPage({ user }: { user: User }) {
   });
 
   const updateMutation = useMutation({
+    onMutate: () => ({
+      id: editingClass ? String(editingClass.id) : '',
+      shiftUpcomingSessions: shiftSessions,
+    }),
     mutationFn: () =>
       api.updateClass(String(editingClass!.id), {
         classCode: editCode,
@@ -178,12 +200,33 @@ export function ClassesPage({ user }: { user: User }) {
         startDate: editStartDate ? new Date(editStartDate).toISOString() : undefined,
         shiftUpcomingSessions: shiftSessions,
       }),
-    onSuccess: (res) => {
+    onSuccess: (res, _vars, ctx) => {
       setFeedback({ tone: 'mint', text: res.message });
       setEditingClass(null);
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      const targetId = ctx?.id || (res.courseClass?.id ? String(res.courseClass.id) : '');
+      const prevSnap = res.previousSnapshot;
+      toast({
+        message: 'Cập nhật thông tin lớp học thành công.',
+        description: res.message,
+        undoSuccessMessage: 'Đã khôi phục thông tin lớp học.',
+        onUndo:
+          targetId && prevSnap
+            ? async () => {
+                await api.updateClass(targetId, {
+                  ...prevSnap,
+                  shiftUpcomingSessions: Boolean(ctx?.shiftUpcomingSessions),
+                });
+                void qc.invalidateQueries({ queryKey: ['classes'] });
+                void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+                void qc.invalidateQueries({ queryKey: ['master-calendar'] });
+                void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+              }
+            : undefined,
+      });
     },
     onError: (err) => {
       setEditError(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật thông tin lớp.');
@@ -196,7 +239,22 @@ export function ClassesPage({ user }: { user: User }) {
       setFeedback({ tone: 'mint', text: res.message });
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Xóa lớp học thành công.',
+        description: res.message,
+        undoSuccessMessage: `Đã khôi phục lớp ${res.classCode}.`,
+        onUndo: res.restorePayload
+          ? async () => {
+              await api.createClass(res.restorePayload!);
+              void qc.invalidateQueries({ queryKey: ['classes'] });
+              void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+              void qc.invalidateQueries({ queryKey: ['master-calendar'] });
+              void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }
+          : undefined,
+      });
     },
     onError: (err, id) => {
       if (err instanceof ApiError && err.status === 409) {
@@ -212,7 +270,22 @@ export function ClassesPage({ user }: { user: User }) {
               setFeedback({ tone: 'peach', text: res.message });
               void qc.invalidateQueries({ queryKey: ['classes'] });
               void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+              void qc.invalidateQueries({ queryKey: ['master-calendar'] });
               void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+              const prevStatus = res.previousSnapshot?.status;
+              toast({
+                message: 'Đã chuyển lớp sang trạng thái Đã hủy.',
+                undoSuccessMessage: 'Đã hoàn tác hủy lớp.',
+                onUndo: prevStatus
+                  ? async () => {
+                      await api.updateClass(id, { status: prevStatus });
+                      void qc.invalidateQueries({ queryKey: ['classes'] });
+                      void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+                      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
+                      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+                    }
+                  : undefined,
+              });
             }),
         });
         return;
@@ -884,6 +957,7 @@ export function SchedulePage({ user }: { user: User }) {
   const [adjustSuccess, setAdjustSuccess] = useState('');
 
   const [meetingInfo, setMeetingInfo] = useState<{ className: string; url: string } | null>(null);
+  const toast = useToast();
 
   const range = useMemo(
     () => getCalendarRange(calView === 'month' ? 'month' : 'week', anchorDate),
@@ -903,6 +977,21 @@ export function SchedulePage({ user }: { user: User }) {
   const catalogQuery = useQuery({ queryKey: ['catalog-overview'], queryFn: () => api.catalogOverview() });
 
   const adjustMutation = useMutation({
+    onMutate: () =>
+      selectedSession
+        ? {
+            sessionId: String(selectedSession.id),
+            action: adjustAction,
+            prev: {
+              action: 'UPDATE' as const,
+              roomId: selectedSession.roomId ? String(selectedSession.roomId) : undefined,
+              teacherId: selectedSession.teacherId ? String(selectedSession.teacherId) : undefined,
+              startTime: String(selectedSession.startTime),
+              endTime: String(selectedSession.endTime),
+              reason: 'Hoàn tác điều chỉnh buổi học',
+            },
+          }
+        : null,
     mutationFn: () => {
       if (!selectedSession) throw new Error('No session');
       const startDt = new Date(adjustStart);
@@ -916,11 +1005,26 @@ export function SchedulePage({ user }: { user: User }) {
         reason: adjustReason || 'Điều phối phòng/giảng viên',
       });
     },
-    onSuccess: (res) => {
+    onSuccess: (res, _vars, ctx) => {
       setAdjustSuccess(res.message);
       setSelectedSession(null);
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Cập nhật lịch buổi học thành công.',
+        description: res.message,
+        undoSuccessMessage: 'Đã hoàn tác điều chỉnh buổi học.',
+        onUndo:
+          ctx?.action === 'UPDATE' && ctx.sessionId
+            ? async () => {
+                await api.adjustSession(ctx.sessionId, ctx.prev);
+                void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+                void qc.invalidateQueries({ queryKey: ['master-calendar'] });
+                void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+              }
+            : undefined,
+      });
     },
     onError: (err) => {
       setAdjustErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể điều chỉnh buổi học.');

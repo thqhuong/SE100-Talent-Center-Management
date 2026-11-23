@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useState } from 'react';
 import { api, ApiError, type SkillLevel, type User } from '../api';
+import { useToast } from '../components/ToastContext';
 import {
   BookIcon,
   CalendarIcon,
@@ -45,6 +46,7 @@ export function ClassDetailPage({ user }: { user: User }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
   const canManage = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral' | 'peach'; text: string } | null>(null);
 
@@ -58,9 +60,24 @@ export function ClassDetailPage({ user }: { user: User }) {
     mutationFn: () => api.deleteClass(id),
     onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       navigate('/app/classes', { replace: true });
-      setFeedback({ tone: 'mint', text: res.message });
+      toast({
+        message: 'Xóa lớp học thành công.',
+        description: res.message,
+        undoSuccessMessage: `Đã khôi phục lớp ${res.classCode}.`,
+        onUndo: res.restorePayload
+          ? async () => {
+              await api.createClass(res.restorePayload!);
+              void qc.invalidateQueries({ queryKey: ['classes'] });
+              void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+              void qc.invalidateQueries({ queryKey: ['master-calendar'] });
+              void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) {
@@ -88,7 +105,24 @@ export function ClassDetailPage({ user }: { user: User }) {
       setFeedback({ tone: 'peach', text: res.message });
       void qc.invalidateQueries({ queryKey: ['class-detail', id] });
       void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      const prevStatus = res.previousSnapshot?.status;
+      toast({
+        message: 'Đã chuyển lớp sang trạng thái Đã hủy.',
+        undoSuccessMessage: 'Đã hoàn tác hủy lớp.',
+        onUndo: prevStatus
+          ? async () => {
+              await api.updateClass(id, { status: prevStatus });
+              void qc.invalidateQueries({ queryKey: ['class-detail', id] });
+              void qc.invalidateQueries({ queryKey: ['classes'] });
+              void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+              void qc.invalidateQueries({ queryKey: ['master-calendar'] });
+              void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) =>
       setFeedback({
@@ -829,6 +863,7 @@ export function RoomDetailPage({ user }: { user: User }) {
   const { id = '' } = useParams();
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
+  const toast = useToast();
   const isManager = user.role === 'MANAGER';
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'peach' | 'coral'; text: string } | null>(null);
 
@@ -839,12 +874,19 @@ export function RoomDetailPage({ user }: { user: User }) {
   });
 
   const toggleStatusMut = useMutation({
+    onMutate: () => {
+      const rm = detailQuery.data?.room;
+      return {
+        prevStatus: String(rm?.maintenanceStatus ?? 'READY'),
+        prevNote: String(rm?.maintenanceNote ?? ''),
+      };
+    },
     mutationFn: (nextStatus: 'READY' | 'MAINTENANCE') =>
       api.updateRoom(id, {
         maintenanceStatus: nextStatus,
         maintenanceNote: nextStatus === 'MAINTENANCE' ? 'Bảo trì & kiểm tra thiết bị phòng đàn' : '',
       }),
-    onSuccess: (res: unknown) => {
+    onSuccess: (res: unknown, _vars, ctx) => {
       const r = res as { affectedFutureSessions?: number };
       setFeedback({
         tone: r.affectedFutureSessions ? 'peach' : 'mint',
@@ -854,7 +896,24 @@ export function RoomDetailPage({ user }: { user: User }) {
       });
       void qc.invalidateQueries({ queryKey: ['room-detail', id] });
       void qc.invalidateQueries({ queryKey: ['rooms'] });
+      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({
+        message: 'Cập nhật trạng thái phòng đàn thành công.',
+        undoSuccessMessage: 'Đã hoàn tác trạng thái phòng đàn.',
+        onUndo: ctx
+          ? async () => {
+              await api.updateRoom(id, {
+                maintenanceStatus: ctx.prevStatus,
+                maintenanceNote: ctx.prevNote,
+              });
+              void qc.invalidateQueries({ queryKey: ['room-detail', id] });
+              void qc.invalidateQueries({ queryKey: ['rooms'] });
+              void qc.invalidateQueries({ queryKey: ['master-calendar'] });
+              void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }
+          : undefined,
+      });
     },
     onError: (err) =>
       setFeedback({
