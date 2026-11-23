@@ -875,7 +875,12 @@
   align-items: center;
   gap: 10px;
   color: var(--ink-2);
-  opacity: 0.92;
+  opacity: 0.94;
+  font-family: var(--font-editorial);
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
 }
 
 .hm-lp-discipline-icon {
@@ -895,31 +900,6 @@
   transform: translateY(-2px);
   border-color: color-mix(in srgb, currentColor 36%, var(--border-frame));
   background: var(--bg-surface);
-}
-
-.hm-lp-logo-mark.style-editorial {
-  font-family: var(--font-editorial);
-  font-style: italic;
-  font-size: 23px;
-  font-weight: 400;
-}
-
-.hm-lp-logo-mark.style-serif {
-  font-family: var(--font-editorial);
-  font-size: 21px;
-  font-weight: 500;
-}
-
-.hm-lp-logo-mark.style-mono {
-  font-family: var(--font-mono-label);
-  font-size: 15px;
-  letter-spacing: 0.08em;
-}
-
-.hm-lp-logo-mark.style-sans {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
 }
 
 /* Shared Section Header & Tag */

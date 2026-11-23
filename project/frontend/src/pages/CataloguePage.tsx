@@ -41,12 +41,12 @@ const FEED_EVENTS = [
 ];
 
 const SUPPORTED_DISCIPLINES = [
-  { name: 'Piano', style: 'style-sans', color: 'var(--subj-piano)', icon: <RoomPianoIcon size={19} /> },
-  { name: 'Guitar', style: 'style-sans', color: 'var(--subj-guitar)', icon: <GuitarIcon size={19} /> },
-  { name: 'Trống', style: 'style-mono', color: 'var(--subj-drums)', icon: <DrumIcon size={19} /> },
-  { name: 'Thanh nhạc', style: 'style-serif', color: 'var(--subj-vocal)', icon: <MicrophoneIcon size={19} /> },
-  { name: 'Violin', style: 'style-sans', color: 'var(--subj-violin)', icon: <ViolinIcon size={19} /> },
-  { name: 'Và hơn thế nữa…', style: 'style-editorial', color: 'var(--brand)', icon: <MusicNoteIcon size={19} /> },
+  { name: 'Piano', color: 'var(--subj-piano)', icon: <RoomPianoIcon size={19} /> },
+  { name: 'Guitar', color: 'var(--subj-guitar)', icon: <GuitarIcon size={19} /> },
+  { name: 'Trống', color: 'var(--subj-drums)', icon: <DrumIcon size={19} /> },
+  { name: 'Thanh nhạc', color: 'var(--subj-vocal)', icon: <MicrophoneIcon size={19} /> },
+  { name: 'Violin', color: 'var(--subj-violin)', icon: <ViolinIcon size={19} /> },
+  { name: 'Và hơn thế nữa…', color: 'var(--brand)', icon: <MusicNoteIcon size={19} /> },
 ];
 
 const ROLE_SHOWCASE: Record<
@@ -595,7 +595,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
             <p className="hm-lp-mono-caption">Phù hợp cho các trung tâm chuyên về các lĩnh vực</p>
             <div className="hm-lp-logos-row">
               {SUPPORTED_DISCIPLINES.map((item) => (
-                <div key={item.name} className={`hm-lp-logo-mark ${item.style}`}>
+                <div key={item.name} className="hm-lp-logo-mark">
                   <span className="hm-lp-discipline-icon" style={{ color: item.color }} aria-hidden="true">{item.icon}</span>
                   <span>{item.name}</span>
                 </div>
