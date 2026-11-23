@@ -52,14 +52,14 @@ export function StudioPianoArt() {
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <rect width="460" height="320" rx="16" fill="#EEE8FC" />
-        <circle cx="385" cy="52" r="82" fill="#E3D9FB" />
-        <circle cx="72" cy="272" r="96" fill="#E6F5F0" />
-        <rect x="52" y="44" width="356" height="232" rx="16" fill="#FFFFFF" />
-        <rect x="76" y="68" width="308" height="38" rx="8" fill="#F6F4FA" />
+        <rect width="460" height="320" rx="16" fill="var(--bg-tint)" />
+        <circle cx="385" cy="52" r="82" fill="var(--brand-soft)" />
+        <circle cx="72" cy="272" r="96" fill="var(--mint-bg)" />
+        <rect x="52" y="44" width="356" height="232" rx="16" fill="var(--bg-surface)" />
+        <rect x="76" y="68" width="308" height="38" rx="8" fill="var(--bg-subtle)" />
         <circle cx="96" cy="87" r="5" fill="#7450D5" />
         <circle cx="114" cy="87" r="5" fill="#247A63" />
-        <rect x="294" y="83" width="70" height="8" rx="4" fill="#DFD8EC" />
+        <rect x="294" y="83" width="70" height="8" rx="4" fill="var(--border-control)" />
         <rect x="76" y="122" width="308" height="128" rx="10" fill="#28243D" />
         {Array.from({ length: 12 }, (_, i) => (
           <rect key={i} x={86 + i * 24.5} y="130" width="21.5" height="110" rx="3" fill="#FFFFFF" />
@@ -318,6 +318,88 @@ export function XIcon({ size = 14, ...props }: IconProps) {
   return (
     <svg {...base(size)} {...props}>
       <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+export function SunIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+    </svg>
+  );
+}
+
+export function MoonIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+    </svg>
+  );
+}
+
+export function ArrowLeftIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M19 12H5M11 18l-6-6 6-6" />
+    </svg>
+  );
+}
+
+export function SparklesIcon({ size = 16, className = '', ...props }: IconProps) {
+  return (
+    <svg {...base(size)} className={`hm-sparkles-svg ${className}`.trim()} {...props}>
+      <path
+        className="hm-sparkle-main"
+        d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"
+      />
+      <path className="hm-sparkle-dot" d="M20 3v4M22 5h-4M4 17v2M5 18H3" />
+    </svg>
+  );
+}
+
+export function EditIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M12 20h9" />
+      <path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z" />
+    </svg>
+  );
+}
+
+export function TrashIcon({ size = 15, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+      <path d="M10 11v6M14 11v6" />
+    </svg>
+  );
+}
+
+export function PinIcon({ size = 15, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M12 17v5" />
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+    </svg>
+  );
+}
+
+export function CalendarGridIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <rect x="3" y="4.5" width="18" height="16.5" rx="2.2" />
+      <path d="M16 2.5v4M8 2.5v4M3 9.5h18" />
+      <path d="M8 14h2M14 14h2M8 17.5h2M14 17.5h2" />
+    </svg>
+  );
+}
+
+export function FilterIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M3 6h18M7 12h10M10 18h4" />
     </svg>
   );
 }

@@ -10,12 +10,14 @@ import {
   formatDateTimeVi,
   formatDateVi,
   formatVnd,
+  InlineSkeleton,
   modeLabel,
   NoticeBanner,
   PageHeader,
   pendingFundStatusMeta,
   SegmentedFilter,
   StatusPill,
+  TableCardSkeleton,
   waitlistStatusMeta,
 } from '../components/UiPrimitives';
 
@@ -198,7 +200,7 @@ export function StudentsPage({ user }: { user: User }) {
 
         {tab === 'STUDENTS' ? (
           studentsQuery.isPending ? (
-            <NoticeBanner>Đang tải danh sách học viên…</NoticeBanner>
+            <TableCardSkeleton rows={5} />
           ) : studentsQuery.isError ? (
             <NoticeBanner tone="coral" onRetry={() => void studentsQuery.refetch()}>
               Chưa tải được danh sách học viên.
@@ -277,7 +279,7 @@ export function StudentsPage({ user }: { user: User }) {
           </div>
           )
         ) : waitlistQuery.isPending ? (
-          <NoticeBanner>Đang tải danh sách tư vấn & chờ lớp…</NoticeBanner>
+          <TableCardSkeleton rows={4} />
         ) : waitlistQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void waitlistQuery.refetch()}>
             Chưa tải được danh sách tư vấn & chờ lớp.
@@ -549,7 +551,7 @@ export function StudentsPage({ user }: { user: User }) {
             <aside className="hm-context-panel">
               <strong style={{ fontSize: 15 }}>Kiểm tra 5 điều kiện giữ chỗ</strong>
               {previewQuery.isPending ? (
-                <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>Đang kiểm tra chỗ trống...</span>
+                <InlineSkeleton height={64} />
               ) : (
                 previewChecks.map((ck) => (
                   <div key={ck.key} className="hm-check-item">
@@ -683,7 +685,7 @@ export function BillingPage({ user }: { user: User }) {
         </div>
 
         {receiptsQuery.isPending ? (
-          <NoticeBanner>Đang tải danh sách phiếu thu…</NoticeBanner>
+          <TableCardSkeleton rows={5} />
         ) : receiptsQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void receiptsQuery.refetch()}>
             Chưa tải được danh sách phiếu thu học phí.
@@ -816,7 +818,7 @@ export function PendingFundsPage() {
 
       <div className="hm-card">
         {fundsQuery.isPending ? (
-          <NoticeBanner>Đang tải danh sách tiền chờ…</NoticeBanner>
+          <TableCardSkeleton rows={4} />
         ) : fundsQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void fundsQuery.refetch()}>
             Chưa tải được danh sách tiền chờ xử lý.

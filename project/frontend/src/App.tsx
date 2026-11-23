@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, type Role, type User } from './api';
-import { NoticeBanner } from './components/UiPrimitives';
+import { AppBootSkeleton, NoticeBanner } from './components/UiPrimitives';
 import AppShell from './layouts/AppShell';
 import CataloguePage from './pages/CataloguePage';
 import DashboardPage from './pages/DashboardPage';
@@ -116,11 +116,7 @@ export default function App() {
 
   const protectedShell = (node: ReactNode) => {
     if (viewer.isPending) {
-      return (
-        <div style={{ padding: 48, maxWidth: 540, margin: '0 auto' }}>
-          <NoticeBanner>Đang xác thực phiên làm việc...</NoticeBanner>
-        </div>
-      );
+      return <AppBootSkeleton />;
     }
     if (viewer.isError) {
       return (
@@ -148,9 +144,7 @@ export default function App() {
         path="/dang-nhap"
         element={
           viewer.isPending ? (
-            <div style={{ padding: 48, maxWidth: 480, margin: '0 auto' }}>
-              <NoticeBanner>Đang kiểm tra tài khoản...</NoticeBanner>
-            </div>
+            <AppBootSkeleton />
           ) : user ? (
             <Navigate to="/app/overview" replace />
           ) : (

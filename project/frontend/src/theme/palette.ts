@@ -16,3 +16,23 @@ export const harmonyPalette = {
   peachFg: '#9A4318',
   coralFg: '#A6342C',
 } as const;
+
+export const harmonyDarkPalette = {
+  brand: '#8B6CE8',
+  brandHover: '#9D82F0',
+  brandActive: '#7354D6',
+  brandHoverBorder: '#6752AC',
+  brandSoftFg: '#D7C8FF',
+  bgCanvas: '#0F0D18',
+  bgSurface: '#171424',
+  bgElevated: '#201C32',
+  bgActiveRow: '#2B2447',
+  ink1: '#F3F1FA',
+  ink3: '#ABA3C7',
+  inkLabel: '#978EB8',
+  borderControl: '#3B3459',
+  borderRow: '#25203A',
+  mintFg: '#7EE2C3',
+  peachFg: '#FFBA8F',
+  coralFg: '#FFA8A0',
+} as const;

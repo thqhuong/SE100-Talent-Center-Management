@@ -7,10 +7,7 @@
 }
 
 /* ==========================================================================
-   HARMONY DESIGN TOKENS (Synced from Figma Draft + WCAG AA Contrast Fixes)
-   - Compressed palette: 16 semantic tokens, tinted purple-slate neutrals.
-   - 5-step typography scale (>= 12px), tabular-nums for operational data.
-   - 3-tier radii: 8px / 12px / 16px.
+   HARMONY DESIGN TOKENS (Light + Calibrated Dark Mode, WCAG AA)
    ========================================================================== */
 :root {
   --font-sans: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -31,6 +28,7 @@
   --bg-subtle: #F6F4FA;
   --bg-tint: #F4EFFD;
   --bg-active-row: #F7F3FE;
+  --bg-floating: rgba(255, 255, 255, 0.92);
 
   /* Borders */
   --border-frame: #EEEAF4;
@@ -56,6 +54,26 @@
   --brand-sub-on-solid: #F5F1FE;
   --on-brand-muted: rgba(255, 255, 255, 0.92);
   --scrim: rgba(40, 36, 61, 0.35);
+
+  /* Expressive Solid KPI Card Gradients (All WCAG AA white ink >= 4.5:1) */
+  --kpi-brand-bg: linear-gradient(135deg, #7450D5 0%, #5B38BC 100%);
+  --kpi-mint-bg: linear-gradient(135deg, #1E7D64 0%, #145946 100%);
+  --kpi-peach-bg: linear-gradient(135deg, #BD521E 0%, #983D12 100%);
+  --kpi-indigo-bg: linear-gradient(135deg, #3A56C5 0%, #283E9B 100%);
+
+  /* Soft Tinted Card Surfaces (prioritize inner content readability) */
+  --card-tint-brand: #F5F2FE;
+  --card-tint-brand-border: #E5DCF9;
+  --card-tint-peach: #FFF7F2;
+  --card-tint-peach-border: #F8DFD0;
+  --card-tint-mint: #F1FAF7;
+  --card-tint-mint-border: #D3ECE4;
+  --card-tint-cream: #FEFBF0;
+  --card-tint-cream-border: #F2E3BA;
+
+  /* Skeleton Shimmer */
+  --skel-base: #ECE8F5;
+  --skel-highlight: #F7F5FC;
 
   /* Semantic Tonal Pairs (All >= 5.5:1 AA contrast) */
   --mint-bg: #E6F5F0;
@@ -102,4 +120,82 @@
 
   /* Shadows only for floating overlays/menus */
   --shadow-float: 0 18px 48px -12px rgba(40, 36, 61, 0.22), 0 0 0 1px var(--border-frame);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #0F0D18;
+  --bg-surface: #171424;
+  --bg-subtle: #201C32;
+  --bg-tint: #262040;
+  --bg-active-row: #2B2447;
+  --bg-floating: rgba(28, 24, 46, 0.92);
+
+  --border-frame: #2D2744;
+  --border-row: #25203A;
+  --border-control: #3B3459;
+  --border-brand-subtle: #4A3D7A;
+  --border-brand-hover: #6752AC;
+
+  --ink-1: #F3F1FA;
+  --ink-2: #D4CEE8;
+  --ink-3: #ABA3C7;
+  --ink-label: #978EB8;
+
+  --brand: #8B6CE8;
+  --brand-hover: #7B5AE0;
+  --brand-active: #6B48D6;
+  --brand-hover-border: #6752AC;
+  --brand-soft: rgba(139, 108, 232, 0.22);
+  --brand-soft-fg: #D7C8FF;
+  --brand-on-solid: #FFFFFF;
+  --brand-sub-on-solid: #EFEAFE;
+  --on-brand-muted: rgba(255, 255, 255, 0.92);
+  --scrim: rgba(7, 5, 14, 0.72);
+
+  --kpi-brand-bg: linear-gradient(135deg, #6B46CF 0%, #4C2DA8 100%);
+  --kpi-mint-bg: linear-gradient(135deg, #196B56 0%, #104B3B 100%);
+  --kpi-peach-bg: linear-gradient(135deg, #B14E1D 0%, #893711 100%);
+  --kpi-indigo-bg: linear-gradient(135deg, #3450C2 0%, #233791 100%);
+
+  --card-tint-brand: #1C1830;
+  --card-tint-brand-border: #332B57;
+  --card-tint-peach: #24191F;
+  --card-tint-peach-border: #472E34;
+  --card-tint-mint: #142322;
+  --card-tint-mint-border: #254440;
+  --card-tint-cream: #221E18;
+  --card-tint-cream-border: #433926;
+
+  --skel-base: #231E38;
+  --skel-highlight: #312B4D;
+
+  --mint-bg: rgba(45, 175, 138, 0.16);
+  --mint-fg: #7EE2C3;
+  --mint-accent: #42C59E;
+
+  --peach-bg: rgba(235, 133, 74, 0.17);
+  --peach-fg: #FFBA8F;
+  --peach-accent: #F09359;
+
+  --cream-bg: rgba(235, 185, 74, 0.16);
+  --cream-fg: #FAD582;
+  --cream-accent: #E5B95C;
+
+  --coral-bg: rgba(235, 92, 82, 0.18);
+  --coral-fg: #FFA8A0;
+  --coral-accent: #EE756A;
+  --danger-border: rgba(235, 92, 82, 0.42);
+  --danger-hover-bg: rgba(235, 92, 82, 0.28);
+
+  --rose-bg: rgba(226, 98, 150, 0.18);
+  --rose-fg: #FFAFCE;
+  --rose-accent: #EA7CA7;
+
+  --subj-piano: #9D82F0;
+  --subj-vocal: #42C59E;
+  --subj-guitar: #F09359;
+  --subj-violin: #EA7CA7;
+  --subj-drums: #E5B95C;
+
+  --shadow-float: 0 20px 50px -12px rgba(0, 0, 0, 0.58), 0 0 0 1px var(--border-frame);
 }

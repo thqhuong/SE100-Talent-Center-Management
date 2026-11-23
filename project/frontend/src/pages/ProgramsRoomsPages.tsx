@@ -3,7 +3,7 @@ import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type User } from '../api';
 import { PlusIcon, RoomPianoIcon } from '../components/Icons';
-import { modeLabel, NoticeBanner, PageHeader, StatusPill, subjectTone } from '../components/UiPrimitives';
+import { CardGridSkeleton, modeLabel, NoticeBanner, PageHeader, StatusPill, subjectTone } from '../components/UiPrimitives';
 
 export function ProgramsPage({ user }: { user: User }) {
   const qc = useQueryClient();
@@ -71,7 +71,7 @@ export function ProgramsPage({ user }: { user: User }) {
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
       {catalogQuery.isPending ? (
-        <NoticeBanner>Đang tải danh mục chương trình…</NoticeBanner>
+        <CardGridSkeleton count={4} />
       ) : catalogQuery.isError ? (
         <NoticeBanner tone="coral" onRetry={() => void catalogQuery.refetch()}>
           Chưa tải được danh mục chương trình.
@@ -279,7 +279,7 @@ export function RoomsPage({ user }: { user: User }) {
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
       {roomsQuery.isPending ? (
-        <NoticeBanner>Đang tải danh sách phòng đàn & thiết bị…</NoticeBanner>
+        <CardGridSkeleton count={4} />
       ) : roomsQuery.isError ? (
         <NoticeBanner tone="coral" onRetry={() => void roomsQuery.refetch()}>
           Chưa tải được danh sách phòng đàn.

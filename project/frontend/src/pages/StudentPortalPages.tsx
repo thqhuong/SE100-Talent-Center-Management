@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, ApiError, type Session } from '../api';
 import { VideoIcon } from '../components/Icons';
 import {
+  CardGridSkeleton,
   EmptyState,
   formatClock,
   formatDateVi,
@@ -14,6 +15,7 @@ import {
   PageHeader,
   StatusPill,
   subjectColorVar,
+  TableCardSkeleton,
 } from '../components/UiPrimitives';
 
 const LEVEL_META: Record<string, { label: string; tone: 'neutral' | 'cream' | 'mint' }> = {
@@ -48,7 +50,7 @@ export function StudentSchedulePage() {
 
       <div className="hm-card">
         {query.isPending ? (
-          <NoticeBanner>Đang tải lịch học cá nhân...</NoticeBanner>
+          <TableCardSkeleton rows={4} />
         ) : query.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void query.refetch()}>
             Chưa tải được lịch học.
@@ -188,7 +190,7 @@ export function StudentProgressPage() {
         subtitle="Tổng hợp theo từng khóa học với 3 mức đánh giá: Chưa đánh giá · Đang luyện · Đạt."
       />
       {query.isPending ? (
-        <NoticeBanner>Đang tải hồ sơ tiến bộ…</NoticeBanner>
+        <CardGridSkeleton count={3} />
       ) : query.isError ? (
         <NoticeBanner tone="coral" onRetry={() => void query.refetch()}>
           Chưa tải được hồ sơ tiến bộ âm nhạc.
@@ -268,7 +270,7 @@ export function StudentBillingPage() {
             </div>
           </div>
           {makeupQuery.isPending ? (
-            <NoticeBanner>Đang tải quyền học bù…</NoticeBanner>
+            <TableCardSkeleton rows={3} />
           ) : makeupQuery.isError ? (
             <NoticeBanner tone="coral" onRetry={() => void makeupQuery.refetch()}>
               Chưa tải được danh sách quyền học bù.
@@ -313,7 +315,7 @@ export function StudentBillingPage() {
             </div>
           </div>
           {receiptsQuery.isPending ? (
-            <NoticeBanner>Đang tải biên nhận điện tử…</NoticeBanner>
+            <TableCardSkeleton rows={3} />
           ) : receiptsQuery.isError ? (
             <NoticeBanner tone="coral" onRetry={() => void receiptsQuery.refetch()}>
               Chưa tải được biên nhận học phí.

@@ -21,6 +21,7 @@ import {
 } from '../components/Icons';
 import {
   classTypeLabel,
+  DashboardSkeleton,
   EmptyState,
   formatClock,
   formatDateVi,
@@ -69,7 +70,7 @@ export default function DashboardPage({ user }: { user: User }) {
   }
 
   if (summaryQuery.isPending) {
-    return <NoticeBanner>Đang tải tổng quan hoạt động từ máy chủ...</NoticeBanner>;
+    return <DashboardSkeleton />;
   }
 
   if (summaryQuery.isError || !data) {
@@ -105,7 +106,7 @@ export default function DashboardPage({ user }: { user: User }) {
 
         {meetingErr && <NoticeBanner tone="coral">{meetingErr}</NoticeBanner>}
 
-        <div className="hm-card">
+        <div className="hm-card hm-card-tinted tone-brand">
           <div className="hm-card-head">
             <div>
               <h2>Buổi học sắp tới của bạn</h2>
@@ -196,7 +197,8 @@ export default function DashboardPage({ user }: { user: User }) {
 
         <div className="hm-kpi-grid">
           <KpiCard
-            variant="hero"
+            variant="solid"
+            solidTone="brand"
             label="Lớp đang theo học"
             value={data.kpis.activeClassesCount ?? 0}
             unit="lớp"
@@ -204,28 +206,31 @@ export default function DashboardPage({ user }: { user: User }) {
             icon={<BookIcon size={20} />}
           />
           <KpiCard
+            variant="solid"
+            solidTone="mint"
             label="Buổi sắp tới"
             value={data.kpis.upcomingSessionsCount ?? 0}
             unit="buổi"
             hint="Bao gồm lịch chính & lịch bù"
             icon={<CalendarIcon size={18} />}
-            tone="mint"
           />
           <KpiCard
+            variant="solid"
+            solidTone="peach"
             label="Quyền học bù"
             value={data.kpis.pendingMakeupCount ?? 0}
             unit="chờ xếp"
             hint={`${data.kpis.scheduledMakeupCount ?? 0} buổi bù đã xác nhận`}
             icon={<ClockIcon size={18} />}
-            tone="peach"
           />
           <KpiCard
+            variant="solid"
+            solidTone="indigo"
             label="Phiếu thu học phí"
             value={data.recentReceiptsCount ?? 0}
             unit="phiếu"
             hint="Xem biên nhận trọn khóa"
             icon={<ReceiptIcon size={18} />}
-            tone="brand"
           />
         </div>
 
@@ -299,10 +304,11 @@ export default function DashboardPage({ user }: { user: User }) {
         }
       />
 
-      {/* Tier 2: 4 KPI Strip — 1 Hero Purple + 3 Crisp White Cards (no rainbow overload) */}
+      {/* Tier 2: 4 Vibrant Solid KPI Cards */}
       <div className="hm-kpi-grid">
         <KpiCard
-          variant="hero"
+          variant="solid"
+          solidTone="brand"
           label="Lớp đang hoạt động"
           value={data.kpis.ongoingClassesCount ?? 0}
           unit="lớp"
@@ -310,46 +316,50 @@ export default function DashboardPage({ user }: { user: User }) {
           icon={<RoomPianoIcon size={20} />}
         />
         <KpiCard
+          variant="solid"
+          solidTone="mint"
           label="Học viên đang theo học"
           value={data.kpis.activeStudentsCount ?? 0}
           unit="học viên"
           hint="Nhóm nhỏ 2–5 & Kèm 1:1"
           icon={<UsersIcon size={18} />}
-          tone="mint"
         />
         {isFinancialVisible ? (
           <KpiCard
+            variant="solid"
+            solidTone="peach"
             label="Học phí đã ghi danh"
             value={collectedMillions}
             unit="triệu ₫"
             hint={`Đạt ${targetPct}% mục tiêu đối soát`}
             icon={<ReceiptIcon size={18} />}
-            tone="peach"
             progressPercent={targetPct}
           />
         ) : (
           <KpiCard
+            variant="solid"
+            solidTone="peach"
             label="Buổi dạy hôm nay"
             value={(data.todaySessions ?? []).length}
             unit="ca dạy"
-            hint="Chốt điểm danh & đánh giá 3 mức"
+            hint="Hoàn thành điểm danh & đánh giá 3 mức"
             icon={<CalendarIcon size={18} />}
-            tone="brand"
           />
         )}
         <KpiCard
+          variant="solid"
+          solidTone="indigo"
           label="Việc chờ xử lý"
           value={data.kpis.totalActionItemsCount ?? 0}
           unit="việc"
           hint={`${data.kpis.pendingApprovalsCount ?? 0} yêu cầu cần duyệt`}
           icon={<AlertCircleIcon size={18} />}
-          tone="cream"
         />
       </div>
 
       {/* Tier 3: 65/35 Asymmetric Split — Today's Schedule + Action Queue */}
       <div className="hm-split-main">
-        <section className="hm-card hm-card-col">
+        <section className="hm-card hm-card-col hm-card-tinted tone-brand">
           <div className="hm-card-head">
             <div>
               <h2>Lịch dạy hôm nay</h2>
@@ -448,11 +458,11 @@ export default function DashboardPage({ user }: { user: User }) {
           </div>
         </section>
 
-        <section className="hm-card hm-card-col">
+        <section className="hm-card hm-card-col hm-card-tinted tone-peach">
           <div className="hm-card-head">
             <div>
               <h2>Cần bạn xử lý</h2>
-              <p>Một chút sắp xếp, cả ngày nhịp nhàng.</p>
+              <p>{isFinancialVisible ? 'Tổng hợp việc cần duyệt & đối soát trong ngày' : 'Theo dõi đề xuất & nhắc việc được giao'}</p>
             </div>
             <StatusPill tone="peach">{data.kpis.totalActionItemsCount ?? 0} việc</StatusPill>
           </div>
@@ -541,7 +551,7 @@ export default function DashboardPage({ user }: { user: User }) {
       </div>
 
       {/* Tier 4: Live Room Capacity Strip */}
-      <section className="hm-card">
+      <section className="hm-card hm-card-tinted tone-mint">
         <div className="hm-card-head">
           <div className="hm-rooms-head-group">
             <h2>Phòng đàn lúc này</h2>

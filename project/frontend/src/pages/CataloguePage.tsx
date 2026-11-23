@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type ClassType, type DeliveryMode, type Program, type User } from '../api';
 import { ArrowRightIcon, HarmonyLogoMark, StudioPianoArt } from '../components/Icons';
 import {
+  CardGridSkeleton,
   classTypeLabel,
   formatDateVi,
   formatVnd,
@@ -13,6 +14,7 @@ import {
   SegmentedFilter,
   StatusPill,
   subjectTone,
+  ThemeToggle,
 } from '../components/UiPrimitives';
 
 function getSupportedClassTypes(p: Program): ClassType[] {
@@ -129,6 +131,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
             <a href="#tu-van" className="nav-text">
               Đăng ký tư vấn
             </a>
+            <ThemeToggle compact />
             {user ? (
               <Link to="/app/overview" className="hm-btn hm-btn-primary">
                 Vào không gian học tập
@@ -212,7 +215,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
             </div>
 
             {programsQuery.isPending ? (
-              <NoticeBanner>Đang tải danh mục chương trình…</NoticeBanner>
+              <CardGridSkeleton count={4} />
             ) : programsQuery.isError ? (
               <NoticeBanner tone="coral" onRetry={() => void programsQuery.refetch()}>
                 Chưa tải được danh mục chương trình. Hãy kiểm tra kết nối máy chủ.

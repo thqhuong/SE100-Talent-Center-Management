@@ -16,6 +16,7 @@ import {
   PageHeader,
   SegmentedFilter,
   StatusPill,
+  TableCardSkeleton,
 } from '../components/UiPrimitives';
 
 const LEVEL_OPTIONS: Array<{ value: SkillLevel; label: string }> = [
@@ -195,7 +196,7 @@ export function AttendancePage({ user }: { user: User }) {
             Chưa tải được danh sách buổi học.
           </NoticeBanner>
         ) : rosterQuery.isPending ? (
-          <NoticeBanner>Đang tải danh sách học viên buổi học...</NoticeBanner>
+          <TableCardSkeleton rows={4} />
         ) : rosterQuery.isError ? (
           <NoticeBanner tone="coral">Bạn không có quyền truy cập buổi học này hoặc chưa tải được dữ liệu.</NoticeBanner>
         ) : draftEntries.length === 0 ? (
@@ -629,7 +630,7 @@ export function MakeupPage() {
 
         {tab === 'ASSISTANT' ? (
           rightsQuery.isPending ? (
-            <NoticeBanner>Đang tải danh sách quyền học bù…</NoticeBanner>
+            <TableCardSkeleton rows={4} />
           ) : rightsQuery.isError ? (
             <NoticeBanner tone="coral" onRetry={() => void rightsQuery.refetch()}>
               Chưa tải được danh sách quyền học bù.
@@ -821,7 +822,7 @@ export function MakeupPage() {
           </div>
           )
         ) : leavesQuery.isPending ? (
-          <NoticeBanner>Đang tải lịch sử báo nghỉ…</NoticeBanner>
+          <TableCardSkeleton rows={4} />
         ) : leavesQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void leavesQuery.refetch()}>
             Chưa tải được lịch sử báo nghỉ.

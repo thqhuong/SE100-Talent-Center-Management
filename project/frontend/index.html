@@ -9,6 +9,19 @@
     content="Harmony — Phần mềm quản lý trung tâm đào tạo âm nhạc: chương trình, lịch phòng đàn, học phí, tiến bộ và học bù." />
   <link rel="icon" href="/harmony.svg" type="image/svg+xml" />
   <title>Harmony · Trung tâm đào tạo âm nhạc</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('harmony.theme') || 'light';
+        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var resolved = dark ? 'dark' : 'light';
+        document.documentElement.dataset.theme = resolved;
+        document.documentElement.style.colorScheme = resolved;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta && dark) meta.setAttribute('content', '#171424');
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
 <body>

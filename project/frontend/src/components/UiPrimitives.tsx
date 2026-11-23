@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
-import { PianoWatermark } from './Icons';
+import { useTheme } from '../theme/ThemeContext';
+import { MoonIcon, PianoWatermark, SunIcon } from './Icons';
 
 export type Tone = 'brand' | 'mint' | 'peach' | 'cream' | 'coral' | 'rose' | 'neutral';
+export type SolidKpiTone = 'brand' | 'mint' | 'peach' | 'indigo';
 
 export const roleNames: Record<string, string> = {
   MANAGER: 'Quản lý',
@@ -250,6 +252,7 @@ export function KpiCard({
   icon,
   variant = 'clean',
   tone = 'brand',
+  solidTone = 'brand',
   progressPercent,
 }: {
   label: string;
@@ -257,16 +260,21 @@ export function KpiCard({
   unit?: string;
   hint: string;
   icon: ReactNode;
-  variant?: 'hero' | 'clean';
+  variant?: 'hero' | 'solid' | 'clean';
   tone?: Tone;
+  solidTone?: SolidKpiTone;
   progressPercent?: number;
 }) {
-  if (variant === 'hero') {
+  if (variant === 'hero' || variant === 'solid') {
+    const resolvedSolidTone: SolidKpiTone =
+      variant === 'hero'
+        ? 'brand'
+        : solidTone;
     return (
-      <div className="hm-kpi hm-kpi-hero">
+      <div className={`hm-kpi hm-kpi-solid tone-${resolvedSolidTone}`}>
         <div className="hm-kpi-top">
           <span>{label}</span>
-          <span className="hm-kpi-hero-icon">{icon}</span>
+          <span className="hm-kpi-solid-icon">{icon}</span>
         </div>
         <div className="hm-kpi-val">
           <strong>{value}</strong>
@@ -274,6 +282,11 @@ export function KpiCard({
         </div>
         <div className="hm-kpi-foot">
           <p>{hint}</p>
+          {typeof progressPercent === 'number' && (
+            <div className="hm-progress-track" aria-hidden="true">
+              <div className="hm-progress-fill" style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }} />
+            </div>
+          )}
           <PianoWatermark className="hm-kpi-watermark" />
         </div>
       </div>
@@ -297,6 +310,135 @@ export function KpiCard({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+export function ThemeToggle({ compact = false }: { compact?: boolean }) {
+  const { isDark, toggleTheme } = useTheme();
+  const label = isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối';
+  return (
+    <button
+      type="button"
+      className={`hm-theme-toggle ${compact ? 'compact' : ''}`}
+      onClick={toggleTheme}
+      aria-label={label}
+      title={label}
+    >
+      {isDark ? <SunIcon size={17} /> : <MoonIcon size={17} />}
+      {!compact && <span>{isDark ? 'Giao diện sáng' : 'Giao diện tối'}</span>}
+    </button>
+  );
+}
+
+export function InlineSkeleton({ width = '100%', height = 14 }: { width?: string | number; height?: number }) {
+  return <span className="hm-skel" aria-hidden="true" style={{ width, height }} />;
+}
+
+export function TableCardSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="hm-skel-stack" role="status" aria-label="Đang tải dữ liệu">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="hm-skel-row">
+          <span className="hm-skel hm-skel-line w-75" />
+          <span className="hm-skel hm-skel-line w-60" />
+          <span className="hm-skel hm-skel-line w-75" />
+          <span className="hm-skel hm-skel-line w-45" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function CardGridSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <div className="hm-auto-cards-grid" role="status" aria-label="Đang tải danh sách">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="hm-skel-card">
+          <span className="hm-skel hm-skel-line w-30" />
+          <span className="hm-skel hm-skel-line lg w-75" />
+          <span className="hm-skel hm-skel-line" />
+          <span className="hm-skel hm-skel-block" style={{ height: 56 }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function DashboardSkeleton() {
+  return (
+    <div className="hm-skel-stack" role="status" aria-label="Đang tải tổng quan">
+      <div className="hm-skel-card">
+        <span className="hm-skel hm-skel-line lg w-45" />
+        <span className="hm-skel hm-skel-line w-60" />
+      </div>
+      <div className="hm-skel-kpi-grid">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="hm-skel-card" style={{ minHeight: 120 }}>
+            <span className="hm-skel hm-skel-line w-60" />
+            <span className="hm-skel hm-skel-line lg w-45" />
+            <span className="hm-skel hm-skel-line sm w-75" />
+          </div>
+        ))}
+      </div>
+      <div className="hm-split-main">
+        <div className="hm-skel-card">
+          <span className="hm-skel hm-skel-line lg w-45" />
+          <TableCardSkeleton rows={4} />
+        </div>
+        <div className="hm-skel-card">
+          <span className="hm-skel hm-skel-line lg w-60" />
+          <span className="hm-skel hm-skel-block" style={{ height: 74 }} />
+          <span className="hm-skel hm-skel-block" style={{ height: 74 }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CalendarSkeleton() {
+  return (
+    <div className="hm-skel-card" role="status" aria-label="Đang tải lịch">
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+        <span className="hm-skel hm-skel-line lg w-30" />
+        <span className="hm-skel hm-skel-line lg w-30" />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 10 }}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <span key={i} className="hm-skel hm-skel-block" style={{ height: 180 }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function DetailPageSkeleton() {
+  return (
+    <div className="hm-skel-stack" role="status" aria-label="Đang tải chi tiết">
+      <span className="hm-skel hm-skel-line" style={{ width: 110, height: 32 }} />
+      <div className="hm-skel-card">
+        <span className="hm-skel hm-skel-line lg w-45" />
+        <span className="hm-skel hm-skel-line w-60" />
+      </div>
+      <div className="hm-skel-kpi-grid">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="hm-skel-card" style={{ minHeight: 96 }}>
+            <span className="hm-skel hm-skel-line w-45" />
+            <span className="hm-skel hm-skel-line lg w-60" />
+          </div>
+        ))}
+      </div>
+      <div className="hm-skel-card">
+        <TableCardSkeleton rows={5} />
+      </div>
+    </div>
+  );
+}
+
+export function AppBootSkeleton() {
+  return (
+    <div style={{ padding: '48px 24px', maxWidth: 960, margin: '0 auto' }}>
+      <DashboardSkeleton />
     </div>
   );
 }

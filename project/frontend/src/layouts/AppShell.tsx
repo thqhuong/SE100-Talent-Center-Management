@@ -25,7 +25,7 @@ import {
   UsersIcon,
   XIcon,
 } from '../components/Icons';
-import { getInitials, roleNames } from '../components/UiPrimitives';
+import { getInitials, roleNames, TableCardSkeleton } from '../components/UiPrimitives';
 
 interface NavEntry {
   to: string;
@@ -414,7 +414,7 @@ export default function AppShell({
           {searchTerm.trim().length < 2 ? (
             <p className="hm-search-hint">{searchCopy.hint}</p>
           ) : searchResults.isPending ? (
-            <p className="hm-search-hint">Đang tìm kiếm…</p>
+            <TableCardSkeleton rows={3} />
           ) : (searchResults.data ?? []).length === 0 ? (
             <p className="hm-search-hint">Không tìm thấy kết quả phù hợp.</p>
           ) : (

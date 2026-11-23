@@ -16,6 +16,7 @@ import {
   SegmentedFilter,
   StatusPill,
   subjectColorVar,
+  TableCardSkeleton,
 } from '../components/UiPrimitives';
 
 export function ClassesPage({ user }: { user: User }) {
@@ -135,7 +136,7 @@ export function ClassesPage({ user }: { user: User }) {
         </div>
 
         {classesQuery.isPending ? (
-          <NoticeBanner>Đang tải danh sách lớp…</NoticeBanner>
+          <TableCardSkeleton rows={5} />
         ) : classesQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void classesQuery.refetch()}>
             Chưa tải được danh sách lớp học.
@@ -493,7 +494,7 @@ export function SchedulePage({ user }: { user: User }) {
         </div>
 
         {scheduleQuery.isPending ? (
-          <NoticeBanner>Đang tải lịch tuần…</NoticeBanner>
+          <TableCardSkeleton rows={5} />
         ) : scheduleQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void scheduleQuery.refetch()}>
             Chưa tải được lịch tuần.

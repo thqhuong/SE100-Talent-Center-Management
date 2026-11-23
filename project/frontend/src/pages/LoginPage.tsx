@@ -3,7 +3,7 @@ import { Button, Input } from 'antd';
 import { Link } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { HarmonyLogoMark, PianoWatermark } from '../components/Icons';
-import { NoticeBanner } from '../components/UiPrimitives';
+import { NoticeBanner, ThemeToggle } from '../components/UiPrimitives';
 
 const DEMO_ACCOUNTS = [
   { key: 'manager', label: 'Quản lý (Bảo)' },
@@ -78,9 +78,12 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
           </Link>
 
           <div style={{ marginBottom: 22 }}>
-            <Link to="/" className="hm-btn-link" style={{ marginBottom: 12 }}>
-              ← Quay lại trang Chương trình
-            </Link>
+            <div className="hm-login-card-top">
+              <Link to="/" className="hm-btn-link">
+                ← Quay lại trang Chương trình
+              </Link>
+              <ThemeToggle compact />
+            </div>
             <h1 className="hm-login-card-title">Đăng nhập Harmony</h1>
             <p style={{ marginTop: 4, fontSize: 14, color: 'var(--ink-3)' }}>
               Sử dụng tài khoản nội bộ hoặc tài khoản học viên được trung tâm cấp.

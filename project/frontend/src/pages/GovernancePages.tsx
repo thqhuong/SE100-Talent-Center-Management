@@ -6,6 +6,7 @@ import { PlusIcon } from '../components/Icons';
 import {
   approvalTypeLabel,
   auditActionLabel,
+  CardGridSkeleton,
   EmptyState,
   formatDateTimeVi,
   formatDateVi,
@@ -14,6 +15,7 @@ import {
   roleNames,
   SegmentedFilter,
   StatusPill,
+  TableCardSkeleton,
 } from '../components/UiPrimitives';
 
 function parseSnap(raw: unknown): Record<string, unknown> | null {
@@ -58,7 +60,7 @@ export function ApprovalsPage({ user }: { user: User }) {
 
       <div style={{ display: 'grid', gap: 16 }}>
         {approvalsQuery.isPending ? (
-          <NoticeBanner>Đang tải danh sách yêu cầu phê duyệt…</NoticeBanner>
+          <CardGridSkeleton count={3} />
         ) : approvalsQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void approvalsQuery.refetch()}>
             Chưa tải được danh sách phê duyệt.
@@ -206,7 +208,7 @@ export function TasksPage() {
         />
 
         {tasksQuery.isPending ? (
-          <NoticeBanner>Đang tải bảng việc cần xử lý…</NoticeBanner>
+          <TableCardSkeleton rows={4} />
         ) : tasksQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void tasksQuery.refetch()}>
             Chưa tải được bảng việc cần xử lý.
@@ -354,7 +356,7 @@ export function AccountsPage({ user }: { user: User }) {
 
       <div className="hm-card">
         {accountsQuery.isPending ? (
-          <NoticeBanner>Đang tải danh sách tài khoản…</NoticeBanner>
+          <TableCardSkeleton rows={5} />
         ) : accountsQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void accountsQuery.refetch()}>
             Chưa tải được danh sách tài khoản.
@@ -477,7 +479,7 @@ export function ParametersPage({ user }: { user: User }) {
 
       <div className="hm-card">
         {paramsQuery.isPending ? (
-          <NoticeBanner>Đang tải cấu hình tham số…</NoticeBanner>
+          <TableCardSkeleton rows={6} />
         ) : paramsQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void paramsQuery.refetch()}>
             Chưa tải được cấu hình tham số.
@@ -569,7 +571,7 @@ export function AuditLogsPage() {
 
       <div className="hm-card">
         {logsQuery.isPending ? (
-          <NoticeBanner>Đang tải nhật ký kiểm toán…</NoticeBanner>
+          <TableCardSkeleton rows={6} />
         ) : logsQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void logsQuery.refetch()}>
             Chưa tải được nhật ký kiểm toán.
