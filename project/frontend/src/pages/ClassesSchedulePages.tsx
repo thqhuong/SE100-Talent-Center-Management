@@ -359,7 +359,7 @@ export function ClassesPage({ user }: { user: User }) {
           <EmptyState title="Chưa có lớp học nào trong bộ lọc này" />
         ) : (
           <div className="hm-table-wrap">
-            <table className="hm-table hm-table-responsive">
+            <table className={`hm-table hm-table-responsive ${editMode ? 'hm-table-compact' : ''}`}>
               <thead>
                 <tr>
                   <th>Lớp & Chương trình</th>
