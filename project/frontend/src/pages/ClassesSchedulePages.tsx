@@ -3,8 +3,10 @@ import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
+import HarmonyCalendar, { getCalendarRange, type HarmonyCalEvent } from '../components/HarmonyCalendar';
 import { CheckSquareIcon, EditIcon, PlusIcon, SparklesIcon, TrashIcon, VideoIcon } from '../components/Icons';
 import {
+  CalendarSkeleton,
   classTypeLabel,
   EmptyState,
   formatClock,
@@ -861,6 +863,10 @@ export function SchedulePage({ user }: { user: User }) {
   const confirmAction = useConfirmAction();
   const canAdjust = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
 
+  const [calView, setCalView] = useState<'week' | 'month' | 'list'>('week');
+  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
+  const [calSelectedSession, setCalSelectedSession] = useState<Record<string, unknown> | null>(null);
+
   const [roomFilter, setRoomFilter] = useState<string>('');
   const [selectedSession, setSelectedSession] = useState<Record<string, unknown> | null>(null);
   const [adjustRoomId, setAdjustRoomId] = useState('');
@@ -873,9 +879,19 @@ export function SchedulePage({ user }: { user: User }) {
 
   const [meetingInfo, setMeetingInfo] = useState<{ className: string; url: string } | null>(null);
 
+  const range = useMemo(
+    () => getCalendarRange(calView === 'month' ? 'month' : 'week', anchorDate),
+    [calView, anchorDate],
+  );
+
   const scheduleQuery = useQuery({
-    queryKey: ['weekly-schedule', roomFilter],
-    queryFn: () => api.weeklySchedule(roomFilter ? { roomId: roomFilter } : undefined),
+    queryKey: ['weekly-schedule', roomFilter, range.from.toISOString(), range.to.toISOString()],
+    queryFn: () =>
+      api.weeklySchedule({
+        from: range.from.toISOString(),
+        to: range.to.toISOString(),
+        roomId: roomFilter || undefined,
+      }),
   });
   const roomsQuery = useQuery({ queryKey: ['rooms'], queryFn: () => api.rooms() });
   const catalogQuery = useQuery({ queryKey: ['catalog-overview'], queryFn: () => api.catalogOverview() });
@@ -909,6 +925,22 @@ export function SchedulePage({ user }: { user: User }) {
   const rooms = (roomsQuery.data ?? []) as Array<Record<string, unknown>>;
   const teachers = (catalogQuery.data?.teachers ?? []) as Array<Record<string, unknown>>;
 
+  const calEvents: HarmonyCalEvent[] = useMemo(
+    () =>
+      sessions.map((s) => ({
+        id: String(s.id),
+        title: `${String(s.classCode)} · Buổi ${Number(s.sessionNumber)}`,
+        subtitle: `${String(s.topicTitle)} · ${String(s.roomName)} · ${String(s.teacherName)}`,
+        startTime: String(s.startTime),
+        endTime: String(s.endTime),
+        tone: s.status === 'LOCKED' ? 'neutral' : s.status === 'POSTPONED' ? 'cream' : s.deliveryMode === 'ONLINE' ? 'brand' : 'mint',
+        accentColor: subjectColorVar(String(s.subjectCode)),
+        badgeText: s.status === 'LOCKED' ? 'Hoàn thành' : s.status === 'POSTPONED' ? 'Đã hoãn' : `${Number(s.occupiedSeats)}/${Number(s.effectiveCapacity)} chỗ`,
+        raw: s,
+      })),
+    [sessions],
+  );
+
   function openSessionModal(s: Record<string, unknown>) {
     setAdjustErr('');
     setSelectedSession(s);
@@ -933,7 +965,19 @@ export function SchedulePage({ user }: { user: User }) {
     <>
       <PageHeader
         title="Lịch học & Điều phối phòng đàn"
-        subtitle="Theo dõi các buổi trong tuần, kiểm tra sức chứa đàn thực tế và xử lý đổi phòng / dạy thay / hoãn buổi."
+        subtitle="Theo dõi thời khóa biểu theo tuần/tháng, kiểm tra sức chứa đàn thực tế và xử lý đổi phòng / dạy thay / hoãn buổi."
+        actions={
+          <SegmentedFilter
+            ariaLabel="Chế độ xem lịch giảng dạy"
+            value={calView}
+            options={[
+              { value: 'week', label: 'Theo tuần' },
+              { value: 'month', label: 'Theo tháng' },
+              { value: 'list', label: 'Danh sách' },
+            ]}
+            onChange={setCalView}
+          />
+        }
       />
 
       {adjustSuccess && <NoticeBanner tone="mint">{adjustSuccess}</NoticeBanner>}
@@ -953,15 +997,23 @@ export function SchedulePage({ user }: { user: User }) {
               ]}
             />
           </div>
-          <span className="hm-pill tone-brand tabular">{sessions.length} buổi trong khung tuần</span>
+          <span className="hm-pill tone-brand tabular">{sessions.length} buổi trong khung đang xem</span>
         </div>
 
         {scheduleQuery.isPending ? (
-          <TableCardSkeleton rows={5} />
+          calView === 'list' ? <TableCardSkeleton rows={5} /> : <CalendarSkeleton />
         ) : scheduleQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void scheduleQuery.refetch()}>
             Chưa tải được lịch tuần.
           </NoticeBanner>
+        ) : calView !== 'list' ? (
+          <HarmonyCalendar
+            events={calEvents}
+            view={calView}
+            anchorDate={anchorDate}
+            onAnchorDateChange={setAnchorDate}
+            onEventClick={(ev) => setCalSelectedSession(ev.raw as Record<string, unknown>)}
+          />
         ) : sessions.length === 0 ? (
           <EmptyState title="Không có buổi học nào trong bộ lọc này" />
         ) : (
@@ -1152,6 +1204,102 @@ export function SchedulePage({ user }: { user: User }) {
               >
                 Lưu điều chỉnh
               </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(calSelectedSession)}
+        onCancel={() => setCalSelectedSession(null)}
+        footer={null}
+        title={
+          calSelectedSession
+            ? `${String(calSelectedSession.className)} (${String(calSelectedSession.classCode)}) · Buổi ${Number(calSelectedSession.sessionNumber)}`
+            : ''
+        }
+      >
+        {calSelectedSession && (
+          <div style={{ display: 'grid', gap: 14, paddingTop: 6 }}>
+            <div className="hm-context-panel">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong>
+                  {formatClock(String(calSelectedSession.startTime))} – {formatClock(String(calSelectedSession.endTime))} ·{' '}
+                  {formatDateVi(String(calSelectedSession.startTime))}
+                </strong>
+                <StatusPill
+                  tone={
+                    calSelectedSession.status === 'LOCKED'
+                      ? 'neutral'
+                      : calSelectedSession.status === 'POSTPONED'
+                        ? 'cream'
+                        : 'mint'
+                  }
+                >
+                  {calSelectedSession.status === 'LOCKED'
+                    ? 'Hoàn thành'
+                    : calSelectedSession.status === 'POSTPONED'
+                      ? 'Đã hoãn'
+                      : 'Sắp diễn ra'}
+                </StatusPill>
+              </div>
+              <div>Chủ đề: <strong>{String(calSelectedSession.topicTitle)}</strong></div>
+              <div>Phòng / Giảng viên: {String(calSelectedSession.roomName)} · GV: {String(calSelectedSession.teacherName)}</div>
+              <div>
+                Sĩ số: {Number(calSelectedSession.occupiedSeats)}/{Number(calSelectedSession.effectiveCapacity)} chỗ (còn{' '}
+                {Number(calSelectedSession.remainingSeats)})
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <Link
+                to={`/app/classes/${String(calSelectedSession.classId)}`}
+                className="hm-btn hm-btn-secondary hm-btn-sm"
+                onClick={() => setCalSelectedSession(null)}
+              >
+                Chi tiết lớp
+              </Link>
+              {(user.role === 'MANAGER' || user.role === 'TEACHER') && (
+                <button
+                  type="button"
+                  className="hm-btn hm-btn-secondary hm-btn-sm"
+                  onClick={() => {
+                    const sid = String(calSelectedSession.id);
+                    setCalSelectedSession(null);
+                    navigate(`/app/attendance?sessionId=${encodeURIComponent(sid)}`);
+                  }}
+                >
+                  <CheckSquareIcon size={14} />
+                  Điểm danh
+                </button>
+              )}
+              {calSelectedSession.deliveryMode === 'ONLINE' && (
+                <button
+                  type="button"
+                  className="hm-btn hm-btn-primary hm-btn-sm"
+                  onClick={() => {
+                    const sid = String(calSelectedSession.id);
+                    setCalSelectedSession(null);
+                    void handleOpenLink(sid);
+                  }}
+                >
+                  <VideoIcon size={14} />
+                  Link học
+                </button>
+              )}
+              {canAdjust && calSelectedSession.status === 'SCHEDULED' && (
+                <button
+                  type="button"
+                  className="hm-btn hm-btn-primary hm-btn-sm"
+                  onClick={() => {
+                    const target = calSelectedSession;
+                    setCalSelectedSession(null);
+                    openSessionModal(target);
+                  }}
+                >
+                  Điều chỉnh buổi
+                </button>
+              )}
             </div>
           </div>
         )}

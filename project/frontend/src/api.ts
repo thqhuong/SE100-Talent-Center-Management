@@ -62,6 +62,7 @@ export interface Program {
 
 export interface Session {
   id: string;
+  classId?: string;
   sessionNumber: number;
   classCode: string;
   className: string;
@@ -331,12 +332,52 @@ export const api = {
       { method: 'DELETE' },
     );
   },
-  weeklySchedule(params?: { roomId?: string; teacherId?: string }) {
+  weeklySchedule(params?: { from?: string; to?: string; roomId?: string; teacherId?: string }) {
     const qs = new URLSearchParams();
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
     if (params?.roomId) qs.set('roomId', params.roomId);
     if (params?.teacherId) qs.set('teacherId', params.teacherId);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<{ sessions: Array<Record<string, unknown>> }>(`/schedule/week${suffix}`).then((r) => r.sessions);
+  },
+  masterCalendar(params?: { from?: string; to?: string; roomId?: string; teacherId?: string; subjectCode?: string }) {
+    const qs = new URLSearchParams();
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
+    if (params?.roomId) qs.set('roomId', params.roomId);
+    if (params?.teacherId) qs.set('teacherId', params.teacherId);
+    if (params?.subjectCode) qs.set('subjectCode', params.subjectCode);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{
+      range: { from: string; to: string };
+      events: Array<{
+        id: string;
+        category: 'CLASS_SESSION' | 'MAKEUP_SESSION' | 'FACILITY_MAINTENANCE' | 'ACTION_TASK';
+        title: string;
+        subtitle: string;
+        startTime: string;
+        endTime: string;
+        allDay: boolean;
+        status: string;
+        subjectCode?: string | null;
+        roomId?: string | null;
+        roomName?: string | null;
+        teacherId?: string | null;
+        teacherName?: string | null;
+        classId?: string | null;
+        classCode?: string | null;
+        deliveryMode?: string | null;
+        route: string;
+        description?: string | null;
+      }>;
+      counts: Record<'CLASS_SESSION' | 'MAKEUP_SESSION' | 'FACILITY_MAINTENANCE' | 'ACTION_TASK', number>;
+      filters: {
+        rooms: Array<{ id: string; roomCode: string; name: string }>;
+        teachers: Array<{ id: string; fullName: string }>;
+        subjects: Array<{ id: string; code: string; name: string }>;
+      };
+    }>(`/calendar/master${suffix}`);
   },
   adjustSession(sessionId: string, payload: Record<string, unknown>) {
     return request<{ session: Record<string, unknown>; message: string }>(

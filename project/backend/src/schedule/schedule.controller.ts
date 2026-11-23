@@ -35,6 +35,7 @@ function scope(actor: Actor): Prisma.ClassSessionWhereInput {
 
 const fields = {
   id: true,
+  classId: true,
   sessionNumber: true,
   startTime: true,
   endTime: true,
@@ -60,6 +61,7 @@ type SessionPayload = Prisma.ClassSessionGetPayload<{ select: typeof fields }>;
 function view(session: SessionPayload, includeLink = false) {
   return {
     id: session.id,
+    classId: session.classId,
     sessionNumber: session.sessionNumber,
     classCode: session.courseClass.classCode,
     className: session.courseClass.name,

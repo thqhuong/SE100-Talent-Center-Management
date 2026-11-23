@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Auto-collapsing left icon rail with hover/focus expansion overlay, pin toggle, and role-specific floating bottom center dock (`AppShell.tsx`).
+- Full Dark Mode (`light` / `dark` / `system`) with pre-paint anti-flash script, Ant Design v5 `darkAlgorithm`, and `ThemeToggle` across public and authenticated pages.
+- Week & Month timetable grid views (`HarmonyCalendar.tsx`) for both Student schedule (`/app/my-schedule`) and Staff/Teacher schedule (`/app/schedule`).
+- Multi-category Master Calendar (`/app/master-calendar`) backed by `GET /api/v1/calendar/master` with filter chips for classes, makeup sessions, facility maintenance, and tasks.
+- Dedicated sub-pages (`DetailPages.tsx`) with top-left `← Quay lại` navigation for classes (`/app/classes/:id`), students (`/app/students/:id`), teachers (`/app/teachers/:id`), and rooms (`/app/rooms/:id`).
+- Class Edit & Safe Delete workflow (`PATCH/DELETE /api/v1/classes/:id`), inline `"Chỉnh sửa"` toggle mode on `/app/classes`, editable tuition fee (`committedTuitionFee`), and `[Sparkles] Gợi ý` code/name generator in class creation.
+- Reusable theme-aware confirmation dialogs (`useConfirmAction`) across destructive and state-changing actions, plus shimmer Skeleton loaders replacing text loading banners.
+
+### Changed
+- Upgraded Dashboard KPI strip to 4 high-contrast solid gradient cards (`tone-brand/mint/peach/indigo`), added soft tinted card surfaces prioritizing inner content readability, removed filler subtitle copy, and clarified `"Đã chốt"` status badges to `"Hoàn thành"`.
+- Updated quick search (`GET /api/v1/search`) and dashboard/list rows to deep-link directly into class, student, teacher, and room detail views.
 - URL-synchronized filter state (`subject`, `mode`, `type`), program open-class schedule table, and direct consultation jump CTA on the public catalogue (`/`).
 - Student portal multi-session upcoming list (`upcomingSessions`) with direct `"Vào lớp"` quick action above KPI strip.
 - Search input and status segmented filter (`Tất cả`, `Đã ghi danh`, `Tiền chờ xử lý`) on the Billing & Receipts page.

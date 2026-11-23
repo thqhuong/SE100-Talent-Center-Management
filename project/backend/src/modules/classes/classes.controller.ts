@@ -711,6 +711,312 @@ export class ClassesController {
     return { sessions: items };
   }
 
+  @Get('calendar/master')
+  async masterCalendar(
+    @Req() req: Request,
+    @Query('from') fromParam?: string,
+    @Query('to') toParam?: string,
+    @Query('roomId') roomId?: string,
+    @Query('teacherId') teacherId?: string,
+    @Query('subjectCode') subjectCode?: string,
+  ) {
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']);
+
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const defaultFrom = new Date(monthStart.getTime() - 7 * 24 * 3600_000);
+    const defaultTo = new Date(now.getFullYear(), now.getMonth() + 1, 14, 23, 59, 59);
+    const parsedFrom = fromParam ? new Date(fromParam) : defaultFrom;
+    const parsedTo = toParam ? new Date(toParam) : defaultTo;
+    const from = Number.isNaN(parsedFrom.getTime()) ? defaultFrom : parsedFrom;
+    const to = Number.isNaN(parsedTo.getTime()) ? defaultTo : parsedTo;
+
+    const effectiveTeacherFilter =
+      actor.role === 'TEACHER' ? actor.staffId! : teacherId || undefined;
+    const cleanSubject = subjectCode ? subjectCode.trim().toUpperCase() : undefined;
+
+    const [sessions, rooms, tasks, teachers, subjects] = await Promise.all([
+      this.db.classSession.findMany({
+        where: {
+          startTime: { gte: from, lte: to },
+          status: { not: 'CANCELLED' },
+          ...(roomId ? { roomId } : {}),
+          ...(effectiveTeacherFilter ? { assignedTeacherId: effectiveTeacherFilter } : {}),
+          ...(cleanSubject ? { courseClass: { program: { subject: { code: cleanSubject } } } } : {}),
+        },
+        orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+        include: {
+          courseClass: { include: { program: { include: { subject: true } } } },
+          room: { select: { id: true, roomCode: true, name: true } },
+          assignedTeacher: { select: { id: true, fullName: true } },
+          topic: { select: { topicCode: true, title: true } },
+          makeupBookings: {
+            where: { status: { in: ['CONFIRMED', 'ATTENDED'] } },
+            include: {
+              makeupRight: {
+                include: {
+                  enrollment: { include: { student: { select: { fullName: true } } } },
+                },
+              },
+            },
+          },
+        },
+      }),
+      this.db.room.findMany({
+        where: {
+          isActive: true,
+          ...(roomId ? { id: roomId } : {}),
+        },
+        orderBy: { roomCode: 'asc' },
+        include: {
+          equipments: {
+            include: { subject: { select: { code: true, name: true } } },
+          },
+        },
+      }),
+      this.db.actionTask.findMany({
+        where: {
+          status: { in: ['OPEN', 'IN_PROGRESS'] },
+          ...(actor.role === 'TEACHER' ? { assignedStaffId: actor.staffId! } : {}),
+        },
+        orderBy: { createdAt: 'asc' },
+        include: {
+          student: { select: { id: true, fullName: true, studentCode: true } },
+          assignedStaff: { select: { id: true, fullName: true } },
+        },
+      }),
+      this.db.staffUser.findMany({
+        where: { role: 'TEACHER', isActive: true },
+        select: { id: true, fullName: true },
+        orderBy: { fullName: 'asc' },
+      }),
+      this.db.subject.findMany({
+        select: { id: true, code: true, name: true },
+        orderBy: { code: 'asc' },
+      }),
+    ]);
+
+    type MasterEventCategory = 'CLASS_SESSION' | 'MAKEUP_SESSION' | 'FACILITY_MAINTENANCE' | 'ACTION_TASK';
+
+    const events: Array<{
+      id: string;
+      category: MasterEventCategory;
+      title: string;
+      subtitle: string;
+      startTime: string;
+      endTime: string;
+      allDay: boolean;
+      status: string;
+      subjectCode?: string | null;
+      roomId?: string | null;
+      roomName?: string | null;
+      teacherId?: string | null;
+      teacherName?: string | null;
+      classId?: string | null;
+      classCode?: string | null;
+      deliveryMode?: string | null;
+      route: string;
+      description?: string | null;
+    }> = [];
+
+    for (const s of sessions) {
+      const roomLabel =
+        s.courseClass.deliveryMode === 'ONLINE'
+          ? 'Trực tuyến'
+          : s.room?.name ?? 'Chưa xếp phòng';
+
+      if (s.status === 'POSTPONED') {
+        events.push({
+          id: `postponed-${s.id}`,
+          category: 'ACTION_TASK',
+          title: `Buổi đã hoãn · ${s.courseClass.classCode}`,
+          subtitle: `Buổi ${s.sessionNumber} · ${s.assignedTeacher.fullName} · ${roomLabel}`,
+          startTime: s.startTime.toISOString(),
+          endTime: s.endTime.toISOString(),
+          allDay: false,
+          status: 'POSTPONED',
+          subjectCode: s.courseClass.program.subject.code,
+          roomId: s.roomId,
+          roomName: roomLabel,
+          teacherId: s.assignedTeacher.id,
+          teacherName: s.assignedTeacher.fullName,
+          classId: s.classId,
+          classCode: s.courseClass.classCode,
+          deliveryMode: s.courseClass.deliveryMode,
+          route: `/app/classes/${s.classId}`,
+          description: s.roomNote || s.topic.title,
+        });
+        continue;
+      }
+
+      if (s.isPrivateMakeupSession) {
+        const guestNames = s.makeupBookings
+          .map((b) => b.makeupRight.enrollment.student.fullName)
+          .join(', ');
+        events.push({
+          id: `makeup-priv-${s.id}`,
+          category: 'MAKEUP_SESSION',
+          title: `Học bù riêng 1:1 · ${s.courseClass.classCode}`,
+          subtitle: `${guestNames ? `HV: ${guestNames} · ` : ''}GV: ${s.assignedTeacher.fullName} · ${roomLabel}`,
+          startTime: s.startTime.toISOString(),
+          endTime: s.endTime.toISOString(),
+          allDay: false,
+          status: s.status,
+          subjectCode: s.courseClass.program.subject.code,
+          roomId: s.roomId,
+          roomName: roomLabel,
+          teacherId: s.assignedTeacher.id,
+          teacherName: s.assignedTeacher.fullName,
+          classId: s.classId,
+          classCode: s.courseClass.classCode,
+          deliveryMode: s.courseClass.deliveryMode,
+          route: '/app/makeup',
+          description: s.topic.title,
+        });
+        continue;
+      }
+
+      events.push({
+        id: `sess-${s.id}`,
+        category: 'CLASS_SESSION',
+        title: `${s.courseClass.classCode} · Buổi ${s.sessionNumber}`,
+        subtitle: `${s.topic.title} · GV: ${s.assignedTeacher.fullName} · ${roomLabel}`,
+        startTime: s.startTime.toISOString(),
+        endTime: s.endTime.toISOString(),
+        allDay: false,
+        status: s.status,
+        subjectCode: s.courseClass.program.subject.code,
+        roomId: s.roomId,
+        roomName: roomLabel,
+        teacherId: s.assignedTeacher.id,
+        teacherName: s.assignedTeacher.fullName,
+        classId: s.classId,
+        classCode: s.courseClass.classCode,
+        deliveryMode: s.courseClass.deliveryMode,
+        route: `/app/classes/${s.classId}`,
+        description: s.courseClass.name,
+      });
+
+      if (s.makeupBookings.length > 0) {
+        const guestNames = s.makeupBookings
+          .map((b) => b.makeupRight.enrollment.student.fullName)
+          .join(', ');
+        events.push({
+          id: `makeup-guest-${s.id}`,
+          category: 'MAKEUP_SESSION',
+          title: `Học bù ghép lớp · ${s.courseClass.classCode}`,
+          subtitle: `${s.makeupBookings.length} HV bù (${guestNames}) · ${roomLabel}`,
+          startTime: s.startTime.toISOString(),
+          endTime: s.endTime.toISOString(),
+          allDay: false,
+          status: s.status,
+          subjectCode: s.courseClass.program.subject.code,
+          roomId: s.roomId,
+          roomName: roomLabel,
+          teacherId: s.assignedTeacher.id,
+          teacherName: s.assignedTeacher.fullName,
+          classId: s.classId,
+          classCode: s.courseClass.classCode,
+          deliveryMode: s.courseClass.deliveryMode,
+          route: '/app/makeup',
+          description: `Ghép ca học bù chủ đề: ${s.topic.title}`,
+        });
+      }
+    }
+
+    // Maintenance / equipment alerts anchored to an active date within [from, to]
+    const anchorDayMs =
+      now.getTime() >= from.getTime() && now.getTime() <= to.getTime() ? now.getTime() : from.getTime();
+    const anchorStart = new Date(anchorDayMs);
+    anchorStart.setHours(8, 0, 0, 0);
+    const anchorEnd = new Date(anchorDayMs);
+    anchorEnd.setHours(18, 0, 0, 0);
+
+    for (const r of rooms) {
+      const brokenEq = r.equipments.filter(
+        (e) =>
+          e.goodQuantity < e.totalQuantity &&
+          (!cleanSubject || e.subject.code === cleanSubject),
+      );
+      if (r.maintenanceStatus === 'READY' && brokenEq.length === 0) continue;
+
+      const eqText = brokenEq
+        .map((e) => `${e.equipmentName} (${e.totalQuantity - e.goodQuantity}/${e.totalQuantity} hỏng)`)
+        .join(', ');
+      events.push({
+        id: `maint-${r.id}`,
+        category: 'FACILITY_MAINTENANCE',
+        title:
+          r.maintenanceStatus !== 'READY'
+            ? `Bảo trì phòng ${r.roomCode}`
+            : `Kiểm tra CSVC · ${r.roomCode}`,
+        subtitle: eqText || r.maintenanceNote || r.name,
+        startTime: anchorStart.toISOString(),
+        endTime: anchorEnd.toISOString(),
+        allDay: true,
+        status: r.maintenanceStatus,
+        subjectCode: brokenEq[0]?.subject.code ?? null,
+        roomId: r.id,
+        roomName: `${r.roomCode} · ${r.name}`,
+        teacherId: null,
+        teacherName: null,
+        classId: null,
+        classCode: null,
+        deliveryMode: 'ONSITE',
+        route: `/app/rooms/${r.id}`,
+        description: r.maintenanceNote ?? eqText,
+      });
+    }
+
+    for (const t of tasks) {
+      const rawAt = t.dueAt ?? t.createdAt;
+      const inRange = rawAt.getTime() >= from.getTime() && rawAt.getTime() <= to.getTime();
+      const targetAt = inRange ? rawAt : anchorStart;
+      if (!inRange && t.dueAt && t.dueAt.getTime() < from.getTime()) continue;
+      if (!inRange && t.dueAt && t.dueAt.getTime() > to.getTime()) continue;
+
+      const endAt = new Date(targetAt.getTime() + 45 * 60_000);
+      events.push({
+        id: `task-${t.id}`,
+        category: 'ACTION_TASK',
+        title: t.title,
+        subtitle: `${t.student ? `${t.student.fullName} · ` : ''}Phụ trách: ${t.assignedStaff.fullName}`,
+        startTime: targetAt.toISOString(),
+        endTime: endAt.toISOString(),
+        allDay: false,
+        status: t.status,
+        roomId: null,
+        roomName: t.referenceCode,
+        teacherId: t.assignedStaffId,
+        teacherName: t.assignedStaff.fullName,
+        classId: null,
+        classCode: t.referenceCode,
+        deliveryMode: null,
+        route: '/app/tasks',
+        description: t.description,
+      });
+    }
+
+    const counts = {
+      CLASS_SESSION: events.filter((e) => e.category === 'CLASS_SESSION').length,
+      MAKEUP_SESSION: events.filter((e) => e.category === 'MAKEUP_SESSION').length,
+      FACILITY_MAINTENANCE: events.filter((e) => e.category === 'FACILITY_MAINTENANCE').length,
+      ACTION_TASK: events.filter((e) => e.category === 'ACTION_TASK').length,
+    };
+
+    return {
+      range: { from: from.toISOString(), to: to.toISOString() },
+      events,
+      counts,
+      filters: {
+        rooms: rooms.map((r) => ({ id: r.id, roomCode: r.roomCode, name: r.name })),
+        teachers,
+        subjects,
+      },
+    };
+  }
+
   @Patch('sessions/:id/adjust')
   async adjustSession(@Param('id') sessionId: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
     requireJsonMutation(req);

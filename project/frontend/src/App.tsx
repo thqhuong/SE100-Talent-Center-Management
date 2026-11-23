@@ -13,6 +13,7 @@ import { ProgramsPage, RoomsPage } from './pages/ProgramsRoomsPages';
 import { AttendancePage, MakeupPage, ProgressPage } from './pages/TeachingMakeupPages';
 import { AccountsPage, ApprovalsPage, AuditLogsPage, ParametersPage, TasksPage } from './pages/GovernancePages';
 import { ClassDetailPage, RoomDetailPage, StudentDetailPage, TeacherDetailPage } from './pages/DetailPages';
+import MasterCalendarPage from './pages/MasterCalendarPage';
 import { StudentBillingPage, StudentProgressPage, StudentSchedulePage } from './pages/StudentPortalPages';
 
 function RoleGate({
@@ -64,7 +65,8 @@ export default function App() {
       '/': 'Chương trình đào tạo',
       '/dang-nhap': 'Đăng nhập',
       '/tai-khoan': 'Tổng quan',
-      '/app/overview': 'Tổng quan',
+      '/app/overview': 'Trang chủ',
+      '/app/master-calendar': 'Lịch tổng trung tâm',
       '/app/classes': 'Lớp học',
       '/app/schedule': 'Lịch học',
       '/app/attendance': 'Điểm danh buổi học',
@@ -183,6 +185,10 @@ export default function App() {
       />
 
       {/* Staff, Teacher, Manager Operations */}
+      <Route
+        path="/app/master-calendar"
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><MasterCalendarPage user={user} /></RoleGate>)}
+      />
       <Route
         path="/app/classes"
         element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><ClassesPage user={user} /></RoleGate>)}

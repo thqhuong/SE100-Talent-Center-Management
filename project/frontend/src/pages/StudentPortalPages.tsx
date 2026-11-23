@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Modal } from 'antd';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { api, ApiError, type Session } from '../api';
+import HarmonyCalendar, { type HarmonyCalEvent } from '../components/HarmonyCalendar';
 import { VideoIcon } from '../components/Icons';
 import {
+  CalendarSkeleton,
   CardGridSkeleton,
   EmptyState,
   formatClock,
@@ -13,6 +16,7 @@ import {
   modeLabel,
   NoticeBanner,
   PageHeader,
+  SegmentedFilter,
   StatusPill,
   subjectColorVar,
   TableCardSkeleton,
@@ -26,9 +30,29 @@ const LEVEL_META: Record<string, { label: string; tone: 'neutral' | 'cream' | 'm
 
 export function StudentSchedulePage() {
   const query = useQuery({ queryKey: ['me-schedule'], queryFn: ({ signal }) => api.schedule(signal) });
+  const [calView, setCalView] = useState<'week' | 'month' | 'list'>('week');
+  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
   const [selected, setSelected] = useState<Session | null>(null);
   const [meetingInfo, setMeetingInfo] = useState<{ className: string; url: string; platform: string } | null>(null);
   const [linkError, setLinkError] = useState('');
+
+  const sessions = query.data ?? [];
+
+  const calEvents: HarmonyCalEvent[] = useMemo(
+    () =>
+      sessions.map((s) => ({
+        id: s.id,
+        title: `${s.classCode} · Buổi ${s.sessionNumber}`,
+        subtitle: `${s.topicTitle} · ${s.location}`,
+        startTime: s.startsAt,
+        endTime: s.endsAt,
+        tone: s.isPrivateMakeupSession ? 'peach' : s.status === 'LOCKED' ? 'neutral' : s.mode === 'ONLINE' ? 'brand' : 'mint',
+        accentColor: subjectColorVar(s.subjectCode),
+        badgeText: s.status === 'LOCKED' ? 'Hoàn thành' : s.isPrivateMakeupSession ? 'Học bù 1:1' : modeLabel(s.mode),
+        raw: s,
+      })),
+    [sessions],
+  );
 
   async function openOnline(sessionId: string) {
     setLinkError('');
@@ -44,19 +68,39 @@ export function StudentSchedulePage() {
     <>
       <PageHeader
         title="Lịch học & Giáo trình của tôi"
-        subtitle="Xem thời gian, phòng đàn hoặc mở đường dẫn lớp trực tuyến (chỉ cấp cho lớp bạn đã ghi danh)."
+        subtitle="Xem thời gian theo tuần/tháng/danh sách, phòng đàn hoặc mở đường dẫn lớp trực tuyến (chỉ cấp cho lớp bạn đã ghi danh)."
+        actions={
+          <SegmentedFilter
+            ariaLabel="Chế độ xem thời khóa biểu"
+            value={calView}
+            options={[
+              { value: 'week', label: 'Theo tuần' },
+              { value: 'month', label: 'Theo tháng' },
+              { value: 'list', label: 'Danh sách' },
+            ]}
+            onChange={setCalView}
+          />
+        }
       />
       {linkError && <NoticeBanner tone="coral">{linkError}</NoticeBanner>}
 
       <div className="hm-card">
         {query.isPending ? (
-          <TableCardSkeleton rows={4} />
+          calView === 'list' ? <TableCardSkeleton rows={4} /> : <CalendarSkeleton />
         ) : query.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void query.refetch()}>
             Chưa tải được lịch học.
           </NoticeBanner>
-        ) : (query.data ?? []).length === 0 ? (
+        ) : sessions.length === 0 ? (
           <EmptyState title="Bạn chưa có buổi học nào" description="Hãy liên hệ Giáo vụ để kiểm tra ghi danh của bạn." />
+        ) : calView !== 'list' ? (
+          <HarmonyCalendar
+            events={calEvents}
+            view={calView}
+            anchorDate={anchorDate}
+            onAnchorDateChange={setAnchorDate}
+            onEventClick={(ev) => setSelected(ev.raw as Session)}
+          />
         ) : (
           <div className="hm-table-wrap">
             <table className="hm-table hm-table-responsive">
@@ -66,11 +110,12 @@ export function StudentSchedulePage() {
                   <th>Lớp & Chủ đề buổi học</th>
                   <th>Hình thức</th>
                   <th>Địa điểm / Giảng viên</th>
+                  <th>Trạng thái</th>
                   <th>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
-                {(query.data ?? []).map((s) => (
+                {sessions.map((s) => (
                   <tr key={s.id} className={s.status === 'SCHEDULED' ? 'row-recommended' : ''}>
                     <td className="tabular" data-label="Thời gian">
                       <strong>
@@ -82,9 +127,17 @@ export function StudentSchedulePage() {
                       <div className="hm-class-cell">
                         <span className="hm-subj-bar" style={{ background: subjectColorVar(s.subjectCode) }} />
                         <div>
-                          <strong>
-                            {s.className} · Buổi {s.sessionNumber}
-                          </strong>
+                          {s.classId ? (
+                            <Link to={`/app/classes/${s.classId}`} className="hm-entity-link">
+                              <strong>
+                                {s.className} · Buổi {s.sessionNumber}
+                              </strong>
+                            </Link>
+                          ) : (
+                            <strong>
+                              {s.className} · Buổi {s.sessionNumber}
+                            </strong>
+                          )}
                           <span>{s.topicTitle}</span>
                         </div>
                       </div>
@@ -100,6 +153,11 @@ export function StudentSchedulePage() {
                     <td data-label="Địa điểm / Giảng viên">
                       <strong style={{ display: 'block' }}>{s.location}</strong>
                       <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>GV: {s.teacherName}</span>
+                    </td>
+                    <td data-label="Trạng thái">
+                      <StatusPill tone={s.status === 'LOCKED' ? 'neutral' : 'mint'}>
+                        {s.status === 'LOCKED' ? 'Hoàn thành' : 'Sắp diễn ra'}
+                      </StatusPill>
                     </td>
                     <td data-label="Thao tác">
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -130,11 +188,16 @@ export function StudentSchedulePage() {
         {selected && (
           <div style={{ display: 'grid', gap: 14, paddingTop: 6 }}>
             <div className="hm-context-panel">
-              <strong>
-                {selected.className} · Buổi {selected.sessionNumber}
-              </strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong>
+                  {selected.className} · Buổi {selected.sessionNumber}
+                </strong>
+                <StatusPill tone={selected.status === 'LOCKED' ? 'neutral' : 'mint'}>
+                  {selected.status === 'LOCKED' ? 'Hoàn thành' : 'Sắp diễn ra'}
+                </StatusPill>
+              </div>
               <span style={{ fontSize: 13, color: 'var(--ink-2)' }}>
-                {formatClock(selected.startsAt)} – {formatClock(selected.endsAt)} · {formatDateVi(selected.startsAt)}
+                {formatClock(selected.startsAt)} – {formatClock(selected.endsAt)} · {formatDateVi(selected.startsAt)} · {selected.location}
               </span>
             </div>
             <div>
@@ -153,6 +216,31 @@ export function StudentSchedulePage() {
                 <p style={{ color: 'var(--ink-2)' }}>{selected.practiceMaterials}</p>
               </div>
             )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+              {selected.classId && (
+                <Link
+                  to={`/app/classes/${selected.classId}`}
+                  className="hm-btn hm-btn-secondary hm-btn-sm"
+                  onClick={() => setSelected(null)}
+                >
+                  Xem thông tin lớp
+                </Link>
+              )}
+              {selected.mode === 'ONLINE' && (
+                <button
+                  type="button"
+                  className="hm-btn hm-btn-primary hm-btn-sm"
+                  onClick={() => {
+                    const sid = selected.id;
+                    setSelected(null);
+                    void openOnline(sid);
+                  }}
+                >
+                  <VideoIcon size={14} />
+                  Vào lớp trực tuyến
+                </button>
+              )}
+            </div>
           </div>
         )}
       </Modal>
