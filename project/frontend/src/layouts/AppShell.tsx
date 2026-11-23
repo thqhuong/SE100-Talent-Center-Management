@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Dropdown, Modal } from 'antd';
+import { Dropdown, Modal, Popover } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, type Role, type User } from '../api';
@@ -27,7 +27,29 @@ import {
   UsersIcon,
   XIcon,
 } from '../components/Icons';
-import { getInitials, roleNames, TableCardSkeleton, ThemeToggle, useConfirmAction } from '../components/UiPrimitives';
+import {
+  formatDateTimeVi,
+  formatDateVi,
+  getInitials,
+  roleNames,
+  StatusPill,
+  TableCardSkeleton,
+  ThemeToggle,
+  useConfirmAction,
+} from '../components/UiPrimitives';
+
+const TASK_TYPE_META: Record<string, { label: string; tone: 'brand' | 'peach' | 'coral' | 'mint' }> = {
+  MAKEUP_EXPIRING_SOON: { label: 'Học bù', tone: 'brand' },
+  PENDING_FUND_FOLLOWUP: { label: 'Tiền chờ', tone: 'peach' },
+  CONSECUTIVE_ABSENCE: { label: 'Vắng liên tiếp', tone: 'coral' },
+  SCHEDULE_CHANGE_NOTIFY: { label: 'Đổi lịch / Bảo trì', tone: 'mint' },
+};
+
+const TASK_STATUS_META: Record<string, { label: string; tone: 'peach' | 'cream' | 'mint' }> = {
+  OPEN: { label: 'Mới', tone: 'peach' },
+  IN_PROGRESS: { label: 'Đang xử lý', tone: 'cream' },
+  RESOLVED: { label: 'Đã xong', tone: 'mint' },
+};
 
 interface NavEntry {
   to: string;
@@ -164,12 +186,20 @@ export default function AppShell({
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(readInitialPin);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [sidebarFocused, setSidebarFocused] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [selectedTask, setSelectedTask] = useState<Record<string, unknown> | null>(null);
 
   const isSidebarExpanded = sidebarPinned || sidebarHovered || sidebarFocused;
 
   const summary = useQuery({
     queryKey: ['dashboard-summary', user.id],
     queryFn: ({ signal }) => api.dashboardSummary(signal),
+  });
+
+  const notifTasksQuery = useQuery({
+    queryKey: ['tasks'],
+    queryFn: () => api.tasks(),
+    enabled: user.role !== 'STUDENT' && notifOpen,
   });
 
   const searchResults = useQuery({
@@ -191,6 +221,7 @@ export default function AppShell({
 
   useEffect(() => {
     setDrawerOpen(false);
+    setNotifOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -283,12 +314,20 @@ export default function AppShell({
   const badgeCount = (key?: NavEntry['badgeKey']): number => {
     if (!key || !summary.data?.kpis) return 0;
     if (key === 'pendingFunds') return summary.data.kpis.pendingFundsCount ?? 0;
-    if (key === 'approvals') return summary.data.kpis.pendingApprovalsCount ?? 0;
+    if (key === 'approvals') return user.role === 'TEACHER' ? 0 : (summary.data.kpis.pendingApprovalsCount ?? 0);
     if (key === 'tasks') return summary.data.kpis.openTasksCount ?? 0;
     return 0;
   };
 
-  const totalAlertCount = summary.data?.kpis?.totalActionItemsCount ?? 0;
+  const bellAlertCount =
+    user.role === 'STUDENT'
+      ? (summary.data?.kpis?.pendingMakeupCount ?? 0)
+      : (summary.data?.kpis?.openTasksCount ?? 0);
+
+  const activeNotifTasks = useMemo(
+    () => (notifTasksQuery.data ?? []).filter((t) => t.status === 'OPEN' || t.status === 'IN_PROGRESS'),
+    [notifTasksQuery.data],
+  );
 
   const isNavEntryActive = (entry: NavEntry) =>
     location.pathname === entry.to ||
@@ -458,15 +497,116 @@ export default function AppShell({
 
             <ThemeToggle compact />
 
-            <button
-              type="button"
-              className="hm-icon-btn"
-              aria-label="Bảng việc cần xử lý"
-              onClick={() => navigate(user.role === 'STUDENT' ? '/app/my-billing' : '/app/tasks')}
+            <Popover
+              trigger="click"
+              placement="bottomRight"
+              arrow={false}
+              open={notifOpen}
+              onOpenChange={setNotifOpen}
+              overlayClassName="hm-notif-popover"
+              content={
+                <div className="hm-notif-panel">
+                  <div className="hm-notif-head">
+                    <strong>{user.role === 'STUDENT' ? 'Thông báo học tập' : 'Thông báo & Việc cần xử lý'}</strong>
+                    {bellAlertCount > 0 && <StatusPill tone="peach">{bellAlertCount} việc</StatusPill>}
+                  </div>
+
+                  {user.role === 'STUDENT' ? (
+                    <div className="hm-notif-empty">
+                      {(summary.data?.kpis?.pendingMakeupCount ?? 0) > 0 ? (
+                        <>
+                          <span>
+                            Bạn hiện có <strong>{summary.data?.kpis?.pendingMakeupCount}</strong> quyền học bù chưa xếp lịch.
+                          </span>
+                          <button
+                            type="button"
+                            className="hm-btn-link"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              navigate('/app/my-billing');
+                            }}
+                          >
+                            Xem chi tiết quyền học bù →
+                          </button>
+                        </>
+                      ) : (
+                        <span>Hiện không có thông báo mới.</span>
+                      )}
+                    </div>
+                  ) : notifTasksQuery.isPending ? (
+                    <div style={{ padding: '12px 16px' }}>
+                      <TableCardSkeleton rows={3} />
+                    </div>
+                  ) : notifTasksQuery.isError ? (
+                    <div className="hm-notif-empty">
+                      <span>Chưa tải được danh sách việc cần xử lý.</span>
+                      <button type="button" className="hm-btn hm-btn-secondary hm-btn-sm" onClick={() => void notifTasksQuery.refetch()}>
+                        Thử lại
+                      </button>
+                    </div>
+                  ) : activeNotifTasks.length === 0 ? (
+                    <div className="hm-notif-empty">
+                      <span>Hiện không có việc cần xử lý.</span>
+                    </div>
+                  ) : (
+                    <div className="hm-notif-list">
+                      {activeNotifTasks.slice(0, 6).map((task) => {
+                        const typeMeta = TASK_TYPE_META[String(task.taskType)] ?? { label: 'Nhắc việc', tone: 'brand' as const };
+                        const statusMeta = TASK_STATUS_META[String(task.status)] ?? TASK_STATUS_META.OPEN;
+                        return (
+                          <button
+                            key={String(task.id)}
+                            type="button"
+                            className="hm-notif-item"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              setSelectedTask(task);
+                            }}
+                          >
+                            <div className="hm-notif-item-top">
+                              <StatusPill tone={typeMeta.tone}>{typeMeta.label}</StatusPill>
+                              <span className="hm-notif-item-meta">
+                                {statusMeta.label}
+                                {task.dueAt ? ` · Hạn ${formatDateVi(String(task.dueAt))}` : ''}
+                              </span>
+                            </div>
+                            <span className="hm-notif-item-title">{String(task.title)}</span>
+                            <span className="hm-notif-item-sub">
+                              {task.studentName ? `${String(task.studentName)} · ` : ''}
+                              {String(task.description ?? '')}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="hm-notif-foot">
+                    <button
+                      type="button"
+                      className="hm-btn hm-btn-primary hm-btn-sm"
+                      style={{ width: '100%' }}
+                      onClick={() => {
+                        setNotifOpen(false);
+                        navigate(user.role === 'STUDENT' ? '/app/my-billing' : '/app/tasks');
+                      }}
+                    >
+                      {user.role === 'STUDENT' ? 'Xem Học bù & Biên nhận' : 'Hiển thị tất cả thông báo'}
+                    </button>
+                  </div>
+                </div>
+              }
             >
-              <BellIcon />
-              {totalAlertCount > 0 && <span className="hm-dot-alert" />}
-            </button>
+              <button
+                type="button"
+                className="hm-icon-btn"
+                aria-label="Thông báo & Việc cần xử lý"
+                aria-expanded={notifOpen}
+              >
+                <BellIcon />
+                {bellAlertCount > 0 && <span className="hm-dot-alert" />}
+              </button>
+            </Popover>
 
             <span className="hm-user-divider" />
 
@@ -601,6 +741,84 @@ export default function AppShell({
             </div>
           )}
         </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(selectedTask)}
+        onCancel={() => setSelectedTask(null)}
+        footer={null}
+        title="Chi tiết việc cần xử lý"
+        width={520}
+      >
+        {selectedTask && (
+          <div style={{ display: 'grid', gap: 14, paddingTop: 4 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              <StatusPill tone={(TASK_TYPE_META[String(selectedTask.taskType)] ?? { tone: 'brand' as const }).tone}>
+                {(TASK_TYPE_META[String(selectedTask.taskType)] ?? { label: 'Nhắc việc' }).label}
+              </StatusPill>
+              <StatusPill tone={(TASK_STATUS_META[String(selectedTask.status)] ?? TASK_STATUS_META.OPEN).tone}>
+                {(TASK_STATUS_META[String(selectedTask.status)] ?? TASK_STATUS_META.OPEN).label}
+              </StatusPill>
+              {Boolean(selectedTask.referenceCode) && (
+                <span style={{ fontSize: 12, color: 'var(--ink-3)', fontWeight: 600 }}>
+                  Mã tham chiếu: {String(selectedTask.referenceCode)}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gap: 6 }}>
+              <strong style={{ fontSize: 16, color: 'var(--ink-1)' }}>{String(selectedTask.title)}</strong>
+              <p style={{ fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.5, margin: 0 }}>
+                {String(selectedTask.description ?? '')}
+              </p>
+            </div>
+
+            <div className="hm-task-detail-grid">
+              <div>
+                <span>Học viên</span>
+                <strong>
+                  {selectedTask.studentName
+                    ? `${String(selectedTask.studentName)}${selectedTask.studentCode ? ` (${String(selectedTask.studentCode)})` : ''}`
+                    : 'Không gắn học viên'}
+                </strong>
+              </div>
+              <div>
+                <span>SĐT liên hệ</span>
+                <strong className="tabular">{String(selectedTask.contactPhone ?? '—')}</strong>
+              </div>
+              <div>
+                <span>Phụ trách</span>
+                <strong>{String(selectedTask.assignedStaffName ?? '—')}</strong>
+              </div>
+              <div>
+                <span>Hạn xử lý</span>
+                <strong className="tabular">
+                  {selectedTask.dueAt ? formatDateTimeVi(String(selectedTask.dueAt)) : 'Chưa đặt hạn'}
+                </strong>
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <span>Kết quả liên hệ gần nhất</span>
+                <strong>{String(selectedTask.latestContactResult ?? 'Chưa ghi nhận')}</strong>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="hm-btn hm-btn-secondary" onClick={() => setSelectedTask(null)}>
+                Đóng
+              </button>
+              <button
+                type="button"
+                className="hm-btn hm-btn-primary"
+                onClick={() => {
+                  setSelectedTask(null);
+                  navigate('/app/tasks');
+                }}
+              >
+                Mở bảng việc cần xử lý
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

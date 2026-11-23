@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api, ApiError, type SkillLevel, type User } from '../api';
 import { CheckIcon, PlusIcon, XIcon } from '../components/Icons';
 import {
+  CardGridSkeleton,
   classTypeLabel,
   EmptyState,
   formatClock,
@@ -450,7 +451,7 @@ export function ProgressPage() {
             Chưa tải được danh sách ghi danh.
           </NoticeBanner>
         ) : progQuery.isPending ? (
-          <NoticeBanner>Đang tổng hợp hồ sơ tiến bộ…</NoticeBanner>
+          <CardGridSkeleton count={4} />
         ) : progQuery.isError ? (
           <NoticeBanner tone="coral" onRetry={() => void progQuery.refetch()}>
             Chưa tải được chi tiết hồ sơ tiến bộ.

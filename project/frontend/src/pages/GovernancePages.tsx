@@ -231,6 +231,11 @@ export function TasksPage() {
           <NoticeBanner tone="coral" onRetry={() => void tasksQuery.refetch()}>
             Chưa tải được bảng việc cần xử lý.
           </NoticeBanner>
+        ) : tasks.length === 0 ? (
+          <EmptyState
+            title="Hiện không có việc cần xử lý"
+            description="Hiện chưa có đầu việc hoặc nhắc việc nào được giao cho bạn."
+          />
         ) : (
         <div className="hm-table-wrap">
           <table className="hm-table hm-table-responsive">

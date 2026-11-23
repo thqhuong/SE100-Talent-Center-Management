@@ -166,6 +166,7 @@ async function seed() {
             ['PN-SK1', 'Đọc nốt hai khóa Sol & Fa', 'Bài đọc thị tấu số 1'],
             ['PN-SK2', 'Giữ nhịp phách ổn định (4/4)', 'Metronome 72–80 BPM'],
             ['PN-SK3', 'Phối hợp hai tay độc lập', 'Tiểu phẩm C Major'],
+            ['PN-SK4', 'Tư thế ngồi & kỹ thuật dáng ngón', 'Hanón bài 1 & 2'],
           ],
         },
         {
@@ -187,6 +188,7 @@ async function seed() {
             ['TN-SK1', 'Kiểm soát hơi thở hoành', 'Bài xì hơi 12–16 giây'],
             ['TN-SK2', 'Giữ cao độ chuẩn quãng 5', 'Mẫu luyện thanh quãng 5'],
             ['TN-SK3', 'Mở khẩu hình & nhả chữ rõ', 'Đoạn điệp khúc thực hành'],
+            ['TN-SK4', 'Xử lý sắc thái & kết nối câu hát', 'Ca khúc thực hành giọng trung'],
           ],
         },
         {
@@ -685,10 +687,20 @@ async function seed() {
       });
 
       // GT-CB1-K05 (Guitar — GV Đức Minh, P-201)
-      await mkSession('gt-s1-today', {
+      await mkSession('gt-s1-locked', {
         classId: classes['GT-CB1-K05'].id,
         sessionNumber: 1,
         topicId: topicsByKey['GUITAR-CB1'][0].id,
+        roomId: rooms['P-201'].id,
+        assignedTeacherId: 'demo-staff-minh',
+        startTime: vnTime(-4, 16, 0),
+        endTime: vnTime(-4, 17, 0),
+        status: 'LOCKED',
+      });
+      await mkSession('gt-s1-today', {
+        classId: classes['GT-CB1-K05'].id,
+        sessionNumber: 2,
+        topicId: topicsByKey['GUITAR-CB1'][1].id,
         roomId: rooms['P-201'].id,
         assignedTeacherId: 'demo-staff-minh',
         startTime: vnTime(0, 16, 0),
@@ -697,8 +709,8 @@ async function seed() {
       });
       await mkSession('gt-s2', {
         classId: classes['GT-CB1-K05'].id,
-        sessionNumber: 2,
-        topicId: topicsByKey['GUITAR-CB1'][1].id,
+        sessionNumber: 3,
+        topicId: topicsByKey['GUITAR-CB1'][2].id,
         roomId: rooms['P-201'].id,
         assignedTeacherId: 'demo-staff-minh',
         startTime: vnTime(3, 16, 0),
@@ -838,18 +850,121 @@ async function seed() {
           assessedAt: vnTime(-7, 19, 5),
         },
       });
-      await tx.skillAssessment.create({
-        data: {
-          studentId: students['an'].id,
-          enrollmentId: enrollments['an-k12'].id,
-          actualSessionId: sessions['k12-s1'].id,
-          skillReferenceId: skillsByKey['PIANO-CB1'][1].id,
-          practiceSegment: 'Đếm nhịp 4/4 với metronome 72 BPM',
-          level: 'PRACTICING',
-          comment: 'Giữ đều phách 1-3, cần chú ý phách 4 khi đổi dòng.',
-          assessedByTeacherId: 'demo-staff-teacher',
-          assessedAt: vnTime(-7, 19, 5),
-        },
+      await tx.skillAssessment.createMany({
+        data: [
+          {
+            studentId: students['an'].id,
+            enrollmentId: enrollments['an-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][1].id,
+            practiceSegment: 'Đếm nhịp 4/4 với metronome 72 BPM',
+            level: 'PRACTICING',
+            comment: 'Giữ đều phách 1-3, cần chú ý phách 4 khi đổi dòng.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+          {
+            studentId: students['an'].id,
+            enrollmentId: enrollments['an-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][2].id,
+            practiceSegment: 'Bài luyện phối hợp hai tay Hanón #1',
+            level: 'PRACTICING',
+            comment: 'Tay phải đi giai điệu đều, tay trái cần giữ nốt trắng tròn nhịp hơn.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+          {
+            studentId: students['an'].id,
+            enrollmentId: enrollments['an-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][3].id,
+            practiceSegment: 'Dáng ngón cong tự nhiên trên quãng C5',
+            level: 'ACHIEVED',
+            comment: 'Tư thế lưng thẳng, cổ tay thả lỏng tốt.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+          // Hà My K12 — S1
+          {
+            studentId: students['hamy'].id,
+            enrollmentId: enrollments['hamy-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][0].id,
+            practiceSegment: 'Bài đọc thị tấu khóa Sol & Fa',
+            level: 'ACHIEVED',
+            comment: 'Đọc nốt chuẩn và phản xạ nhanh khi chuyển tay.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+          {
+            studentId: students['hamy'].id,
+            enrollmentId: enrollments['hamy-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][1].id,
+            practiceSegment: 'Metronome 72 BPM nhịp 4/4',
+            level: 'PRACTICING',
+            comment: 'Cần giữ tốc độ ổn định ở ô nhịp chuyển hợp âm.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+          {
+            studentId: students['hamy'].id,
+            enrollmentId: enrollments['hamy-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][2].id,
+            practiceSegment: 'Ghép hai tay đoạn 4 ô nhịp đầu',
+            level: 'PRACTICING',
+            comment: 'Đang ghép mượt 4 ô nhịp đầu tiên.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+          {
+            studentId: students['hamy'].id,
+            enrollmentId: enrollments['hamy-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][3].id,
+            practiceSegment: 'Dáng ngón Hanón bài 1',
+            level: 'ACHIEVED',
+            comment: 'Đầu ngón chắc, không bị gãy khớp đốt ngón.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+          // Gia Huy K12 — S1
+          {
+            studentId: students['giahuy'].id,
+            enrollmentId: enrollments['giahuy-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][0].id,
+            practiceSegment: 'Bài đọc thị tấu số 1',
+            level: 'PRACTICING',
+            comment: 'Đọc đúng khóa Sol, đang luyện thêm nốt trầm khóa Fa.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+          {
+            studentId: students['giahuy'].id,
+            enrollmentId: enrollments['giahuy-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][1].id,
+            practiceSegment: 'Đếm nhịp 4/4 cùng metronome 70 BPM',
+            level: 'PRACTICING',
+            comment: 'Cần đếm thành tiếng khi bắt đầu câu nhạc mới.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+          {
+            studentId: students['giahuy'].id,
+            enrollmentId: enrollments['giahuy-k12'].id,
+            actualSessionId: sessions['k12-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][3].id,
+            practiceSegment: 'Thả lỏng cổ tay trái trên phím trắng',
+            level: 'PRACTICING',
+            comment: 'Vai thả lỏng hơn cuối buổi, tiếp tục duy trì.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-7, 19, 5),
+          },
+        ],
       });
 
       // K12 S2 (LOCKED): An ABSENT with valid LeaveRequest >= 24h -> PENDING_SLOT MakeupRight!
@@ -897,8 +1012,68 @@ async function seed() {
           },
         });
       }
+      // K12 S2 Assessments (showing progression from S1!)
+      await tx.skillAssessment.createMany({
+        data: [
+          {
+            studentId: students['hamy'].id,
+            enrollmentId: enrollments['hamy-k12'].id,
+            actualSessionId: sessions['k12-s2'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][1].id,
+            practiceSegment: 'Etude nhịp 4/4 số 2 · 76 BPM',
+            level: 'ACHIEVED',
+            comment: 'Giữ nhịp rất chắc khi chuyển hợp âm C-F, tiến bộ rõ so với buổi 1.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-3, 19, 5),
+          },
+          {
+            studentId: students['hamy'].id,
+            enrollmentId: enrollments['hamy-k12'].id,
+            actualSessionId: sessions['k12-s2'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][2].id,
+            practiceSegment: 'Chuyển ngón C Major & ghép tay trái',
+            level: 'ACHIEVED',
+            comment: 'Phối hợp hai tay đồng đều, sắc thái sạch tiếng.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-3, 19, 5),
+          },
+          {
+            studentId: students['giahuy'].id,
+            enrollmentId: enrollments['giahuy-k12'].id,
+            actualSessionId: sessions['k12-s2'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][0].id,
+            practiceSegment: 'Đọc nốt hợp âm C-F khóa Sol & Fa',
+            level: 'ACHIEVED',
+            comment: 'Nhận diện đúng nốt trầm Đô-Fa trên khóa Fa.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-3, 19, 5),
+          },
+          {
+            studentId: students['giahuy'].id,
+            enrollmentId: enrollments['giahuy-k12'].id,
+            actualSessionId: sessions['k12-s2'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][2].id,
+            practiceSegment: 'Ghép hai tay nhịp 4/4 đoạn 8 ô',
+            level: 'PRACTICING',
+            comment: 'Đã ghép được trọn câu đầu, cần luyện thêm đoạn nối.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-3, 19, 5),
+          },
+          {
+            studentId: students['giahuy'].id,
+            enrollmentId: enrollments['giahuy-k12'].id,
+            actualSessionId: sessions['k12-s2'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][3].id,
+            practiceSegment: 'Tư thế cổ tay chuyển ngón C-F',
+            level: 'ACHIEVED',
+            comment: 'Tay trái thả lỏng hẳn, giữ thế bàn tay vòm đẹp.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-3, 19, 5),
+          },
+        ],
+      });
 
-      // K02 S1 (LOCKED): Binh PRESENT + 2 assessments
+      // K02 S1 (LOCKED): Binh, Bao Ngoc, Khanh Vy PRESENT + enriched vocal assessments
       for (const [alias, enKey] of [['binh', 'binh-k02'], ['baongoc', 'baongoc-k02'], ['khanhvy', 'khanhvy-k02']]) {
         await tx.attendance.create({
           data: {
@@ -912,34 +1087,113 @@ async function seed() {
           },
         });
       }
-      await tx.skillAssessment.create({
-        data: {
-          studentId: students['binh'].id,
-          enrollmentId: enrollments['binh-k02'].id,
-          actualSessionId: sessions['k02-s1'].id,
-          skillReferenceId: skillsByKey['VOCAL-CB1'][0].id,
-          practiceSegment: 'Bài xì hơi S-Z 12 giây',
-          level: 'ACHIEVED',
-          comment: 'Giữ hơi ổn định suốt 14 giây, không nhô vai.',
-          assessedByTeacherId: 'demo-staff-teacher',
-          assessedAt: vnTime(-6, 20, 35),
-        },
-      });
-      await tx.skillAssessment.create({
-        data: {
-          studentId: students['binh'].id,
-          enrollmentId: enrollments['binh-k02'].id,
-          actualSessionId: sessions['k02-s1'].id,
-          skillReferenceId: skillsByKey['VOCAL-CB1'][1].id,
-          practiceSegment: 'Mẫu luyện thanh 5 nốt Đô-Son',
-          level: 'PRACTICING',
-          comment: 'Cao độ nốt Son hơi căng khi chuyển giọng.',
-          assessedByTeacherId: 'demo-staff-teacher',
-          assessedAt: vnTime(-6, 20, 35),
-        },
+      await tx.skillAssessment.createMany({
+        data: [
+          {
+            studentId: students['binh'].id,
+            enrollmentId: enrollments['binh-k02'].id,
+            actualSessionId: sessions['k02-s1'].id,
+            skillReferenceId: skillsByKey['VOCAL-CB1'][0].id,
+            practiceSegment: 'Bài xì hơi S-Z 12 giây',
+            level: 'ACHIEVED',
+            comment: 'Giữ hơi ổn định suốt 14 giây, không nhô vai.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-6, 20, 35),
+          },
+          {
+            studentId: students['binh'].id,
+            enrollmentId: enrollments['binh-k02'].id,
+            actualSessionId: sessions['k02-s1'].id,
+            skillReferenceId: skillsByKey['VOCAL-CB1'][1].id,
+            practiceSegment: 'Mẫu luyện thanh 5 nốt Đô-Son',
+            level: 'PRACTICING',
+            comment: 'Cao độ nốt Son hơi căng khi chuyển giọng.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-6, 20, 35),
+          },
+          {
+            studentId: students['binh'].id,
+            enrollmentId: enrollments['binh-k02'].id,
+            actualSessionId: sessions['k02-s1'].id,
+            skillReferenceId: skillsByKey['VOCAL-CB1'][2].id,
+            practiceSegment: 'Đọc nguyên âm A-E-I-O-U mở hàm',
+            level: 'ACHIEVED',
+            comment: 'Khẩu hình mở dọc tốt, phát âm rõ ràng qua micro.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-6, 20, 35),
+          },
+          {
+            studentId: students['binh'].id,
+            enrollmentId: enrollments['binh-k02'].id,
+            actualSessionId: sessions['k02-s1'].id,
+            skillReferenceId: skillsByKey['VOCAL-CB1'][3].id,
+            practiceSegment: 'Câu hát mở đầu ca khúc giọng trung',
+            level: 'PRACTICING',
+            comment: 'Giữ sắc thái nhẹ nhàng tự nhiên, cần nhấn nhẹ phách mạnh.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-6, 20, 35),
+          },
+          // Bảo Ngọc K02
+          {
+            studentId: students['baongoc'].id,
+            enrollmentId: enrollments['baongoc-k02'].id,
+            actualSessionId: sessions['k02-s1'].id,
+            skillReferenceId: skillsByKey['VOCAL-CB1'][0].id,
+            practiceSegment: 'Lấy hơi hoành 4 nhịp',
+            level: 'ACHIEVED',
+            comment: 'Lấy hơi sâu, phân phối hơi câu dài mượt mà.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-6, 20, 35),
+          },
+          {
+            studentId: students['baongoc'].id,
+            enrollmentId: enrollments['baongoc-k02'].id,
+            actualSessionId: sessions['k02-s1'].id,
+            skillReferenceId: skillsByKey['VOCAL-CB1'][1].id,
+            practiceSegment: 'Mẫu luyện thanh quãng 5 Đô-Son',
+            level: 'ACHIEVED',
+            comment: 'Bắt cao độ chuẩn ngay từ nốt đầu tiên.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-6, 20, 35),
+          },
+          {
+            studentId: students['baongoc'].id,
+            enrollmentId: enrollments['baongoc-k02'].id,
+            actualSessionId: sessions['k02-s1'].id,
+            skillReferenceId: skillsByKey['VOCAL-CB1'][2].id,
+            practiceSegment: 'Nhả chữ nguyên âm tròn tiếng',
+            level: 'PRACTICING',
+            comment: 'Âm I và E cần mở khoang miệng sáng hơn.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-6, 20, 35),
+          },
+          // Khánh Vy K02
+          {
+            studentId: students['khanhvy'].id,
+            enrollmentId: enrollments['khanhvy-k02'].id,
+            actualSessionId: sessions['k02-s1'].id,
+            skillReferenceId: skillsByKey['VOCAL-CB1'][0].id,
+            practiceSegment: 'Bài xì hơi S-Z 12 giây',
+            level: 'PRACTICING',
+            comment: 'Giữ hơi được 10 giây, tập thêm thả lỏng ngực.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-6, 20, 35),
+          },
+          {
+            studentId: students['khanhvy'].id,
+            enrollmentId: enrollments['khanhvy-k02'].id,
+            actualSessionId: sessions['k02-s1'].id,
+            skillReferenceId: skillsByKey['VOCAL-CB1'][2].id,
+            practiceSegment: 'Đoạn điệp khúc thực hành',
+            level: 'ACHIEVED',
+            comment: 'Phát âm rõ nét và cảm âm tốt.',
+            assessedByTeacherId: 'demo-staff-teacher',
+            assessedAt: vnTime(-6, 20, 35),
+          },
+        ],
       });
 
-      // K14 S1 (LOCKED) + Confirmed MakeupBooking filling K13 S2 (4/4)
+      // K14 S1 (LOCKED) + Assessments for Minh Khôi + Confirmed MakeupBooking filling K13 S2 (4/4)
       await tx.attendance.create({
         data: {
           sessionId: sessions['k14-s1'].id,
@@ -950,6 +1204,202 @@ async function seed() {
           lockedByTeacherId: 'demo-staff-mai',
           lockedAt: vnTime(-2, 16, 35),
         },
+      });
+      await tx.skillAssessment.createMany({
+        data: [
+          {
+            studentId: students['minhkhoi'].id,
+            enrollmentId: enrollments['minhkhoi-k14'].id,
+            actualSessionId: sessions['k14-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][0].id,
+            practiceSegment: 'Bài đọc thị tấu hai khóa',
+            level: 'ACHIEVED',
+            comment: 'Đọc nốt chính xác và tự tin.',
+            assessedByTeacherId: 'demo-staff-mai',
+            assessedAt: vnTime(-2, 16, 35),
+          },
+          {
+            studentId: students['minhkhoi'].id,
+            enrollmentId: enrollments['minhkhoi-k14'].id,
+            actualSessionId: sessions['k14-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][1].id,
+            practiceSegment: 'Metronome 74 BPM',
+            level: 'ACHIEVED',
+            comment: 'Giữ nhịp rất vững suốt cả đoạn.',
+            assessedByTeacherId: 'demo-staff-mai',
+            assessedAt: vnTime(-2, 16, 35),
+          },
+          {
+            studentId: students['minhkhoi'].id,
+            enrollmentId: enrollments['minhkhoi-k14'].id,
+            actualSessionId: sessions['k14-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][2].id,
+            practiceSegment: 'Tiểu phẩm C Major 8 ô nhịp',
+            level: 'PRACTICING',
+            comment: 'Cần cân đối âm lượng tay trái nhẹ hơn tay phải.',
+            assessedByTeacherId: 'demo-staff-mai',
+            assessedAt: vnTime(-2, 16, 35),
+          },
+          {
+            studentId: students['minhkhoi'].id,
+            enrollmentId: enrollments['minhkhoi-k14'].id,
+            actualSessionId: sessions['k14-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][3].id,
+            practiceSegment: 'Hanón bài 1 & 2',
+            level: 'ACHIEVED',
+            comment: 'Dáng ngón tròn đều, lực nhấn cân bằng.',
+            assessedByTeacherId: 'demo-staff-mai',
+            assessedAt: vnTime(-2, 16, 35),
+          },
+        ],
+      });
+
+      // K13 S1 (LOCKED): Hà My, Gia Huy, Minh Khôi PRESENT + Piano assessments
+      for (const [alias, enKey] of [['hamy', 'hamy-k13'], ['giahuy', 'giahuy-k13'], ['minhkhoi', 'minhkhoi-k13']]) {
+        await tx.attendance.create({
+          data: {
+            sessionId: sessions['k13-s1'].id,
+            studentId: students[alias].id,
+            enrollmentId: enrollments[enKey].id,
+            status: 'PRESENT',
+            note: 'Hoàn thành tốt nội dung buổi 1 tại phòng P-102.',
+            lockedByTeacherId: 'demo-staff-mai',
+            lockedAt: vnTime(-4, 15, 5),
+          },
+        });
+      }
+      await tx.skillAssessment.createMany({
+        data: [
+          {
+            studentId: students['hamy'].id,
+            enrollmentId: enrollments['hamy-k13'].id,
+            actualSessionId: sessions['k13-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][0].id,
+            practiceSegment: 'Đọc nốt hai khóa Đô-Son',
+            level: 'ACHIEVED',
+            comment: 'Đọc trôi chảy ngay lượt đầu.',
+            assessedByTeacherId: 'demo-staff-mai',
+            assessedAt: vnTime(-4, 15, 5),
+          },
+          {
+            studentId: students['hamy'].id,
+            enrollmentId: enrollments['hamy-k13'].id,
+            actualSessionId: sessions['k13-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][1].id,
+            practiceSegment: 'Metronome 72 BPM',
+            level: 'PRACTICING',
+            comment: 'Đều nhịp ở 4 ô đầu, cần giữ nhịp cuối câu.',
+            assessedByTeacherId: 'demo-staff-mai',
+            assessedAt: vnTime(-4, 15, 5),
+          },
+          {
+            studentId: students['giahuy'].id,
+            enrollmentId: enrollments['giahuy-k13'].id,
+            actualSessionId: sessions['k13-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][0].id,
+            practiceSegment: 'Bài đọc thị tấu số 1',
+            level: 'PRACTICING',
+            comment: 'Đang củng cố phản xạ đọc khóa Fa.',
+            assessedByTeacherId: 'demo-staff-mai',
+            assessedAt: vnTime(-4, 15, 5),
+          },
+          {
+            studentId: students['minhkhoi'].id,
+            enrollmentId: enrollments['minhkhoi-k13'].id,
+            actualSessionId: sessions['k13-s1'].id,
+            skillReferenceId: skillsByKey['PIANO-CB1'][3].id,
+            practiceSegment: 'Dáng ngón cong Hanón',
+            level: 'ACHIEVED',
+            comment: 'Ngón tay vững, đặt đúng vị trí phím.',
+            assessedByTeacherId: 'demo-staff-mai',
+            assessedAt: vnTime(-4, 15, 5),
+          },
+        ],
+      });
+
+      // GT-CB1-K05 S1 (LOCKED): Khánh Vy, Quang Vinh PRESENT + Guitar assessments
+      for (const [alias, enKey] of [['khanhvy', 'khanhvy-gt'], ['quangvinh', 'quangvinh-gt']]) {
+        await tx.attendance.create({
+          data: {
+            sessionId: sessions['gt-s1-locked'].id,
+            studentId: students[alias].id,
+            enrollmentId: enrollments[enKey].id,
+            status: 'PRESENT',
+            note: 'Rải dây buông đều, giữ đúng tư thế ôm đàn.',
+            lockedByTeacherId: 'demo-staff-minh',
+            lockedAt: vnTime(-4, 17, 5),
+          },
+        });
+      }
+      await tx.skillAssessment.createMany({
+        data: [
+          {
+            studentId: students['khanhvy'].id,
+            enrollmentId: enrollments['khanhvy-gt'].id,
+            actualSessionId: sessions['gt-s1-locked'].id,
+            skillReferenceId: skillsByKey['GUITAR-CB1'][0].id,
+            practiceSegment: 'Vòng C – Am – F – G cơ bản',
+            level: 'ACHIEVED',
+            comment: 'Bấm tròn tiếng trên dây 1-3, ít chạm dây phụ.',
+            assessedByTeacherId: 'demo-staff-minh',
+            assessedAt: vnTime(-4, 17, 5),
+          },
+          {
+            studentId: students['khanhvy'].id,
+            enrollmentId: enrollments['khanhvy-gt'].id,
+            actualSessionId: sessions['gt-s1-locked'].id,
+            skillReferenceId: skillsByKey['GUITAR-CB1'][1].id,
+            practiceSegment: 'Rải P-I-M-A điệu Ballad 4/4',
+            level: 'PRACTICING',
+            comment: 'Ngón cái P đều, luyện thêm ngón áp út A rõ tiếng.',
+            assessedByTeacherId: 'demo-staff-minh',
+            assessedAt: vnTime(-4, 17, 5),
+          },
+          {
+            studentId: students['khanhvy'].id,
+            enrollmentId: enrollments['khanhvy-gt'].id,
+            actualSessionId: sessions['gt-s1-locked'].id,
+            skillReferenceId: skillsByKey['GUITAR-CB1'][2].id,
+            practiceSegment: 'Chuyển C sang Am theo phách',
+            level: 'PRACTICING',
+            comment: 'Chuyển mượt từ C sang Am, cần tăng tốc ở G sang C.',
+            assessedByTeacherId: 'demo-staff-minh',
+            assessedAt: vnTime(-4, 17, 5),
+          },
+          {
+            studentId: students['quangvinh'].id,
+            enrollmentId: enrollments['quangvinh-gt'].id,
+            actualSessionId: sessions['gt-s1-locked'].id,
+            skillReferenceId: skillsByKey['GUITAR-CB1'][0].id,
+            practiceSegment: 'Vòng C – Am – F – G',
+            level: 'PRACTICING',
+            comment: 'Chú ý bấm gọn đầu ngón ở hợp âm F để không rè dây.',
+            assessedByTeacherId: 'demo-staff-minh',
+            assessedAt: vnTime(-4, 17, 5),
+          },
+          {
+            studentId: students['quangvinh'].id,
+            enrollmentId: enrollments['quangvinh-gt'].id,
+            actualSessionId: sessions['gt-s1-locked'].id,
+            skillReferenceId: skillsByKey['GUITAR-CB1'][1].id,
+            practiceSegment: 'Rải dây buông P-I-M-A 4/4',
+            level: 'ACHIEVED',
+            comment: 'Tay phải giữ nhịp rất chắc và sáng tiếng.',
+            assessedByTeacherId: 'demo-staff-minh',
+            assessedAt: vnTime(-4, 17, 5),
+          },
+          {
+            studentId: students['quangvinh'].id,
+            enrollmentId: enrollments['quangvinh-gt'].id,
+            actualSessionId: sessions['gt-s1-locked'].id,
+            skillReferenceId: skillsByKey['GUITAR-CB1'][2].id,
+            practiceSegment: 'Chuyển hợp âm C – Am – Em – G',
+            level: 'PRACTICING',
+            comment: 'Phản xạ chuyển tay tốt, giữ đều nhịp tay phải.',
+            assessedByTeacherId: 'demo-staff-minh',
+            assessedAt: vnTime(-4, 17, 5),
+          },
+        ],
       });
       await tx.attendance.create({
         data: {

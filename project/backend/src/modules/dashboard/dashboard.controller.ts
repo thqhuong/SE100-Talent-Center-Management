@@ -130,7 +130,12 @@ export class DashboardController {
             },
           },
         }),
-        this.db.actionTask.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }),
+        this.db.actionTask.count({
+          where: {
+            status: { in: ['OPEN', 'IN_PROGRESS'] },
+            ...(actor.role === 'TEACHER' ? { assignedStaffId: actor.staffId! } : {}),
+          },
+        }),
         this.db.approvalRequest.findMany({
           where: {
             status: 'PENDING',
@@ -190,7 +195,10 @@ export class DashboardController {
         pendingApprovalsCount: pendingApprovals.length,
         pendingFundsCount: pendingFunds.length,
         openTasksCount: openTasks,
-        totalActionItemsCount: pendingApprovals.length + pendingFunds.length + openTasks,
+        totalActionItemsCount:
+          actor.role === 'TEACHER'
+            ? openTasks
+            : pendingApprovals.length + pendingFunds.length + openTasks,
       },
       todaySessions: todayItems,
       actionQueue: {
