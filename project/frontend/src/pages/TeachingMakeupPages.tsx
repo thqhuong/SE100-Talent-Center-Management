@@ -17,6 +17,7 @@ import {
   SegmentedFilter,
   StatusPill,
   TableCardSkeleton,
+  useConfirmAction,
 } from '../components/UiPrimitives';
 
 const LEVEL_OPTIONS: Array<{ value: SkillLevel; label: string }> = [
@@ -28,6 +29,7 @@ const LEVEL_OPTIONS: Array<{ value: SkillLevel; label: string }> = [
 export function AttendancePage({ user }: { user: User }) {
   const [searchParams] = useSearchParams();
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
 
   const sessionsQuery = useQuery({ queryKey: ['weekly-schedule', 'att'], queryFn: () => api.weeklySchedule() });
   const [selectedSessionId, setSelectedSessionId] = useState(searchParams.get('sessionId') ?? '');
@@ -162,13 +164,13 @@ export function AttendancePage({ user }: { user: User }) {
               onChange={(v) => { setSelectedSessionId(v); setFeedback(null); }}
               options={(sessionsQuery.data ?? []).map((s) => ({
                 value: String(s.id),
-                label: `${String(s.classCode)} · Buổi ${Number(s.sessionNumber)} (${formatClock(String(s.startTime))} ${formatDateVi(String(s.startTime))}) [${s.status === 'LOCKED' ? 'Đã chốt' : 'Mở'}]`,
+                label: `${String(s.classCode)} · Buổi ${Number(s.sessionNumber)} (${formatClock(String(s.startTime))} ${formatDateVi(String(s.startTime))}) [${s.status === 'LOCKED' ? 'Hoàn thành' : 'Mở'}]`,
               }))}
             />
           </div>
           {session && (
             <StatusPill tone={isLocked ? 'neutral' : 'mint'}>
-              {isLocked ? 'Buổi học đã chốt sổ' : 'Sẵn sàng điểm danh'}
+              {isLocked ? 'Hoàn thành' : 'Sẵn sàng điểm danh'}
             </StatusPill>
           )}
         </div>
@@ -184,8 +186,20 @@ export function AttendancePage({ user }: { user: User }) {
               </div>
             </div>
             {canLock && !isLocked && draftEntries.length > 0 && (
-              <Button type="primary" loading={lockMutation.isPending} onClick={() => lockMutation.mutate()}>
-                Chốt điểm danh & Lưu tiến bộ
+              <Button
+                type="primary"
+                loading={lockMutation.isPending}
+                onClick={() =>
+                  confirmAction({
+                    title: 'Hoàn thành điểm danh & khóa sổ buổi học?',
+                    description:
+                      'Sau khi đánh dấu Hoàn thành, buổi học sẽ tự động cấp quyền học bù (nếu đủ điều kiện báo nghỉ) và mọi chỉnh sửa về sau cần trình Quản lý phê duyệt.',
+                    confirmText: 'Hoàn thành buổi học',
+                    onConfirm: () => lockMutation.mutateAsync(),
+                  })
+                }
+              >
+                Hoàn thành điểm danh & Lưu tiến bộ
               </Button>
             )}
           </div>
@@ -488,6 +502,7 @@ const CRITERIA_LABELS = [
 
 export function MakeupPage() {
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
   const [tab, setTab] = useState<'ASSISTANT' | 'LEAVES'>('ASSISTANT');
   const [selectedRightId, setSelectedRightId] = useState('');
   const [showRejected, setShowRejected] = useState(false);
@@ -763,7 +778,18 @@ export function MakeupPage() {
                             <Button
                               type="primary"
                               loading={confirmMutation.isPending}
-                              onClick={() => confirmMutation.mutate(String(c.sessionId))}
+                              onClick={() =>
+                                confirmAction({
+                                  title: 'Xác nhận ghép ca học bù?',
+                                  description: `Xếp học viên ${String(activeRight.studentName)} vào lớp ${String(
+                                    c.classCode,
+                                  )} (Buổi ${Number(c.sessionNumber)} · ${formatClock(String(c.startTime))} ${formatDateVi(
+                                    String(c.startTime),
+                                  )}). Quyền học bù sẽ chuyển sang Đã xếp lịch.`,
+                                  confirmText: 'Xác nhận ghép ca bù',
+                                  onConfirm: () => confirmMutation.mutateAsync(String(c.sessionId)),
+                                })
+                              }
                             >
                               Xác nhận ghép ca bù này
                             </Button>
@@ -968,7 +994,20 @@ export function MakeupPage() {
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button onClick={() => setPrivateModalRight(null)}>Hủy</Button>
-              <Button type="primary" loading={privateMutation.isPending} onClick={() => privateMutation.mutate()}>
+              <Button
+                type="primary"
+                loading={privateMutation.isPending}
+                onClick={() =>
+                  confirmAction({
+                    title: 'Xác nhận tạo buổi học bù riêng 1:1?',
+                    description: `Mở buổi học bù riêng (0 ₫) cho học viên ${String(
+                      privateModalRight.studentName,
+                    )} với chủ đề "${String(privateModalRight.originalTopicTitle)}".`,
+                    confirmText: 'Tạo lịch bù 1:1',
+                    onConfirm: () => privateMutation.mutateAsync(),
+                  })
+                }
+              >
                 Xác nhận lịch bù riêng 1:1
               </Button>
             </div>

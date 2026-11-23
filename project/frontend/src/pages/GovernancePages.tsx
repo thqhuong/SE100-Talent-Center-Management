@@ -16,6 +16,7 @@ import {
   SegmentedFilter,
   StatusPill,
   TableCardSkeleton,
+  useConfirmAction,
 } from '../components/UiPrimitives';
 
 function parseSnap(raw: unknown): Record<string, unknown> | null {
@@ -29,6 +30,7 @@ function parseSnap(raw: unknown): Record<string, unknown> | null {
 
 export function ApprovalsPage({ user }: { user: User }) {
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
   const isManager = user.role === 'MANAGER';
   const approvalsQuery = useQuery({ queryKey: ['approvals'], queryFn: () => api.approvals() });
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -129,14 +131,29 @@ export function ApprovalsPage({ user }: { user: User }) {
                     <Button
                       danger
                       loading={decideMut.isPending}
-                      onClick={() => decideMut.mutate({ id: String(a.id), decision: 'REJECTED' })}
+                      onClick={() =>
+                        confirmAction({
+                          title: 'Từ chối yêu cầu phê duyệt?',
+                          description: `Yêu cầu "${approvalTypeLabel(String(a.approvalType))}" từ ${String(a.requestedByName)} sẽ bị từ chối và không áp dụng thay đổi.`,
+                          confirmText: 'Từ chối yêu cầu',
+                          danger: true,
+                          onConfirm: () => decideMut.mutateAsync({ id: String(a.id), decision: 'REJECTED' }),
+                        })
+                      }
                     >
                       Từ chối
                     </Button>
                     <Button
                       type="primary"
                       loading={decideMut.isPending}
-                      onClick={() => decideMut.mutate({ id: String(a.id), decision: 'APPROVED' })}
+                      onClick={() =>
+                        confirmAction({
+                          title: 'Phê duyệt & áp dụng thay đổi?',
+                          description: `Hệ thống sẽ duyệt yêu cầu "${approvalTypeLabel(String(a.approvalType))}" của ${String(a.requestedByName)} và cập nhật dữ liệu liên quan ngay lập tức.`,
+                          confirmText: 'Phê duyệt & Áp dụng',
+                          onConfirm: () => decideMut.mutateAsync({ id: String(a.id), decision: 'APPROVED' }),
+                        })
+                      }
                     >
                       Phê duyệt & Áp dụng
                     </Button>
@@ -302,6 +319,7 @@ export function TasksPage() {
 
 export function AccountsPage({ user }: { user: User }) {
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
   const isManager = user.role === 'MANAGER';
   const accountsQuery = useQuery({ queryKey: ['accounts'], queryFn: () => api.accounts() });
 
@@ -397,7 +415,19 @@ export function AccountsPage({ user }: { user: User }) {
                         <button
                           type="button"
                           className="hm-btn hm-btn-secondary hm-btn-sm"
-                          onClick={() => toggleMut.mutate({ id: String(acc.id), isActive: !acc.isActive })}
+                          onClick={() =>
+                            confirmAction({
+                              title: acc.isActive
+                                ? `Khóa tài khoản ${String(acc.fullName)}?`
+                                : `Mở khóa tài khoản ${String(acc.fullName)}?`,
+                              description: acc.isActive
+                                ? `Tài khoản ${String(acc.email)} (${roleNames[String(acc.role)] ?? String(acc.role)}) sẽ bị khóa và thu hồi toàn bộ phiên đăng nhập ngay lập tức.`
+                                : `Khôi phục quyền đăng nhập cho tài khoản ${String(acc.email)}.`,
+                              confirmText: acc.isActive ? 'Khóa tài khoản' : 'Mở khóa',
+                              danger: Boolean(acc.isActive),
+                              onConfirm: () => toggleMut.mutateAsync({ id: String(acc.id), isActive: !acc.isActive }),
+                            })
+                          }
                         >
                           {acc.isActive ? 'Khóa tài khoản' : 'Mở khóa'}
                         </button>
@@ -446,6 +476,7 @@ const MECH_LABEL: Record<string, { label: string; tone: 'brand' | 'mint' | 'peac
 
 export function ParametersPage({ user }: { user: User }) {
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
   const isManager = user.role === 'MANAGER';
   const paramsQuery = useQuery({ queryKey: ['parameters'], queryFn: () => api.parameters() });
 
@@ -549,7 +580,18 @@ export function ParametersPage({ user }: { user: User }) {
             <Input id="param-val" value={val} onChange={(e) => setVal(e.target.value)} />
             <label htmlFor="param-rule" style={{ fontSize: 13, fontWeight: 600 }}>Quy tắc chi tiết</label>
             <Input.TextArea id="param-rule" rows={2} value={rule} onChange={(e) => setRule(e.target.value)} />
-            <Button type="primary" loading={saveMut.isPending} onClick={() => saveMut.mutate()}>
+            <Button
+              type="primary"
+              loading={saveMut.isPending}
+              onClick={() =>
+                confirmAction({
+                  title: 'Lưu thay đổi tham số nghiệp vụ?',
+                  description: `Tham số "${String(editParam.paramName)}" sẽ cập nhật sang giá trị mới "${val}". Các hồ sơ mới hoặc ngày vận hành tiếp theo sẽ áp dụng quy tắc này.`,
+                  confirmText: 'Lưu thay đổi',
+                  onConfirm: () => saveMut.mutateAsync(),
+                })
+              }
+            >
               Lưu thay đổi
             </Button>
           </div>

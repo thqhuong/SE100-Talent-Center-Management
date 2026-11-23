@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { App as AntApp } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../theme/ThemeContext';
 import { ArrowLeftIcon, MoonIcon, PianoWatermark, SunIcon } from './Icons';
@@ -37,7 +38,7 @@ export function classStatusMeta(status?: string): StatusMeta {
     case 'PREPARING':
       return { label: 'Chờ duyệt mở', tone: 'cream' };
     case 'COMPLETED':
-      return { label: 'Đã hoàn thành', tone: 'neutral' };
+      return { label: 'Hoàn thành', tone: 'neutral' };
     case 'CANCELLED':
       return { label: 'Đã hủy', tone: 'coral' };
     default:
@@ -547,4 +548,37 @@ export function EmptyState({ title, description, action }: { title: string; desc
       {action}
     </div>
   );
+}
+
+export interface ConfirmActionOptions {
+  title: string;
+  description: ReactNode;
+  confirmText?: string;
+  cancelText?: string;
+  danger?: boolean;
+  onConfirm: () => Promise<unknown> | void;
+}
+
+export function useConfirmAction() {
+  const { modal } = AntApp.useApp();
+
+  return function confirmAction({
+    title,
+    description,
+    confirmText = 'Xác nhận',
+    cancelText = 'Hủy bỏ',
+    danger = false,
+    onConfirm,
+  }: ConfirmActionOptions) {
+    modal.confirm({
+      title,
+      content: description,
+      okText: confirmText,
+      cancelText,
+      centered: true,
+      maskClosable: true,
+      okButtonProps: { danger },
+      onOk: () => onConfirm(),
+    });
+  };
 }

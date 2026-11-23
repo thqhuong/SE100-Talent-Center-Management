@@ -18,6 +18,7 @@ import {
   SegmentedFilter,
   StatusPill,
   TableCardSkeleton,
+  useConfirmAction,
   waitlistStatusMeta,
 } from '../components/UiPrimitives';
 
@@ -25,6 +26,7 @@ export function StudentsPage({ user }: { user: User }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
 
   const [tab, setTab] = useState<'STUDENTS' | 'WAITLIST'>('STUDENTS');
   const [q, setQ] = useState('');
@@ -540,7 +542,14 @@ export function StudentsPage({ user }: { user: User }) {
                   loading={confirmEnrollMutation.isPending}
                   onClick={() => {
                     setEnrollErr('');
-                    confirmEnrollMutation.mutate();
+                    confirmAction({
+                      title: 'Xác nhận ghi danh & thu học phí trọn khóa?',
+                      description: `Xác nhận ghi danh và lập phiếu thu ${formatVnd(receivedAmount)} (${
+                        paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'
+                      }) cho học viên đã chọn.`,
+                      confirmText: 'Xác nhận thu phí & ghi danh',
+                      onConfirm: () => confirmEnrollMutation.mutateAsync(),
+                    });
                   }}
                 >
                   Xác nhận Ghi danh & Thu phí
@@ -770,6 +779,7 @@ export function BillingPage({ user }: { user: User }) {
 
 export function PendingFundsPage() {
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
   const fundsQuery = useQuery({ queryKey: ['pending-funds'], queryFn: () => api.pendingFunds() });
   const classesQuery = useQuery({ queryKey: ['classes'], queryFn: () => api.classes() });
 
@@ -912,7 +922,20 @@ export function PendingFundsPage() {
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button onClick={() => setAllocTarget(null)}>Hủy</Button>
-              <Button type="primary" loading={allocMutation.isPending} onClick={() => allocMutation.mutate()}>
+              <Button
+                type="primary"
+                loading={allocMutation.isPending}
+                onClick={() =>
+                  confirmAction({
+                    title: 'Xác nhận phân bổ tiền chờ sang lớp?',
+                    description: `Chuyển khoản tiền chờ ${formatVnd(Number(allocTarget.remainingBalance))} của ${String(
+                      allocTarget.studentName,
+                    )} để hoàn tất ghi danh lớp đã chọn.`,
+                    confirmText: 'Phân bổ & Ghi danh',
+                    onConfirm: () => allocMutation.mutateAsync(),
+                  })
+                }
+              >
                 Xác nhận phân bổ
               </Button>
             </div>
@@ -944,7 +967,21 @@ export function PendingFundsPage() {
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button onClick={() => setRefundTarget(null)}>Đóng</Button>
-              <Button type="primary" loading={refundMutation.isPending} onClick={() => refundMutation.mutate()}>
+              <Button
+                type="primary"
+                loading={refundMutation.isPending}
+                onClick={() =>
+                  confirmAction({
+                    title: 'Gửi đề nghị Quản lý duyệt hoàn trả?',
+                    description: `Phiếu thu ${String(refundTarget.receiptCode)} (${formatVnd(
+                      Number(refundTarget.remainingBalance),
+                    )}) sẽ được trình lên Quản lý phê duyệt hoàn trả tiền.`,
+                    confirmText: 'Gửi trình duyệt hoàn trả',
+                    danger: true,
+                    onConfirm: () => refundMutation.mutateAsync(),
+                  })
+                }
+              >
                 Gửi trình duyệt
               </Button>
             </div>

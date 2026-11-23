@@ -17,6 +17,7 @@ import {
   StatusPill,
   subjectColorVar,
   TableCardSkeleton,
+  useConfirmAction,
 } from '../components/UiPrimitives';
 
 export function ClassesPage({ user }: { user: User }) {
@@ -217,7 +218,11 @@ export function ClassesPage({ user }: { user: User }) {
                               ? 'Đang tuyển sinh'
                               : st === 'PREPARING'
                                 ? 'Chờ duyệt mở'
-                                : st}
+                                : st === 'COMPLETED'
+                                  ? 'Hoàn thành'
+                                  : st === 'CANCELLED'
+                                    ? 'Đã hủy'
+                                    : st}
                         </StatusPill>
                       </td>
                     </tr>
@@ -394,6 +399,7 @@ export function ClassesPage({ user }: { user: User }) {
 export function SchedulePage({ user }: { user: User }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
   const canAdjust = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
 
   const [roomFilter, setRoomFilter] = useState<string>('');
@@ -552,7 +558,7 @@ export function SchedulePage({ user }: { user: User }) {
                           s.status === 'LOCKED' ? 'neutral' : s.status === 'POSTPONED' ? 'cream' : 'mint'
                         }
                       >
-                        {s.status === 'LOCKED' ? 'Đã chốt' : s.status === 'POSTPONED' ? 'Đã hoãn' : 'Sắp diễn ra'}
+                        {s.status === 'LOCKED' ? 'Hoàn thành' : s.status === 'POSTPONED' ? 'Đã hoãn' : 'Sắp diễn ra'}
                       </StatusPill>
                     </td>
                     <td data-label="Thao tác">
@@ -670,7 +676,19 @@ export function SchedulePage({ user }: { user: User }) {
                 loading={adjustMutation.isPending}
                 onClick={() => {
                   setAdjustErr('');
-                  adjustMutation.mutate();
+                  confirmAction({
+                    title:
+                      adjustAction === 'POSTPONE_AND_REPLACE'
+                        ? 'Xác nhận hoãn và xếp buổi thay thế?'
+                        : 'Xác nhận lưu điều chỉnh buổi học?',
+                    description:
+                      adjustAction === 'POSTPONE_AND_REPLACE'
+                        ? `Buổi ${Number(selectedSession.sessionNumber)} của lớp ${String(selectedSession.classCode)} sẽ chuyển sang "Đã hoãn" và tạo buổi thay thế cùng nhắc việc thông báo học viên.`
+                        : `Thay đổi phòng đàn / giảng viên / thời gian cho buổi ${Number(selectedSession.sessionNumber)} lớp ${String(selectedSession.classCode)} và ghi nhật ký thông báo.`,
+                    confirmText: adjustAction === 'POSTPONE_AND_REPLACE' ? 'Hoãn & tạo buổi mới' : 'Lưu điều chỉnh',
+                    danger: adjustAction === 'POSTPONE_AND_REPLACE',
+                    onConfirm: () => adjustMutation.mutateAsync(),
+                  });
                 }}
               >
                 Lưu điều chỉnh

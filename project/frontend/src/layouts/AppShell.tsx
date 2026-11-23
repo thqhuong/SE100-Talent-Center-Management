@@ -27,7 +27,7 @@ import {
   UsersIcon,
   XIcon,
 } from '../components/Icons';
-import { getInitials, roleNames, TableCardSkeleton, ThemeToggle } from '../components/UiPrimitives';
+import { getInitials, roleNames, TableCardSkeleton, ThemeToggle, useConfirmAction } from '../components/UiPrimitives';
 
 interface NavEntry {
   to: string;
@@ -157,6 +157,7 @@ export default function AppShell({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const confirmAction = useConfirmAction();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -484,7 +485,14 @@ export default function AppShell({
                     icon: <LogOutIcon size={15} />,
                     label: loggingOut ? 'Đang đăng xuất…' : 'Đăng xuất',
                     danger: true,
-                    onClick: onLogout,
+                    onClick: () =>
+                      confirmAction({
+                        title: 'Đăng xuất khỏi Harmony?',
+                        description: `Bạn đang đăng nhập bằng tài khoản ${user.name} (${user.email}). Bạn có muốn kết thúc phiên làm việc hiện tại?`,
+                        confirmText: 'Đăng xuất',
+                        danger: true,
+                        onConfirm: onLogout,
+                      }),
                   },
                 ],
               }}

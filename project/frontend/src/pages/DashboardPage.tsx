@@ -437,7 +437,7 @@ export default function DashboardPage({ user }: { user: User }) {
                       <div className="hm-room-cell">
                         <strong>{s.roomCode}</strong>
                         <span className={s.status === 'LOCKED' ? 'hm-text-muted' : 'hm-text-mint'}>
-                          {s.status === 'LOCKED' ? 'Đã chốt' : 'Sẵn sàng'}
+                          {s.status === 'LOCKED' ? 'Hoàn thành' : 'Sẵn sàng'}
                         </span>
                       </div>
 
