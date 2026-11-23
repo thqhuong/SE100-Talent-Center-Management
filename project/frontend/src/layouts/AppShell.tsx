@@ -616,7 +616,7 @@ export default function AppShell({
                 items: [
                   {
                     key: 'catalogue',
-                    label: 'Xem Cổng Chương trình công khai',
+                    label: 'Xem trang giới thiệu Harmony',
                     onClick: () => navigate('/'),
                   },
                   { type: 'divider' },

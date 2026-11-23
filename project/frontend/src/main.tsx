@@ -8,6 +8,7 @@ import App from './App';
 import { getHarmonyTheme } from './theme/harmonyTheme';
 import { ThemeProvider, useTheme } from './theme/ThemeContext';
 import './styles/app.css';
+import './styles/landing.css';
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 

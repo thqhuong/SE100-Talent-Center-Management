@@ -62,7 +62,7 @@ export default function App() {
 
   useEffect(() => {
     const titles: Record<string, string> = {
-      '/': 'Chương trình đào tạo',
+      '/': 'Phần mềm quản lý trung tâm âm nhạc',
       '/dang-nhap': 'Đăng nhập',
       '/tai-khoan': 'Tổng quan',
       '/app/overview': 'Trang chủ',
@@ -272,7 +272,7 @@ export default function App() {
           <main className="hm-not-found">
             <h1>Không tìm thấy trang</h1>
             <Link to="/" className="hm-btn hm-btn-primary">
-              Về trang chương trình
+              Về trang giới thiệu
             </Link>
           </main>
         }

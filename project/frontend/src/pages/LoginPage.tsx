@@ -70,7 +70,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
 
       <main id="main" className="hm-login-main">
         <section className="hm-login-card">
-          <Link to="/" className="hm-login-mobile-brand" aria-label="Về trang Chương trình Harmony">
+          <Link to="/" className="hm-login-mobile-brand" aria-label="Về trang giới thiệu Harmony">
             <HarmonyLogoMark size={34} />
             <div>
               <strong>Harmony</strong>
@@ -81,7 +81,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
           <div style={{ marginBottom: 22 }}>
             <div className="hm-login-card-top">
               <Link to="/" className="hm-btn-link">
-                ← Quay lại trang Chương trình
+                ← Quay lại trang giới thiệu
               </Link>
               <ThemeToggle compact />
             </div>
