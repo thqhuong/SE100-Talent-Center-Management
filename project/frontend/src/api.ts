@@ -296,10 +296,32 @@ export const api = {
   classes() {
     return request<{ classes: Array<Record<string, unknown>> }>('/classes').then((r) => r.classes);
   },
+  classDetail(id: string) {
+    return request<{
+      courseClass: Record<string, unknown>;
+      seatSummary: Record<string, unknown>;
+      topics: ProgramTopicItem[];
+      skills: SkillReferenceItem[];
+      sessions: Array<Record<string, unknown>>;
+      enrollments: Array<Record<string, unknown>>;
+    }>(`/classes/${encodeURIComponent(id)}`);
+  },
   createClass(payload: Record<string, unknown>) {
     return request<{ courseClass: Record<string, unknown>; generatedSessions: number; needsApproval: boolean; message: string }>(
       '/classes',
       { method: 'POST', body: JSON.stringify(payload) },
+    );
+  },
+  updateClass(id: string, payload: Record<string, unknown>) {
+    return request<{ courseClass: Record<string, unknown>; message: string }>(
+      `/classes/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    );
+  },
+  deleteClass(id: string) {
+    return request<{ deleted: boolean; id: string; classCode: string; message: string }>(
+      `/classes/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
     );
   },
   weeklySchedule(params?: { roomId?: string; teacherId?: string }) {

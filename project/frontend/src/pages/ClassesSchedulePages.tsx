@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
-import { CheckSquareIcon, PlusIcon, VideoIcon } from '../components/Icons';
+import { CheckSquareIcon, EditIcon, PlusIcon, SparklesIcon, TrashIcon, VideoIcon } from '../components/Icons';
 import {
   classTypeLabel,
   EmptyState,
@@ -20,9 +20,17 @@ import {
   useConfirmAction,
 } from '../components/UiPrimitives';
 
+function toLocalDatetimeInput(iso?: string | Date | null): string {
+  const d = iso ? new Date(iso) : new Date(Date.now() + 3 * 24 * 3600_000);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function ClassesPage({ user }: { user: User }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
   const canManage = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
 
   const classesQuery = useQuery({ queryKey: ['classes'], queryFn: () => api.classes() });
@@ -30,6 +38,7 @@ export function ClassesPage({ user }: { user: User }) {
   const roomsQuery = useQuery({ queryKey: ['rooms'], queryFn: () => api.rooms() });
 
   const [modeFilter, setModeFilter] = useState<'ALL' | 'ONSITE' | 'ONLINE'>('ALL');
+  const [editMode, setEditMode] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
 
   // Create class form
@@ -38,19 +47,87 @@ export function ClassesPage({ user }: { user: User }) {
   const [name, setName] = useState('');
   const [deliveryMode, setDeliveryMode] = useState<'ONSITE' | 'ONLINE'>('ONSITE');
   const [classType, setClassType] = useState<'GROUP' | 'ONE_ON_ONE'>('GROUP');
+  const [committedTuitionFee, setCommittedTuitionFee] = useState<number>(2400000);
+  const [tuitionTouched, setTuitionTouched] = useState(false);
   const [roomId, setRoomId] = useState('');
   const [teacherId, setTeacherId] = useState('');
   const [onlineMeetingUrl, setOnlineMeetingUrl] = useState('https://meet.google.com/harmony-new-class');
   const [firstSessionStart, setFirstSessionStart] = useState(() => {
     const d = new Date(Date.now() + 3 * 24 * 3600_000);
     d.setHours(18, 0, 0, 0);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T18:00`;
+    return toLocalDatetimeInput(d);
   });
   const [sessionsToGenerate, setSessionsToGenerate] = useState(4);
   const [minCapacity, setMinCapacity] = useState(2);
+  const [suggestNote, setSuggestNote] = useState('');
   const [formError, setFormError] = useState('');
-  const [createdMsg, setCreatedMsg] = useState('');
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral' | 'peach'; text: string } | null>(null);
+
+  // Edit class modal state
+  const [editingClass, setEditingClass] = useState<Record<string, unknown> | null>(null);
+  const [editCode, setEditCode] = useState('');
+  const [editName, setEditName] = useState('');
+  const [editTuition, setEditTuition] = useState<number>(0);
+  const [editStatus, setEditStatus] = useState<string>('ENROLLING');
+  const [editTeacherId, setEditTeacherId] = useState('');
+  const [editRoomId, setEditRoomId] = useState('');
+  const [editOnlineUrl, setEditOnlineUrl] = useState('');
+  const [editMinCap, setEditMinCap] = useState<number>(2);
+  const [editMaxCap, setEditMaxCap] = useState<number>(5);
+  const [editStartDate, setEditStartDate] = useState('');
+  const [shiftSessions, setShiftSessions] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  const programs = (catalogQuery.data?.programs ?? []) as Array<Record<string, unknown>>;
+  const teachers = (catalogQuery.data?.teachers ?? []) as Array<Record<string, unknown>>;
+  const rooms = (roomsQuery.data ?? []) as Array<Record<string, unknown>>;
+  const selectedProg = programs.find((p) => p.id === programId);
+
+  // Sync default tuition suggestion whenever program or class type changes (unless manually edited)
+  useEffect(() => {
+    if (!selectedProg || tuitionTouched) return;
+    const suggested =
+      classType === 'ONE_ON_ONE'
+        ? Number(selectedProg.defaultOneOnOneTuition ?? 6000000)
+        : Number(selectedProg.defaultGroupTuition ?? 2400000);
+    if (Number.isFinite(suggested) && suggested > 0) {
+      setCommittedTuitionFee(suggested);
+    }
+  }, [selectedProg, classType, tuitionTouched]);
+
+  function handleSuggestCodeAndName() {
+    const existingCodes = new Set((classesQuery.data ?? []).map((c) => String(c.classCode).toUpperCase()));
+    const subjCode = String(selectedProg?.subjectCode ?? 'HM').slice(0, 3).toUpperCase();
+    const progName = String(selectedProg?.name ?? 'Lớp Nhạc Harmony');
+    const progShort = String(selectedProg?.levelCode ?? selectedProg?.code ?? '')
+      .split('-')[1]
+      ?.slice(0, 3)
+      .toUpperCase() || (classType === 'ONE_ON_ONE' ? '11' : 'CB');
+
+    let k = 13 + (classesQuery.data?.length ?? 0);
+    let candidateCode = '';
+    while (k < 200) {
+      const modePart = deliveryMode === 'ONLINE' ? '-ONL' : '';
+      const attempt = `${subjCode}-${progShort}${modePart}-K${k}`;
+      if (!existingCodes.has(attempt)) {
+        candidateCode = attempt;
+        break;
+      }
+      k += 1;
+    }
+
+    const startDt = new Date(firstSessionStart);
+    const weekdayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const slotText = !Number.isNaN(startDt.getTime())
+      ? `${weekdayNames[startDt.getDay()]} ${String(startDt.getHours()).padStart(2, '0')}:00`
+      : '';
+    const modelText = classType === 'ONE_ON_ONE' ? 'Kèm 1:1' : 'Nhóm nhỏ';
+    const modeText = deliveryMode === 'ONLINE' ? 'Online' : slotText;
+
+    setClassCode(candidateCode || `${subjCode}-K${Date.now() % 100}`);
+    setName(`${progName} · ${modelText}${modeText ? ` ${modeText}` : ''} · K${k}`);
+    setSuggestNote(`Đã gợi ý mã lớp ${candidateCode} và tên hiển thị theo giáo trình.`);
+  }
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -60,6 +137,7 @@ export function ClassesPage({ user }: { user: User }) {
         name,
         deliveryMode,
         classType,
+        committedTuitionFee,
         roomId: deliveryMode === 'ONSITE' ? roomId : null,
         teacherId,
         onlineMeetingUrl: deliveryMode === 'ONLINE' ? onlineMeetingUrl : undefined,
@@ -68,10 +146,12 @@ export function ClassesPage({ user }: { user: User }) {
         minCapacity: classType === 'ONE_ON_ONE' ? 1 : minCapacity,
       }),
     onSuccess: (res) => {
-      setCreatedMsg(res.message);
+      setFeedback({ tone: 'mint', text: res.message });
       setModalOpen(false);
       setClassCode('');
       setName('');
+      setTuitionTouched(false);
+      setSuggestNote('');
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
@@ -81,16 +161,122 @@ export function ClassesPage({ user }: { user: User }) {
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: () =>
+      api.updateClass(String(editingClass!.id), {
+        classCode: editCode,
+        name: editName,
+        committedTuitionFee: editTuition,
+        status: editStatus,
+        teacherId: editTeacherId || undefined,
+        roomId: editingClass?.deliveryMode === 'ONSITE' ? editRoomId || undefined : undefined,
+        onlineMeetingUrl: editingClass?.deliveryMode === 'ONLINE' ? editOnlineUrl || undefined : undefined,
+        minCapacity: editingClass?.classType === 'ONE_ON_ONE' ? 1 : editMinCap,
+        maxCapacity: editingClass?.classType === 'ONE_ON_ONE' ? 1 : editMaxCap,
+        startDate: editStartDate ? new Date(editStartDate).toISOString() : undefined,
+        shiftUpcomingSessions: shiftSessions,
+      }),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      setEditingClass(null);
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    },
+    onError: (err) => {
+      setEditError(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật thông tin lớp.');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.deleteClass(id),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    },
+    onError: (err, id) => {
+      if (err instanceof ApiError && err.status === 409) {
+        confirmAction({
+          title: 'Không thể xóa vĩnh viễn lớp đã có ghi danh',
+          description:
+            err.serverMessage ||
+            'Lớp đã phát sinh hồ sơ học viên hoặc lịch sử học bù. Bạn có muốn chuyển lớp sang trạng thái "Đã hủy" để giữ toàn vẹn dữ liệu kế toán?',
+          confirmText: 'Chuyển sang Đã hủy',
+          danger: true,
+          onConfirm: () =>
+            api.updateClass(id, { status: 'CANCELLED' }).then((res) => {
+              setFeedback({ tone: 'peach', text: res.message });
+              void qc.invalidateQueries({ queryKey: ['classes'] });
+              void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+              void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }),
+        });
+        return;
+      }
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể xóa lớp học.',
+      });
+    },
+  });
+
+  function openEditModal(c: Record<string, unknown>) {
+    const primaryRoom = c.primaryRoom as Record<string, unknown> | null;
+    const primaryTeacher = c.primaryTeacher as Record<string, unknown> | null;
+    setEditError('');
+    setEditingClass(c);
+    setEditCode(String(c.classCode ?? ''));
+    setEditName(String(c.name ?? ''));
+    setEditTuition(Number(c.committedTuitionFee ?? 0));
+    setEditStatus(String(c.status ?? 'ENROLLING'));
+    setEditTeacherId(String(primaryTeacher?.id ?? ''));
+    setEditRoomId(String(primaryRoom?.id ?? ''));
+    setEditOnlineUrl(String(c.onlineMeetingUrl ?? ''));
+    setEditMinCap(Number(c.minCapacity ?? 2));
+    setEditMaxCap(Number(c.maxCapacity ?? 5));
+    setEditStartDate(toLocalDatetimeInput(c.startDate as string));
+    setShiftSessions(false);
+  }
+
+  function handleDeleteClass(c: Record<string, unknown>) {
+    const id = String(c.id);
+    const code = String(c.classCode);
+    const className = String(c.name);
+    const enrolled = Number(c.enrollmentsCount ?? c.occupiedSeats ?? 0);
+
+    if (enrolled > 0 || c.canHardDelete === false) {
+      confirmAction({
+        title: `Hủy lớp ${code}?`,
+        description: `Lớp "${className}" hiện đã có ${enrolled} học viên ghi danh nên không thể xóa vĩnh viễn. Chuyển sang trạng thái "Đã hủy" sẽ giải phóng lịch phòng/giảng viên sắp tới và bảo toàn biên nhận tài chính.`,
+        confirmText: 'Chuyển sang Đã hủy',
+        danger: true,
+        onConfirm: () =>
+          api.updateClass(id, { status: 'CANCELLED' }).then((res) => {
+            setFeedback({ tone: 'peach', text: res.message });
+            void qc.invalidateQueries({ queryKey: ['classes'] });
+            void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+            void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+          }),
+      });
+      return;
+    }
+
+    confirmAction({
+      title: `Xóa vĩnh viễn lớp ${code}?`,
+      description: `Lớp "${className}" chưa có học viên ghi danh. Thao tác này sẽ xóa lớp và toàn bộ buổi học nháp khỏi cơ sở dữ liệu và không thể hoàn tác.`,
+      confirmText: 'Xóa vĩnh viễn lớp',
+      danger: true,
+      onConfirm: () => deleteMutation.mutateAsync(id),
+    });
+  }
+
   const classes = useMemo(() => {
     const list = classesQuery.data ?? [];
     if (modeFilter === 'ALL') return list;
     return list.filter((c) => c.deliveryMode === modeFilter);
   }, [classesQuery.data, modeFilter]);
-
-  const programs = (catalogQuery.data?.programs ?? []) as Array<Record<string, unknown>>;
-  const teachers = (catalogQuery.data?.teachers ?? []) as Array<Record<string, unknown>>;
-  const rooms = (roomsQuery.data ?? []) as Array<Record<string, unknown>>;
-  const selectedProg = programs.find((p) => p.id === programId);
 
   return (
     <>
@@ -99,25 +285,50 @@ export function ClassesPage({ user }: { user: User }) {
         subtitle="Kiểm tra sức chứa phòng đàn/nhạc cụ tốt, đệm chuyển ca 10 phút và khung giờ 08:00–21:00."
         actions={
           canManage && (
-            <button
-              type="button"
-              className="hm-btn hm-btn-primary"
-              onClick={() => {
-                setFormError('');
-                if (!programId && programs[0]) setProgramId(String(programs[0].id));
-                if (!teacherId && teachers[0]) setTeacherId(String(teachers[0].id));
-                if (!roomId && rooms[0]) setRoomId(String(rooms[0].id));
-                setModalOpen(true);
-              }}
-            >
-              <PlusIcon />
-              Tạo lớp & Sinh lịch
-            </button>
+            <>
+              <button
+                type="button"
+                className={`hm-btn ${editMode ? 'hm-btn-primary' : 'hm-btn-secondary'}`}
+                onClick={() => setEditMode((v) => !v)}
+              >
+                <EditIcon size={16} />
+                {editMode ? 'Xong chỉnh sửa' : 'Chỉnh sửa'}
+              </button>
+              <button
+                type="button"
+                className="hm-btn hm-btn-primary"
+                onClick={() => {
+                  setFormError('');
+                  setSuggestNote('');
+                  setTuitionTouched(false);
+                  const initProg = programId ? programs.find((p) => p.id === programId) : programs[0];
+                  if (!programId && programs[0]) setProgramId(String(programs[0].id));
+                  if (!teacherId && teachers[0]) setTeacherId(String(teachers[0].id));
+                  if (!roomId && rooms[0]) setRoomId(String(rooms[0].id));
+                  if (initProg) {
+                    setCommittedTuitionFee(
+                      classType === 'ONE_ON_ONE'
+                        ? Number(initProg.defaultOneOnOneTuition ?? 6000000)
+                        : Number(initProg.defaultGroupTuition ?? 2400000),
+                    );
+                  }
+                  setModalOpen(true);
+                }}
+              >
+                <PlusIcon />
+                Tạo lớp & Sinh lịch
+              </button>
+            </>
           )
         }
       />
 
-      {createdMsg && <NoticeBanner tone="mint">{createdMsg}</NoticeBanner>}
+      {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
+      {editMode && (
+        <NoticeBanner tone="brand">
+          Đang bật chế độ chỉnh sửa lớp học — chọn “Chỉnh sửa” hoặc “Xóa lớp” ngay trên từng dòng lớp.
+        </NoticeBanner>
+      )}
 
       <div className="hm-card">
         <div className="hm-toolbar">
@@ -155,6 +366,7 @@ export function ClassesPage({ user }: { user: User }) {
                   <th>Sĩ số & Sức chứa đàn</th>
                   {canManage && <th>Học phí trọn khóa</th>}
                   <th>Trạng thái</th>
+                  {canManage && editMode && <th>Thao tác</th>}
                 </tr>
               </thead>
               <tbody>
@@ -209,7 +421,15 @@ export function ClassesPage({ user }: { user: User }) {
                       <td data-label="Trạng thái">
                         <StatusPill
                           tone={
-                            st === 'ONGOING' ? 'mint' : st === 'ENROLLING' ? 'brand' : st === 'PREPARING' ? 'cream' : 'neutral'
+                            st === 'ONGOING'
+                              ? 'mint'
+                              : st === 'ENROLLING'
+                                ? 'brand'
+                                : st === 'PREPARING'
+                                  ? 'cream'
+                                  : st === 'CANCELLED'
+                                    ? 'coral'
+                                    : 'neutral'
                           }
                         >
                           {st === 'ONGOING'
@@ -225,6 +445,28 @@ export function ClassesPage({ user }: { user: User }) {
                                     : st}
                         </StatusPill>
                       </td>
+                      {canManage && editMode && (
+                        <td data-label="Thao tác">
+                          <div className="hm-row-actions-inline">
+                            <button
+                              type="button"
+                              className="hm-btn hm-btn-secondary hm-btn-sm"
+                              onClick={() => openEditModal(c)}
+                            >
+                              <EditIcon size={14} />
+                              Chỉnh sửa
+                            </button>
+                            <button
+                              type="button"
+                              className="hm-btn hm-btn-danger hm-btn-sm"
+                              onClick={() => handleDeleteClass(c)}
+                            >
+                              <TrashIcon size={14} />
+                              Xóa lớp
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -234,11 +476,12 @@ export function ClassesPage({ user }: { user: User }) {
         )}
       </div>
 
+      {/* Create Class Modal */}
       <Modal
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         footer={null}
-        width={820}
+        width={860}
         title="Tạo lớp mới & Sinh lịch tự động"
       >
         <div className="hm-split-2col" style={{ paddingTop: 10 }}>
@@ -249,7 +492,10 @@ export function ClassesPage({ user }: { user: User }) {
                 id="cls-prog"
                 style={{ width: '100%' }}
                 value={programId || undefined}
-                onChange={(v) => setProgramId(v)}
+                onChange={(v) => {
+                  setProgramId(v);
+                  setTuitionTouched(false);
+                }}
                 options={programs.map((p) => ({
                   value: String(p.id),
                   label: `${String(p.name)} (${String(p.subjectName)} · ${String(p.levelName)})`,
@@ -257,15 +503,38 @@ export function ClassesPage({ user }: { user: User }) {
               />
             </div>
 
-            <div className="hm-grid-2-uneven">
-              <div>
-                <label htmlFor="cls-code" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mã lớp *</label>
-                <Input id="cls-code" placeholder="VD: PN-CB1-K18" value={classCode} onChange={(e) => setClassCode(e.target.value)} />
+            <div>
+              <div className="hm-form-label-row">
+                <label htmlFor="cls-code" style={{ fontSize: 13, fontWeight: 600 }}>Mã lớp & Tên lớp hiển thị *</label>
+                <button
+                  type="button"
+                  className="hm-btn-ai-suggest"
+                  onClick={handleSuggestCodeAndName}
+                  title="Tự động gợi ý mã lớp và tên lớp không trùng lặp"
+                >
+                  <SparklesIcon size={14} />
+                  <span>Gợi ý</span>
+                </button>
               </div>
-              <div>
-                <label htmlFor="cls-name" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Tên lớp hiển thị *</label>
-                <Input id="cls-name" placeholder="VD: Piano Cơ bản · K18" value={name} onChange={(e) => setName(e.target.value)} />
+              <div className="hm-grid-2-uneven">
+                <Input
+                  id="cls-code"
+                  aria-label="Mã lớp"
+                  placeholder="VD: PN-CB1-K18"
+                  value={classCode}
+                  onChange={(e) => setClassCode(e.target.value)}
+                />
+                <Input
+                  id="cls-name"
+                  aria-label="Tên lớp hiển thị"
+                  placeholder="VD: Piano Cơ bản · K18"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
               </div>
+              {suggestNote && (
+                <div style={{ fontSize: 12, color: 'var(--brand-soft-fg)', marginTop: 4 }}>{suggestNote}</div>
+              )}
             </div>
 
             <div className="hm-grid-2">
@@ -288,12 +557,35 @@ export function ClassesPage({ user }: { user: User }) {
                   id="cls-type"
                   style={{ width: '100%' }}
                   value={classType}
-                  onChange={(v) => setClassType(v)}
+                  onChange={(v) => {
+                    setClassType(v);
+                    setTuitionTouched(false);
+                  }}
                   options={[
                     { value: 'GROUP', label: 'Nhóm nhỏ (2–5 HV)' },
                     { value: 'ONE_ON_ONE', label: 'Kèm 1:1' },
                   ]}
                 />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="cls-tuition" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                Học phí trọn khóa (₫) *
+              </label>
+              <InputNumber
+                id="cls-tuition"
+                style={{ width: '100%' }}
+                min={100000}
+                step={100000}
+                value={committedTuitionFee}
+                onChange={(v) => {
+                  setTuitionTouched(true);
+                  setCommittedTuitionFee(Number(v ?? 0));
+                }}
+              />
+              <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 3 }}>
+                Tham số chương trình chỉ là mức gợi ý ban đầu — bạn có thể điều chỉnh học phí riêng cho lớp này.
               </div>
             </div>
 
@@ -370,16 +662,8 @@ export function ClassesPage({ user }: { user: User }) {
             <div style={{ fontSize: 13, color: 'var(--ink-2)', display: 'grid', gap: 8 }}>
               <div>• Chương trình: <strong>{selectedProg ? String(selectedProg.name) : 'Chưa chọn'}</strong></div>
               <div>
-                • Học phí cam kết:{' '}
-                <strong className="tabular">
-                  {selectedProg
-                    ? formatVnd(
-                        classType === 'ONE_ON_ONE'
-                          ? Number(selectedProg.defaultOneOnOneTuition)
-                          : Number(selectedProg.defaultGroupTuition),
-                      )
-                    : '—'}
-                </strong>
+                • Học phí khóa này:{' '}
+                <strong className="tabular">{committedTuitionFee > 0 ? formatVnd(committedTuitionFee) : '—'}</strong>
               </div>
               <div>• Khung giờ hợp lệ: <strong>08:00 – 21:00</strong></div>
               <div>• Đệm phòng & chuyển ca GV: <strong>10 phút</strong></div>
@@ -391,6 +675,169 @@ export function ClassesPage({ user }: { user: User }) {
             </div>
           </aside>
         </div>
+      </Modal>
+
+      {/* Edit Class Modal */}
+      <Modal
+        open={Boolean(editingClass)}
+        onCancel={() => setEditingClass(null)}
+        footer={null}
+        width={640}
+        title={editingClass ? `Chỉnh sửa lớp ${String(editingClass.classCode)}` : ''}
+      >
+        {editingClass && (
+          <div style={{ display: 'grid', gap: 12, paddingTop: 8 }}>
+            <div className="hm-grid-2-uneven">
+              <div>
+                <label htmlFor="ed-code" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mã lớp *</label>
+                <Input id="ed-code" value={editCode} onChange={(e) => setEditCode(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor="ed-name" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Tên lớp hiển thị *</label>
+                <Input id="ed-name" value={editName} onChange={(e) => setEditName(e.target.value)} />
+              </div>
+            </div>
+
+            <div className="hm-grid-2">
+              <div>
+                <label htmlFor="ed-tuition" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Học phí trọn khóa (₫) *</label>
+                <InputNumber
+                  id="ed-tuition"
+                  style={{ width: '100%' }}
+                  min={100000}
+                  step={100000}
+                  value={editTuition}
+                  onChange={(v) => setEditTuition(Number(v ?? 0))}
+                />
+              </div>
+              <div>
+                <label htmlFor="ed-status" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Trạng thái lớp</label>
+                <Select
+                  id="ed-status"
+                  style={{ width: '100%' }}
+                  value={editStatus}
+                  onChange={setEditStatus}
+                  options={[
+                    { value: 'PREPARING', label: 'Chờ duyệt mở' },
+                    { value: 'ENROLLING', label: 'Đang tuyển sinh' },
+                    { value: 'ONGOING', label: 'Đang học' },
+                    { value: 'COMPLETED', label: 'Hoàn thành' },
+                    { value: 'CANCELLED', label: 'Đã hủy' },
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div className="hm-grid-2">
+              <div>
+                <label htmlFor="ed-teacher" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Giảng viên chính</label>
+                <Select
+                  id="ed-teacher"
+                  style={{ width: '100%' }}
+                  value={editTeacherId || undefined}
+                  onChange={setEditTeacherId}
+                  options={teachers.map((t) => ({ value: String(t.id), label: String(t.fullName) }))}
+                />
+              </div>
+
+              {editingClass.deliveryMode === 'ONSITE' ? (
+                <div>
+                  <label htmlFor="ed-room" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Phòng đàn</label>
+                  <Select
+                    id="ed-room"
+                    style={{ width: '100%' }}
+                    value={editRoomId || undefined}
+                    onChange={setEditRoomId}
+                    options={rooms.map((r) => ({
+                      value: String(r.id),
+                      label: `${String(r.roomCode)} · ${String(r.name)}`,
+                    }))}
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="ed-url" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Link lớp trực tuyến</label>
+                  <Input id="ed-url" value={editOnlineUrl} onChange={(e) => setEditOnlineUrl(e.target.value)} />
+                </div>
+              )}
+            </div>
+
+            <div className="hm-grid-3-form">
+              <div>
+                <label htmlFor="ed-start" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Ngày khai giảng</label>
+                <input
+                  id="ed-start"
+                  type="datetime-local"
+                  className="hm-input"
+                  style={{ width: '100%' }}
+                  value={editStartDate}
+                  onChange={(e) => setEditStartDate(e.target.value)}
+                />
+              </div>
+              {editingClass.classType === 'GROUP' && (
+                <>
+                  <div>
+                    <label htmlFor="ed-min" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Sĩ số tối thiểu</label>
+                    <InputNumber id="ed-min" min={1} max={10} style={{ width: '100%' }} value={editMinCap} onChange={(v) => setEditMinCap(Number(v ?? 2))} />
+                  </div>
+                  <div>
+                    <label htmlFor="ed-max" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Sĩ số tối đa</label>
+                    <InputNumber id="ed-max" min={1} max={10} style={{ width: '100%' }} value={editMaxCap} onChange={(v) => setEditMaxCap(Number(v ?? 5))} />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+              <input type="checkbox" checked={shiftSessions} onChange={(e) => setShiftSessions(e.target.checked)} />
+              Tự động tịnh tiến lịch các buổi sắp diễn ra theo ngày khai giảng mới
+            </label>
+
+            {editError && <NoticeBanner tone="coral">{editError}</NoticeBanner>}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 4 }}>
+              <button
+                type="button"
+                className="hm-btn hm-btn-danger hm-btn-sm"
+                onClick={() => {
+                  const target = editingClass;
+                  setEditingClass(null);
+                  handleDeleteClass(target);
+                }}
+              >
+                <TrashIcon size={14} />
+                Xóa / Hủy lớp
+              </button>
+
+              <div style={{ display: 'flex', gap: 10 }}>
+                <Button onClick={() => setEditingClass(null)}>Đóng</Button>
+                <Button
+                  type="primary"
+                  loading={updateMutation.isPending}
+                  onClick={() => {
+                    setEditError('');
+                    if (editStatus === 'CANCELLED' || shiftSessions) {
+                      confirmAction({
+                        title: editStatus === 'CANCELLED' ? `Xác nhận hủy lớp ${editCode}?` : `Xác nhận tịnh tiến lịch lớp ${editCode}?`,
+                        description:
+                          editStatus === 'CANCELLED'
+                            ? 'Lớp sẽ chuyển sang Đã hủy và các buổi chưa diễn ra sẽ được hủy.'
+                            : 'Thời gian các buổi sắp diễn ra sẽ thay đổi tương ứng theo ngày khai giảng mới (kiểm tra trùng phòng và giảng viên).',
+                        confirmText: editStatus === 'CANCELLED' ? 'Hủy lớp' : 'Lưu & cập nhật lịch',
+                        danger: editStatus === 'CANCELLED',
+                        onConfirm: () => updateMutation.mutateAsync(),
+                      });
+                      return;
+                    }
+                    updateMutation.mutate();
+                  }}
+                >
+                  Lưu thay đổi
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
     </>
   );
@@ -457,9 +904,7 @@ export function SchedulePage({ user }: { user: User }) {
     setAdjustTeacherId(String(s.teacherId ?? ''));
     setAdjustAction('UPDATE');
     setAdjustReason('');
-    const d = new Date(String(s.startTime));
-    const pad = (n: number) => String(n).padStart(2, '0');
-    setAdjustStart(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`);
+    setAdjustStart(toLocalDatetimeInput(String(s.startTime)));
   }
 
   async function handleOpenLink(sessionId: string) {

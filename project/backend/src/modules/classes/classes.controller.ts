@@ -1,7 +1,10 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
+  Delete,
+  ForbiddenException,
   Get,
   Inject,
   NotFoundException,
@@ -13,7 +16,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { requireJsonMutation, requireRoles, toNum, writeAudit } from '../../auth/auth.helpers';
-import { AuthService } from '../../auth/auth.service';
+import { AuthService, requireSameOrigin } from '../../auth/auth.service';
 import { DatabaseService } from '../../database.service';
 import { CenterRulesService } from '../shared/center-rules.service';
 
@@ -76,11 +79,381 @@ export class ClassesController {
           startDate: c.startDate,
           primaryRoom: firstSession?.room ?? null,
           primaryTeacher: firstSession?.assignedTeacher ?? null,
+          onlineMeetingUrl: actor.role === 'TEACHER' ? null : firstSession?.onlineMeetingUrl ?? null,
+          enrollmentsCount: c._count.enrollments,
+          canHardDelete: c._count.enrollments === 0,
         };
       }),
     );
 
     return { classes: enriched };
+  }
+
+  @Get('classes/:id')
+  async getClassDetail(@Param('id') classId: string, @Req() req: Request) {
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER', 'STUDENT']);
+
+    const cls = await this.db.courseClass.findUnique({
+      where: { id: classId },
+      include: {
+        program: {
+          include: {
+            subject: true,
+            topics: { orderBy: { sessionOrder: 'asc' } },
+            skillReferences: { where: { isActive: true }, orderBy: { displayOrder: 'asc' } },
+          },
+        },
+        sessions: {
+          orderBy: [{ sessionNumber: 'asc' }, { startTime: 'asc' }],
+          include: {
+            room: {
+              select: {
+                id: true,
+                roomCode: true,
+                name: true,
+                maxHumanCapacity: true,
+                maintenanceStatus: true,
+              },
+            },
+            assignedTeacher: { select: { id: true, fullName: true, staffCode: true } },
+            topic: { select: { id: true, topicCode: true, title: true, objective: true } },
+            _count: { select: { attendances: true, makeupBookings: true } },
+          },
+        },
+        enrollments: {
+          orderBy: { enrolledAt: 'desc' },
+          include: {
+            student: { select: { id: true, studentCode: true, fullName: true } },
+          },
+        },
+        _count: { select: { enrollments: true } },
+      },
+    });
+    if (!cls) throw new NotFoundException('Không tìm thấy lớp học.');
+
+    if (actor.role === 'STUDENT') {
+      const enrolled = cls.enrollments.some((e) => e.studentId === actor.studentId && e.status === 'ACTIVE');
+      if (!enrolled) {
+        throw new ForbiddenException('Bạn chưa ghi danh vào lớp học này.');
+      }
+    }
+
+    const seat = await this.rules.getClassSeatSummary(this.db, cls.id);
+    const firstRegular = cls.sessions.find((s) => !s.isPrivateMakeupSession) ?? cls.sessions[0] ?? null;
+
+    return {
+      courseClass: {
+        id: cls.id,
+        classCode: cls.classCode,
+        name: cls.name,
+        programId: cls.programId,
+        programName: cls.program.name,
+        subjectCode: cls.program.subject.code,
+        subjectName: cls.program.subject.name,
+        levelName: cls.program.levelName,
+        deliveryMode: cls.deliveryMode,
+        classType: cls.classType,
+        status: cls.status,
+        minCapacity: cls.minCapacity,
+        maxCapacity: cls.maxCapacity,
+        committedSessionsCount: cls.committedSessionsCount,
+        committedDurationMinutes: cls.committedDurationMinutes,
+        committedTuitionFee: actor.role === 'TEACHER' || actor.role === 'STUDENT' ? null : toNum(cls.committedTuitionFee),
+        startDate: cls.startDate,
+        primaryRoom: firstRegular?.room ?? null,
+        primaryTeacher: firstRegular?.assignedTeacher ?? null,
+        onlineMeetingUrl: actor.role === 'STUDENT' ? null : firstRegular?.onlineMeetingUrl ?? null,
+        canHardDelete: cls._count.enrollments === 0,
+      },
+      seatSummary: seat,
+      topics: cls.program.topics,
+      skills: cls.program.skillReferences,
+      sessions: cls.sessions.map((s) => ({
+        id: s.id,
+        sessionNumber: s.sessionNumber,
+        topicTitle: s.topic.title,
+        topicCode: s.topic.topicCode,
+        roomId: s.roomId,
+        roomCode: s.room?.roomCode ?? null,
+        roomName: s.room?.name ?? (cls.deliveryMode === 'ONLINE' ? 'Lớp trực tuyến' : 'Chưa gán phòng'),
+        teacherId: s.assignedTeacher.id,
+        teacherName: s.assignedTeacher.fullName,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        status: s.status,
+        isPrivateMakeupSession: s.isPrivateMakeupSession,
+        attendanceCount: s._count.attendances,
+        makeupCount: s._count.makeupBookings,
+      })),
+      enrollments:
+        actor.role === 'STUDENT'
+          ? []
+          : cls.enrollments.map((e) => ({
+              id: e.id,
+              enrollmentCode: e.enrollmentCode,
+              status: e.status,
+              enrolledAt: e.enrolledAt,
+              agreedTuitionFee: actor.role === 'TEACHER' ? null : toNum(e.agreedTuitionFee),
+              studentId: e.student.id,
+              studentCode: e.student.studentCode,
+              studentName: e.student.fullName,
+            })),
+    };
+  }
+
+  @Patch('classes/:id')
+  async updateClass(@Param('id') classId: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
+
+    const cls = await this.db.courseClass.findUnique({
+      where: { id: classId },
+      include: {
+        program: { include: { subject: true } },
+        enrollments: { where: { status: 'ACTIVE' }, select: { id: true } },
+        sessions: { orderBy: [{ startTime: 'asc' }, { sessionNumber: 'asc' }] },
+      },
+    });
+    if (!cls) throw new NotFoundException('Không tìm thấy lớp học.');
+
+    const nextCode =
+      typeof body.classCode === 'string' && body.classCode.trim()
+        ? body.classCode.trim().toUpperCase()
+        : cls.classCode;
+    const nextName =
+      typeof body.name === 'string' && body.name.trim() ? body.name.trim() : cls.name;
+    const nextTuition =
+      body.committedTuitionFee !== undefined ? Number(body.committedTuitionFee) : toNum(cls.committedTuitionFee);
+
+    if (!Number.isFinite(nextTuition) || nextTuition <= 0) {
+      throw new BadRequestException('Học phí trọn khóa phải là số dương.');
+    }
+
+    const allowedStatuses = ['PREPARING', 'ENROLLING', 'ONGOING', 'COMPLETED', 'CANCELLED'] as const;
+    type AllowedStatus = (typeof allowedStatuses)[number];
+    const requestedStatus = typeof body.status === 'string' ? body.status.toUpperCase() : cls.status;
+    if (!allowedStatuses.includes(requestedStatus as AllowedStatus)) {
+      throw new BadRequestException('Trạng thái lớp học không hợp lệ.');
+    }
+    const nextStatus = requestedStatus as AllowedStatus;
+
+    const nextMinCap =
+      body.minCapacity !== undefined ? Math.max(1, Number(body.minCapacity)) : cls.minCapacity;
+    const nextMaxCap =
+      body.maxCapacity !== undefined ? Math.max(nextMinCap, Math.min(10, Number(body.maxCapacity))) : cls.maxCapacity;
+    if (nextMaxCap < cls.enrollments.length) {
+      throw new BadRequestException(
+        `Sĩ số tối đa (${nextMaxCap}) không thể nhỏ hơn số học viên đang theo học (${cls.enrollments.length}).`,
+      );
+    }
+
+    if (nextCode !== cls.classCode) {
+      const dup = await this.db.courseClass.findUnique({ where: { classCode: nextCode } });
+      if (dup && dup.id !== cls.id) {
+        throw new BadRequestException(`Mã lớp ${nextCode} đã tồn tại.`);
+      }
+    }
+
+    const nextStartDate =
+      typeof body.startDate === 'string' && body.startDate ? new Date(body.startDate) : cls.startDate;
+    if (Number.isNaN(nextStartDate.getTime())) {
+      throw new BadRequestException('Ngày khai giảng mới không hợp lệ.');
+    }
+
+    const nextTeacherId =
+      typeof body.teacherId === 'string' && body.teacherId ? body.teacherId : null;
+    if (nextTeacherId) {
+      const teacher = await this.db.staffUser.findUnique({
+        where: { id: nextTeacherId },
+        include: { teacherQualifications: true },
+      });
+      if (!teacher || teacher.role !== 'TEACHER') {
+        throw new BadRequestException('Giảng viên được chọn không hợp lệ.');
+      }
+      if (!teacher.teacherQualifications.some((q) => q.subjectId === cls.program.subjectId)) {
+        throw new BadRequestException(
+          `Giảng viên ${teacher.fullName} chưa được gán chuyên môn bộ môn ${cls.program.subject.name}.`,
+        );
+      }
+    }
+
+    const nextRoomId =
+      cls.deliveryMode === 'ONLINE'
+        ? null
+        : typeof body.roomId === 'string' && body.roomId
+          ? body.roomId
+          : null;
+    if (nextRoomId) {
+      const room = await this.db.room.findUnique({ where: { id: nextRoomId }, include: { equipments: true } });
+      if (!room || room.maintenanceStatus !== 'READY') {
+        throw new BadRequestException('Phòng học đang bảo trì hoặc không tồn tại.');
+      }
+      const eq = room.equipments.find((e) => e.subjectId === cls.program.subjectId);
+      const hasShared = room.equipments.some((e) => !e.isIndividualUnit && e.goodQuantity > 0);
+      if (cls.program.subject.requiresIndividualInstrument && (!eq || eq.goodQuantity < cls.enrollments.length)) {
+        throw new BadRequestException(`Phòng ${room.roomCode} không đủ nhạc cụ tốt cho số học viên hiện tại.`);
+      }
+      if (!cls.program.subject.requiresIndividualInstrument && !hasShared) {
+        throw new BadRequestException(`Phòng ${room.roomCode} thiếu thiết bị âm thanh/micro cho Thanh nhạc.`);
+      }
+    }
+
+    const nextOnlineUrl =
+      typeof body.onlineMeetingUrl === 'string' && body.onlineMeetingUrl.trim()
+        ? body.onlineMeetingUrl.trim()
+        : null;
+    const shiftUpcoming = Boolean(body.shiftUpcomingSessions);
+    const deltaMs = shiftUpcoming ? nextStartDate.getTime() - cls.startDate.getTime() : 0;
+
+    const scheduledSessions = cls.sessions.filter((s) => s.status === 'SCHEDULED' && !s.isPrivateMakeupSession);
+
+    if (nextStatus !== 'CANCELLED' && (nextTeacherId || nextRoomId || deltaMs !== 0)) {
+      for (const s of scheduledSessions) {
+        const effRoomId = cls.deliveryMode === 'ONLINE' ? null : nextRoomId ?? s.roomId;
+        const effTeacherId = nextTeacherId ?? s.assignedTeacherId;
+        const effStart = deltaMs !== 0 ? new Date(s.startTime.getTime() + deltaMs) : s.startTime;
+        const effEnd = deltaMs !== 0 ? new Date(s.endTime.getTime() + deltaMs) : s.endTime;
+
+        if (deltaMs !== 0) {
+          const hourErr = this.rules.validateOperatingHours(effStart, effEnd);
+          if (hourErr) throw new BadRequestException(`Buổi #${s.sessionNumber}: ${hourErr}`);
+        }
+
+        const conflict = await this.rules.findRoomOrTeacherConflict(this.db, {
+          roomId: effRoomId,
+          teacherId: effTeacherId,
+          startTime: effStart,
+          endTime: effEnd,
+          excludeSessionId: s.id,
+        });
+        if (conflict) throw new BadRequestException(`Buổi #${s.sessionNumber}: ${conflict}`);
+      }
+    }
+
+    const updated = await this.db.$transaction(async (tx) => {
+      const nextCls = await tx.courseClass.update({
+        where: { id: cls.id },
+        data: {
+          classCode: nextCode,
+          name: nextName,
+          committedTuitionFee: nextTuition,
+          status: nextStatus,
+          minCapacity: nextMinCap,
+          maxCapacity: nextMaxCap,
+          startDate: nextStartDate,
+        },
+      });
+
+      if (nextStatus === 'CANCELLED') {
+        await tx.classSession.updateMany({
+          where: { classId: cls.id, status: 'SCHEDULED' },
+          data: { status: 'CANCELLED' },
+        });
+      } else {
+        for (const s of scheduledSessions) {
+          const patchData: Record<string, unknown> = {};
+          if (nextTeacherId) patchData.assignedTeacherId = nextTeacherId;
+          if (cls.deliveryMode === 'ONSITE' && nextRoomId) patchData.roomId = nextRoomId;
+          if (cls.deliveryMode === 'ONLINE' && nextOnlineUrl) patchData.onlineMeetingUrl = nextOnlineUrl;
+          if (deltaMs !== 0) {
+            patchData.startTime = new Date(s.startTime.getTime() + deltaMs);
+            patchData.endTime = new Date(s.endTime.getTime() + deltaMs);
+          }
+          if (Object.keys(patchData).length > 0) {
+            await tx.classSession.update({ where: { id: s.id }, data: patchData });
+          }
+        }
+      }
+
+      const actionName = nextStatus === 'CANCELLED' && cls.status !== 'CANCELLED' ? 'CANCEL_CLASS' : 'UPDATE_CLASS';
+      await writeAudit(
+        tx,
+        actor,
+        actionName,
+        'CourseClass',
+        cls.id,
+        nextStatus === 'CANCELLED'
+          ? `Hủy lớp ${nextCode} (${nextName})`
+          : `Cập nhật lớp ${nextCode} (${nextName}) · học phí ${nextTuition.toLocaleString('vi-VN')} ₫`,
+        { previousStatus: cls.status, nextStatus, committedTuitionFee: nextTuition },
+      );
+
+      return nextCls;
+    });
+
+    return {
+      courseClass: updated,
+      message:
+        nextStatus === 'CANCELLED'
+          ? `Đã chuyển lớp ${updated.classCode} sang trạng thái Đã hủy.`
+          : `Đã cập nhật thông tin lớp ${updated.classCode}.`,
+    };
+  }
+
+  @Delete('classes/:id')
+  async deleteClass(@Param('id') classId: string, @Req() req: Request) {
+    requireSameOrigin(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
+
+    const cls = await this.db.courseClass.findUnique({
+      where: { id: classId },
+      include: {
+        _count: { select: { enrollments: true } },
+        sessions: {
+          select: {
+            id: true,
+            _count: {
+              select: {
+                attendances: true,
+                skillAssessments: true,
+                leaveRequests: true,
+                makeupRights: true,
+                makeupBookings: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!cls) throw new NotFoundException('Không tìm thấy lớp học.');
+
+    const hasSessionActivity = cls.sessions.some(
+      (s) =>
+        s._count.attendances > 0 ||
+        s._count.skillAssessments > 0 ||
+        s._count.leaveRequests > 0 ||
+        s._count.makeupRights > 0 ||
+        s._count.makeupBookings > 0,
+    );
+
+    if (cls._count.enrollments > 0 || hasSessionActivity) {
+      throw new ConflictException(
+        'Lớp học đã có học viên ghi danh hoặc phát sinh điểm danh/học bù nên không thể xóa vĩnh viễn. Vui lòng chuyển lớp sang trạng thái "Đã hủy" để bảo toàn lịch sử.',
+      );
+    }
+
+    await this.db.$transaction(async (tx) => {
+      await tx.classSession.updateMany({
+        where: { classId: cls.id },
+        data: { replacedForSessionId: null },
+      });
+      await tx.waitlistEntry.deleteMany({ where: { classId: cls.id } });
+      await tx.approvalRequest.deleteMany({ where: { referenceId: cls.id, approvalType: 'UNDER_MIN_CAPACITY_CLASS' } });
+      await tx.classSession.deleteMany({ where: { classId: cls.id } });
+      await tx.actionTask.deleteMany({ where: { referenceCode: cls.classCode } });
+      await tx.courseClass.delete({ where: { id: cls.id } });
+      await writeAudit(tx, actor, 'DELETE_CLASS', 'CourseClass', cls.id, `Xóa lớp chưa ghi danh ${cls.classCode} (${cls.name})`);
+    });
+
+    return {
+      deleted: true,
+      id: cls.id,
+      classCode: cls.classCode,
+      message: `Đã xóa vĩnh viễn lớp ${cls.classCode} khỏi hệ thống.`,
+    };
   }
 
   @Post('classes')

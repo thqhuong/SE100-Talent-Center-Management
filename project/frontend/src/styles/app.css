@@ -2816,4 +2816,63 @@ textarea {
   }
 }
 
+/* ==========================================================================
+   AI SUGGEST BUTTON (TWINKLE SPARKLES) & CLASS EDIT MODE
+   ========================================================================== */
+@keyframes hm-twinkle {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.18) rotate(8deg);
+    opacity: 0.78;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hm-btn-ai-suggest .hm-sparkles-svg {
+    animation: hm-twinkle 2.1s ease-in-out infinite;
+    transform-origin: center;
+  }
+}
+
+.hm-btn-ai-suggest {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-brand-subtle);
+  background: var(--brand-soft);
+  color: var(--brand-soft-fg);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.hm-btn-ai-suggest:hover:not(:disabled) {
+  background: var(--bg-tint);
+  border-color: var(--brand);
+  transform: translateY(-1px);
+}
+
+.hm-form-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.hm-row-actions-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+
 
