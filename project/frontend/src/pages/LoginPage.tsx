@@ -132,7 +132,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
             </Button>
           </form>
 
-          {import.meta.env.DEV && import.meta.env.VITE_DEMO_HINTS === 'true' && (
+          {import.meta.env.VITE_DEMO_HINTS === 'true' && (
             <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--border-row)' }}>
               <strong style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>
                 Chọn nhanh tài khoản kiểm thử (mật khẩu mẫu điền sẵn):

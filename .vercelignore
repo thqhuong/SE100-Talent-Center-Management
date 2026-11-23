@@ -1,0 +1,16 @@
+.git
+.github
+.vercel
+docs/
+deploy/
+scripts/
+compose.yaml
+compose.production.yaml
+*.docx
+*.pdf
+node_modules/
+**/node_modules/
+project/frontend/dist/
+project/backend/dist/
+.env
+.env.*

@@ -9,6 +9,7 @@
     "dev": "tsx watch --clear-screen=false src/main.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
+    "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "node prisma/seed.cjs",
     "admin:create": "node prisma/create-admin.cjs",
