@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../theme/ThemeContext';
-import { MoonIcon, PianoWatermark, SunIcon } from './Icons';
+import { ArrowLeftIcon, MoonIcon, PianoWatermark, SunIcon } from './Icons';
 
 export type Tone = 'brand' | 'mint' | 'peach' | 'cream' | 'coral' | 'rose' | 'neutral';
 export type SolidKpiTone = 'brand' | 'mint' | 'peach' | 'indigo';
@@ -240,6 +241,31 @@ export function PageHeader({
         {subtitle && <p>{subtitle}</p>}
       </div>
       {actions && <div className="hm-page-actions">{actions}</div>}
+    </div>
+  );
+}
+
+export function BackButton({
+  fallbackTo = '/app/overview',
+  label = 'Quay lại',
+}: {
+  fallbackTo?: string;
+  label?: string;
+}) {
+  const navigate = useNavigate();
+  function handleBack() {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate(fallbackTo);
+    }
+  }
+  return (
+    <div className="hm-back-bar">
+      <button type="button" className="hm-back-btn" onClick={handleBack}>
+        <ArrowLeftIcon size={16} />
+        <span>{label}</span>
+      </button>
     </div>
   );
 }

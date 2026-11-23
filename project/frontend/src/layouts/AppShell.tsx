@@ -6,6 +6,7 @@ import { api, type Role, type User } from '../api';
 import {
   BellIcon,
   BookIcon,
+  CalendarGridIcon,
   CalendarIcon,
   CheckSquareIcon,
   ChevronDownIcon,
@@ -17,6 +18,7 @@ import {
   LogOutIcon,
   MenuIcon,
   MusicNoteIcon,
+  PinIcon,
   ReceiptIcon,
   RoomPianoIcon,
   SearchIcon,
@@ -25,7 +27,7 @@ import {
   UsersIcon,
   XIcon,
 } from '../components/Icons';
-import { getInitials, roleNames, TableCardSkeleton } from '../components/UiPrimitives';
+import { getInitials, roleNames, TableCardSkeleton, ThemeToggle } from '../components/UiPrimitives';
 
 interface NavEntry {
   to: string;
@@ -41,11 +43,21 @@ interface NavGroup {
   items: NavEntry[];
 }
 
+interface DockItem {
+  to: string;
+  label: string;
+  icon: ReactNode;
+  isHome?: boolean;
+  matchPrefixes?: string[];
+}
+
+const PIN_STORAGE_KEY = 'harmony.sidebarPinned';
+
 const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Tổng quan',
     items: [
-      { to: '/app/overview', label: 'Tổng quan', mobileLabel: 'Tổng quan', icon: <GridIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER', 'STUDENT'] },
+      { to: '/app/overview', label: 'Trang chủ', mobileLabel: 'Trang chủ', icon: <GridIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER', 'STUDENT'] },
     ],
   },
   {
@@ -59,6 +71,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Học vụ',
     items: [
+      { to: '/app/master-calendar', label: 'Lịch tổng', mobileLabel: 'Lịch tổng', icon: <CalendarGridIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'] },
       { to: '/app/classes', label: 'Lớp học', mobileLabel: 'Lớp học', icon: <BookIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'] },
       { to: '/app/schedule', label: 'Lịch học', mobileLabel: 'Lịch học', icon: <CalendarIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'] },
       { to: '/app/attendance', label: 'Điểm danh buổi học', mobileLabel: 'Điểm danh', icon: <CheckSquareIcon />, roles: ['MANAGER', 'TEACHER'] },
@@ -93,6 +106,44 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+const DOCK_CONFIG: Record<Role, DockItem[]> = {
+  MANAGER: [
+    { to: '/app/master-calendar', label: 'Lịch tổng', icon: <CalendarGridIcon size={17} /> },
+    { to: '/app/classes', label: 'Lớp học', icon: <BookIcon size={17} />, matchPrefixes: ['/app/classes'] },
+    { to: '/app/overview', label: 'Trang chủ', icon: <GridIcon size={17} />, isHome: true, matchPrefixes: ['/app/overview', '/tai-khoan'] },
+    { to: '/app/students', label: 'Học viên', icon: <UsersIcon size={17} />, matchPrefixes: ['/app/students'] },
+    { to: '/app/approvals', label: 'Phê duyệt', icon: <CheckSquareIcon size={17} /> },
+  ],
+  ACADEMIC_STAFF: [
+    { to: '/app/master-calendar', label: 'Lịch tổng', icon: <CalendarGridIcon size={17} /> },
+    { to: '/app/classes', label: 'Lớp học', icon: <BookIcon size={17} />, matchPrefixes: ['/app/classes'] },
+    { to: '/app/overview', label: 'Trang chủ', icon: <GridIcon size={17} />, isHome: true, matchPrefixes: ['/app/overview', '/tai-khoan'] },
+    { to: '/app/students', label: 'Học viên', icon: <UsersIcon size={17} />, matchPrefixes: ['/app/students'] },
+    { to: '/app/makeup', label: 'Học bù', icon: <ClockIcon size={17} /> },
+  ],
+  TEACHER: [
+    { to: '/app/schedule', label: 'Lịch dạy', icon: <CalendarIcon size={17} /> },
+    { to: '/app/classes', label: 'Lớp học', icon: <BookIcon size={17} />, matchPrefixes: ['/app/classes'] },
+    { to: '/app/overview', label: 'Trang chủ', icon: <GridIcon size={17} />, isHome: true, matchPrefixes: ['/app/overview', '/tai-khoan'] },
+    { to: '/app/attendance', label: 'Điểm danh', icon: <CheckSquareIcon size={17} /> },
+    { to: '/app/progress', label: 'Tiến bộ', icon: <MusicNoteIcon size={17} /> },
+  ],
+  STUDENT: [
+    { to: '/app/my-schedule', label: 'Lịch học', icon: <CalendarIcon size={17} /> },
+    { to: '/app/overview', label: 'Trang chủ', icon: <GridIcon size={17} />, isHome: true, matchPrefixes: ['/app/overview', '/tai-khoan'] },
+    { to: '/app/my-progress', label: 'Tiến bộ', icon: <MusicNoteIcon size={17} /> },
+    { to: '/app/my-billing', label: 'Biên nhận', icon: <ReceiptIcon size={17} /> },
+  ],
+};
+
+function readInitialPin(): boolean {
+  try {
+    return localStorage.getItem(PIN_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export default function AppShell({
   user,
   onLogout,
@@ -109,6 +160,11 @@ export default function AppShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sidebarPinned, setSidebarPinned] = useState<boolean>(readInitialPin);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
+  const [sidebarFocused, setSidebarFocused] = useState(false);
+
+  const isSidebarExpanded = sidebarPinned || sidebarHovered || sidebarFocused;
 
   const summary = useQuery({
     queryKey: ['dashboard-summary', user.id],
@@ -150,6 +206,18 @@ export default function AppShell({
     };
   }, [drawerOpen]);
 
+  function togglePinSidebar() {
+    setSidebarPinned((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PIN_STORAGE_KEY, String(next));
+      } catch {
+        /* ignore storage errors */
+      }
+      return next;
+    });
+  }
+
   const visibleGroups = useMemo(
     () =>
       NAV_GROUPS.map((g) => ({
@@ -160,16 +228,25 @@ export default function AppShell({
   );
 
   const flatItems = useMemo(() => visibleGroups.flatMap((g) => g.items), [visibleGroups]);
-  const activeItem =
-    flatItems.find((i) => location.pathname === i.to) ??
-    (location.pathname === '/tai-khoan' ? flatItems[0] : flatItems[0]);
+
+  const breadcrumbTrail = useMemo((): { parent?: string; parentTo?: string; current: string } => {
+    const p = location.pathname;
+    if (p.startsWith('/app/classes/')) return { parent: 'Lớp học', parentTo: '/app/classes', current: 'Chi tiết lớp học' };
+    if (p.startsWith('/app/students/')) return { parent: 'Học viên & Ghi danh', parentTo: '/app/students', current: 'Hồ sơ học viên' };
+    if (p.startsWith('/app/teachers/')) return { parent: 'Tài khoản', parentTo: '/app/accounts', current: 'Hồ sơ giảng viên' };
+    if (p.startsWith('/app/rooms/')) return { parent: 'Phòng đàn & Thiết bị', parentTo: '/app/rooms', current: 'Chi tiết phòng đàn' };
+    const matched = flatItems.find((i) => i.to === p) ?? (p === '/tai-khoan' ? flatItems[0] : flatItems[0]);
+    return { current: matched?.label ?? 'Trang chủ' };
+  }, [flatItems, location.pathname]);
+
+  const dockItems = useMemo(() => DOCK_CONFIG[user.role] ?? [], [user.role]);
 
   const mobileTabs = useMemo(() => {
     const mobileTabRoutes: Record<Role, string[]> = {
-      MANAGER: ['/app/overview', '/app/schedule', '/app/approvals', '/app/rooms'],
-      ACADEMIC_STAFF: ['/app/overview', '/app/students', '/app/schedule', '/app/makeup'],
-      TEACHER: ['/app/overview', '/app/attendance', '/app/progress', '/app/schedule'],
-      STUDENT: ['/app/overview', '/app/my-schedule', '/app/my-progress', '/app/my-billing'],
+      MANAGER: ['/app/master-calendar', '/app/classes', '/app/overview', '/app/students', '/app/approvals'],
+      ACADEMIC_STAFF: ['/app/master-calendar', '/app/classes', '/app/overview', '/app/students', '/app/makeup'],
+      TEACHER: ['/app/schedule', '/app/classes', '/app/overview', '/app/attendance', '/app/progress'],
+      STUDENT: ['/app/my-schedule', '/app/overview', '/app/my-progress', '/app/my-billing'],
     };
     const mapped = (mobileTabRoutes[user.role] ?? [])
       .map((route) => flatItems.find((item) => item.to === route))
@@ -212,75 +289,120 @@ export default function AppShell({
 
   const totalAlertCount = summary.data?.kpis?.totalActionItemsCount ?? 0;
 
-  const renderNavContent = (inDrawer = false) => (
-    <>
-      <div className={inDrawer ? 'hm-drawer-head' : undefined}>
-        <Link to="/app/overview" className="hm-brand" aria-label="Harmony Tổng quan">
-          <HarmonyLogoMark size={38} />
-          <div>
-            <strong>Harmony</strong>
-            <small>Trung tâm đào tạo âm nhạc</small>
-          </div>
-        </Link>
-        {inDrawer && (
-          <button
-            type="button"
-            className="hm-drawer-close"
-            aria-label="Đóng menu điều hướng"
-            onClick={() => setDrawerOpen(false)}
-          >
-            <XIcon size={18} />
-          </button>
-        )}
-      </div>
+  const isNavEntryActive = (entry: NavEntry) =>
+    location.pathname === entry.to ||
+    location.pathname.startsWith(`${entry.to}/`) ||
+    (location.pathname === '/tai-khoan' && entry.to === '/app/overview') ||
+    (location.pathname.startsWith('/app/teachers/') && entry.to === '/app/accounts');
 
-      <nav className="hm-nav-groups" aria-label="Điều hướng phân hệ">
-        {visibleGroups.map((group) => (
-          <div key={group.title}>
-            {group.title !== 'Tổng quan' && <div className="hm-nav-group-label">{group.title}</div>}
-            <div className="hm-nav-list">
-              {group.items.map((item) => {
-                const isActive =
-                  location.pathname === item.to ||
-                  (location.pathname === '/tai-khoan' && item.to === '/app/overview');
-                const count = badgeCount(item.badgeKey);
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className={`hm-nav-item ${isActive ? 'active' : ''}`}
-                    aria-current={isActive ? 'page' : undefined}
-                  >
-                    <span className="hm-nav-item-main">
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </span>
-                    {count > 0 && <span className="hm-nav-badge">{count}</span>}
-                  </Link>
-                );
-              })}
+  const renderNavContent = (inDrawer = false) => {
+    const collapsed = !inDrawer && !isSidebarExpanded;
+    return (
+      <>
+        <div className={inDrawer ? 'hm-drawer-head' : 'hm-sidebar-head'}>
+          <Link to="/app/overview" className="hm-brand" aria-label="Harmony Trang chủ">
+            <HarmonyLogoMark size={38} />
+            <div className="hm-brand-text">
+              <strong>Harmony</strong>
+              <small>Trung tâm đào tạo âm nhạc</small>
             </div>
-          </div>
-        ))}
-      </nav>
-
-      <div className="hm-sidebar-foot">
-        <UserShieldIcon size={18} />
-        <div>
-          <strong>Không gian {roleNames[user.role]?.toLowerCase()}</strong>
-          <span>Vai trò: {roleNames[user.role]}</span>
+          </Link>
+          {inDrawer ? (
+            <button
+              type="button"
+              className="hm-drawer-close"
+              aria-label="Đóng menu điều hướng"
+              onClick={() => setDrawerOpen(false)}
+            >
+              <XIcon size={18} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`hm-pin-btn ${sidebarPinned ? 'active' : ''}`}
+              aria-pressed={sidebarPinned}
+              aria-label={sidebarPinned ? 'Bỏ ghim thanh điều hướng' : 'Ghim thanh điều hướng'}
+              title={sidebarPinned ? 'Bỏ ghim (tự thu gọn)' : 'Ghim thanh điều hướng'}
+              onClick={togglePinSidebar}
+            >
+              <PinIcon size={15} />
+            </button>
+          )}
         </div>
-      </div>
-    </>
-  );
+
+        <nav className="hm-nav-groups" aria-label="Điều hướng phân hệ">
+          {visibleGroups.map((group) => (
+            <div key={group.title} className="hm-nav-group">
+              {group.title !== 'Tổng quan' && (
+                <div className="hm-nav-group-label" aria-hidden={collapsed}>
+                  {group.title}
+                </div>
+              )}
+              <div className="hm-nav-list">
+                {group.items.map((item) => {
+                  const isActive = isNavEntryActive(item);
+                  const count = badgeCount(item.badgeKey);
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      title={collapsed ? item.label : undefined}
+                      className={`hm-nav-item ${isActive ? 'active' : ''}`}
+                      aria-current={isActive ? 'page' : undefined}
+                    >
+                      <span className="hm-nav-item-main">
+                        <span className="hm-nav-icon-wrap">
+                          {item.icon}
+                          {collapsed && count > 0 && <span className="hm-nav-badge-dot" />}
+                        </span>
+                        <span className="hm-nav-label">{item.label}</span>
+                      </span>
+                      {!collapsed && count > 0 && <span className="hm-nav-badge">{count}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="hm-sidebar-foot" title={collapsed ? `Không gian ${roleNames[user.role]?.toLowerCase()}` : undefined}>
+          <UserShieldIcon size={18} />
+          <div className="hm-sidebar-foot-text">
+            <strong>Không gian {roleNames[user.role]?.toLowerCase()}</strong>
+            <span>Vai trò: {roleNames[user.role]}</span>
+          </div>
+        </div>
+      </>
+    );
+  };
 
   return (
-    <div className="hm-shell">
+    <div className={`hm-shell ${sidebarPinned ? 'sidebar-pinned' : 'rail-mode'}`}>
       <a href="#main" className="hm-skip-link">
         Bỏ qua tới nội dung chính
       </a>
 
-      <aside className="hm-sidebar">{renderNavContent(false)}</aside>
+      <div
+        className="hm-sidebar-anchor"
+        onMouseEnter={() => setSidebarHovered(true)}
+        onMouseLeave={() => setSidebarHovered(false)}
+        onFocus={() => setSidebarFocused(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setSidebarFocused(false);
+          }
+        }}
+      >
+        <aside
+          aria-label="Thanh điều hướng trái"
+          className={`hm-sidebar ${isSidebarExpanded ? 'is-expanded' : 'is-collapsed'} ${
+            !sidebarPinned && isSidebarExpanded ? 'is-hover-overlay' : ''
+          }`}
+        >
+          {renderNavContent(false)}
+        </aside>
+      </div>
 
       {drawerOpen && (
         <div className="hm-drawer-backdrop" onClick={() => setDrawerOpen(false)}>
@@ -312,7 +434,15 @@ export default function AppShell({
                 Trung tâm âm nhạc
               </Link>
               <span>/</span>
-              <strong>{activeItem?.label ?? 'Tổng quan'}</strong>
+              {breadcrumbTrail.parent && breadcrumbTrail.parentTo && (
+                <>
+                  <Link to={breadcrumbTrail.parentTo} style={{ color: 'inherit' }}>
+                    {breadcrumbTrail.parent}
+                  </Link>
+                  <span>/</span>
+                </>
+              )}
+              <strong>{breadcrumbTrail.current}</strong>
             </div>
           </div>
 
@@ -325,13 +455,13 @@ export default function AppShell({
               <span className="hm-kbd">⌘ K</span>
             </button>
 
+            <ThemeToggle compact />
+
             <button
               type="button"
               className="hm-icon-btn"
               aria-label="Bảng việc cần xử lý"
-              onClick={() =>
-                navigate(user.role === 'STUDENT' ? '/app/my-billing' : '/app/tasks')
-              }
+              onClick={() => navigate(user.role === 'STUDENT' ? '/app/my-billing' : '/app/tasks')}
             >
               <BellIcon />
               {totalAlertCount > 0 && <span className="hm-dot-alert" />}
@@ -376,11 +506,34 @@ export default function AppShell({
         </main>
       </div>
 
+      {/* Floating Bottom Center Dock (shown when left rail is collapsed) */}
+      <nav
+        className={`hm-floating-dock ${isSidebarExpanded || drawerOpen ? 'is-hidden' : ''}`}
+        aria-label="Thanh truy cập nhanh phía dưới"
+        aria-hidden={isSidebarExpanded || drawerOpen}
+      >
+        {dockItems.map((item) => {
+          const isActive = item.matchPrefixes
+            ? item.matchPrefixes.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`))
+            : location.pathname === item.to;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              tabIndex={isSidebarExpanded || drawerOpen ? -1 : undefined}
+              aria-current={isActive ? 'page' : undefined}
+              className={`hm-dock-item ${item.isHome ? 'is-home' : ''} ${isActive ? 'active' : ''}`}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
       <nav className="hm-mobile-bottom-nav" aria-label="Điều hướng nhanh di động">
         {mobileTabs.map((tab) => {
-          const isActive =
-            location.pathname === tab.to ||
-            (location.pathname === '/tai-khoan' && tab.to === '/app/overview');
+          const isActive = isNavEntryActive(tab);
           return (
             <Link
               key={tab.to}
