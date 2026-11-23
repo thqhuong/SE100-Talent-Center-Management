@@ -878,12 +878,23 @@
   opacity: 0.92;
 }
 
-.hm-lp-logo-mark .glyph {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--brand);
+.hm-lp-discipline-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-frame);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  transition: transform 0.22s var(--ease-out), border-color 0.22s var(--ease-out), background 0.22s var(--ease-out);
+}
+
+.hm-lp-logo-mark:hover .hm-lp-discipline-icon {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, currentColor 36%, var(--border-frame));
+  background: var(--bg-surface);
 }
 
 .hm-lp-logo-mark.style-editorial {

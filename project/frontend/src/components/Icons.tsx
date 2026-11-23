@@ -403,3 +403,48 @@ export function FilterIcon({ size = 16, ...props }: IconProps) {
     </svg>
   );
 }
+
+export function GuitarIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M12.6 11.4C10.8 9.2 7.6 10.2 7.8 12.8c-3.4-1-5.2 4.6-3.2 6.6 2 2 7.6.2 6.6-3.2 2.6.2 3.6-3 1.4-4.8Z" />
+      <path d="M12.6 11.4 18.2 5.8" />
+      <path d="m17.5 5.1 2.1-2.1 1.4 1.4-2.1 2.1Z" />
+      <circle cx="10.4" cy="13.6" r="1.45" />
+      <path d="m5.9 15.5 2.6 2.6" />
+    </svg>
+  );
+}
+
+export function DrumIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M6.5 4.5 15 9.3M17.5 4.5 9 9.3" />
+      <ellipse cx="12" cy="12" rx="7.5" ry="2.8" />
+      <path d="M4.5 12v5.2c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V12" />
+      <path d="M8.5 14.5v5.1M15.5 14.5v5.1" />
+    </svg>
+  );
+}
+
+export function MicrophoneIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <rect x="9" y="3" width="6" height="10" rx="3" />
+      <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0" />
+      <path d="M12 17v4M8.5 21h7" />
+    </svg>
+  );
+}
+
+export function ViolinIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M12 2.5v8.8M10.2 4.2h3.6" />
+      <path d="M12 8.2c-2.8 0-4.2 1.4-3.8 3.6l1.4.6c-.8.9-.8 1.9 0 2.7l-2.2.9c-.9 2.6.8 5.5 4.6 5.5s5.5-2.9 4.6-5.5l-2.2-.9c.8-.8.8-1.8 0-2.7l1.4-.6c.4-2.2-1-3.6-3.8-3.6Z" />
+      <path d="M12 17.5v3.8" />
+      <path d="M3.5 16.5 20.5 10.5" />
+    </svg>
+  );
+}
+

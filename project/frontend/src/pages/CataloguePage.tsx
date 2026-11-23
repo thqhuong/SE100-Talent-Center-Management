@@ -10,13 +10,17 @@ import {
   CheckIcon,
   CheckSquareIcon,
   ClockIcon,
+  DrumIcon,
+  GuitarIcon,
   HarmonyLogoMark,
+  MicrophoneIcon,
   MusicNoteIcon,
   ReceiptIcon,
   RoomPianoIcon,
   SparklesIcon,
   UsersIcon,
   VideoIcon,
+  ViolinIcon,
 } from '../components/Icons';
 import { NoticeBanner, StatusPill, ThemeToggle } from '../components/UiPrimitives';
 
@@ -37,12 +41,12 @@ const FEED_EVENTS = [
 ];
 
 const SUPPORTED_DISCIPLINES = [
-  { name: 'Piano', style: 'style-sans', color: 'var(--subj-piano)' },
-  { name: 'Guitar', style: 'style-sans', color: 'var(--subj-guitar)' },
-  { name: 'Trống', style: 'style-mono', color: 'var(--subj-drums)' },
-  { name: 'Thanh nhạc', style: 'style-serif', color: 'var(--subj-vocal)' },
-  { name: 'Violin', style: 'style-sans', color: 'var(--subj-violin)' },
-  { name: 'Và hơn thế nữa…', style: 'style-editorial', color: 'var(--brand)' },
+  { name: 'Piano', style: 'style-sans', color: 'var(--subj-piano)', icon: <RoomPianoIcon size={19} /> },
+  { name: 'Guitar', style: 'style-sans', color: 'var(--subj-guitar)', icon: <GuitarIcon size={19} /> },
+  { name: 'Trống', style: 'style-mono', color: 'var(--subj-drums)', icon: <DrumIcon size={19} /> },
+  { name: 'Thanh nhạc', style: 'style-serif', color: 'var(--subj-vocal)', icon: <MicrophoneIcon size={19} /> },
+  { name: 'Violin', style: 'style-sans', color: 'var(--subj-violin)', icon: <ViolinIcon size={19} /> },
+  { name: 'Và hơn thế nữa…', style: 'style-editorial', color: 'var(--brand)', icon: <MusicNoteIcon size={19} /> },
 ];
 
 const ROLE_SHOWCASE: Record<
@@ -592,7 +596,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
             <div className="hm-lp-logos-row">
               {SUPPORTED_DISCIPLINES.map((item) => (
                 <div key={item.name} className={`hm-lp-logo-mark ${item.style}`}>
-                  <span className="glyph" style={{ background: item.color }} aria-hidden="true" />
+                  <span className="hm-lp-discipline-icon" style={{ color: item.color }} aria-hidden="true">{item.icon}</span>
                   <span>{item.name}</span>
                 </div>
               ))}
