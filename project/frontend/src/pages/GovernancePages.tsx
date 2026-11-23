@@ -200,7 +200,8 @@ export function TasksPage() {
       }),
   });
 
-  const tasks = (tasksQuery.data ?? []).filter((t) => filter === 'ALL' || t.taskType === filter);
+  const allTasks = tasksQuery.data ?? [];
+  const tasks = allTasks.filter((t) => filter === 'ALL' || t.taskType === filter);
 
   return (
     <>
@@ -216,11 +217,23 @@ export function TasksPage() {
           ariaLabel="Lọc đầu việc theo loại"
           value={filter}
           options={[
-            { value: 'ALL', label: `Tất cả (${(tasksQuery.data ?? []).length})` },
-            { value: 'MAKEUP_EXPIRING_SOON', label: 'Học bù' },
-            { value: 'PENDING_FUND_FOLLOWUP', label: 'Tiền chờ' },
-            { value: 'CONSECUTIVE_ABSENCE', label: 'Vắng liên tiếp' },
-            { value: 'SCHEDULE_CHANGE_NOTIFY', label: 'Đổi lịch / Bảo trì' },
+            { value: 'ALL', label: `Tất cả (${allTasks.length})` },
+            {
+              value: 'MAKEUP_EXPIRING_SOON',
+              label: `Học bù (${allTasks.filter((t) => t.taskType === 'MAKEUP_EXPIRING_SOON').length})`,
+            },
+            {
+              value: 'PENDING_FUND_FOLLOWUP',
+              label: `Tiền chờ (${allTasks.filter((t) => t.taskType === 'PENDING_FUND_FOLLOWUP').length})`,
+            },
+            {
+              value: 'CONSECUTIVE_ABSENCE',
+              label: `Vắng liên tiếp (${allTasks.filter((t) => t.taskType === 'CONSECUTIVE_ABSENCE').length})`,
+            },
+            {
+              value: 'SCHEDULE_CHANGE_NOTIFY',
+              label: `Đổi lịch / Bảo trì (${allTasks.filter((t) => t.taskType === 'SCHEDULE_CHANGE_NOTIFY').length})`,
+            },
           ]}
           onChange={setFilter}
         />

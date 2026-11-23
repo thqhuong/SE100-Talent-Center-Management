@@ -690,8 +690,14 @@ export function BillingPage({ user }: { user: User }) {
             value={receiptFilter}
             options={[
               { value: 'ALL', label: `Tất cả (${receipts.length})` },
-              { value: 'ENROLLED', label: 'Đã gắn ghi danh' },
-              { value: 'PENDING', label: 'Tiền chờ xử lý' },
+              {
+                value: 'ENROLLED',
+                label: `Đã gắn ghi danh (${receipts.filter((r) => Boolean(r.classCode)).length})`,
+              },
+              {
+                value: 'PENDING',
+                label: `Tiền chờ xử lý (${receipts.filter((r) => !r.classCode).length})`,
+              },
             ]}
             onChange={setReceiptFilter}
           />

@@ -339,8 +339,14 @@ export function ClassesPage({ user }: { user: User }) {
             value={modeFilter}
             options={[
               { value: 'ALL', label: `Tất cả (${(classesQuery.data ?? []).length})` },
-              { value: 'ONSITE', label: 'Tại trung tâm' },
-              { value: 'ONLINE', label: 'Trực tuyến' },
+              {
+                value: 'ONSITE',
+                label: `Tại trung tâm (${(classesQuery.data ?? []).filter((c) => c.deliveryMode === 'ONSITE').length})`,
+              },
+              {
+                value: 'ONLINE',
+                label: `Trực tuyến (${(classesQuery.data ?? []).filter((c) => c.deliveryMode === 'ONLINE').length})`,
+              },
             ]}
             onChange={setModeFilter}
           />
