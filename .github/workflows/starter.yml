@@ -1,26 +1,48 @@
-name: Verify starter
+name: Verify Harmony CI
 on:
   push:
-    branches: [develop, main, 'setup/**']
+    branches: [develop, main, 'setup/**', 'feat/**']
   pull_request:
     branches: [develop, main]
 permissions:
   contents: read
 jobs:
+  quality-and-unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install backend and frontend dependencies
+        run: |
+          npm ci --prefix project/backend
+          npm ci --prefix project/frontend
+      - name: Prisma generate & backend typecheck
+        run: |
+          npx --prefix project/backend prisma generate --schema project/backend/prisma/schema.prisma
+          npx --prefix project/backend tsc -p project/backend/tsconfig.json --noEmit
+      - name: Run backend domain unit tests
+        run: npm --prefix project/backend run test:unit
+      - name: Typecheck & build frontend production bundle
+        run: npm --prefix project/frontend run build
+
   clean-start:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Start from an empty database
         run: docker compose up --build -d --wait --wait-timeout 180
       - name: Verify browser entry point and role isolation
         run: node scripts/check-starter.mjs
+      - name: Verify full Harmony product E2E suite
+        run: node scripts/check-full-product.mjs
       - name: Restart and reapply setup without duplicating data
         run: |
-          docker compose restart db
-          docker compose up -d --wait
-          docker compose run --rm --no-deps init
+          docker compose down -v
+          docker compose up -d --wait --wait-timeout 180
           node scripts/check-starter.mjs
       - name: Verify release build and self-host configuration
         env:

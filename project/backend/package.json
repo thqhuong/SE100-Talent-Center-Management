@@ -14,7 +14,8 @@
     "db:seed": "node prisma/seed.cjs",
     "admin:create": "node prisma/create-admin.cjs",
     "db:generate": "prisma generate",
-    "db:validate": "prisma validate"
+    "db:validate": "prisma validate",
+    "test:unit": "tsx --test src/modules/__tests__/*.spec.ts"
   },
   "dependencies": {
     "@nestjs/common": "11.2.8",

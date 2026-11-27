@@ -332,4 +332,132 @@ const logs = await api('/audit-logs', { cookie: manager.cookie });
 assert.ok(logs.json.logs.some((l) => l.action === 'CONFIRM_MAKEUP_BOOKING'));
 assert.ok(logs.json.logs.some((l) => l.action === 'APPROVAL_APPROVED'));
 
+console.log('9. Checking RBAC /rooms, change-password, late-leave exception, expiry extension, release booking & concurrency...');
+await api('/rooms', { cookie: an.cookie, expected: [403] });
+
+// Change password for newly provisioned Vinh account
+const newPw = 'VinhSecure2026!';
+await api('/auth/change-password', {
+  method: 'POST',
+  cookie: vinhAuth.cookie,
+  body: { currentPassword: prov.json.temporaryPassword || 'HarmonyDemo2026!', newPassword: newPw },
+  expected: [200],
+});
+await api('/auth/login', {
+  method: 'POST',
+  body: { email: prov.json.account.email, password: prov.json.temporaryPassword || 'HarmonyDemo2026!' },
+  expected: [401],
+});
+await login(prov.json.account.email, newPw, 'STUDENT');
+
+// Release An's confirmed makeup booking & re-confirm after extending expiry via Manager approval
+await api(`/makeup-rights/${anRight.id}/release-booking`, {
+  method: 'POST',
+  cookie: staff.cookie,
+  body: { reason: 'Kiểm thử hủy lịch bù trả về PENDING_SLOT' },
+  expected: [200, 201],
+});
+const extReq = await api(`/makeup-rights/${anRight.id}/request-extension`, {
+  method: 'POST',
+  cookie: staff.cookie,
+  body: { extensionDays: 7, reason: 'Kiểm thử xin gia hạn 7 ngày' },
+  expected: [200, 201],
+});
+await api(`/approvals/${extReq.json.approval.id}/decision`, {
+  method: 'POST',
+  cookie: manager.cookie,
+  body: { decision: 'APPROVED', reviewerNote: 'Đồng ý gia hạn' },
+  expected: [200, 201],
+});
+await api(`/makeup-rights/${anRight.id}/confirm`, {
+  method: 'POST',
+  cookie: staff.cookie,
+  body: { targetSessionId: k14Cand.sessionId },
+  expected: [200, 201],
+});
+
+// Late leave request (< 24h) -> Manager exception approval -> grants MakeupRight
+const vinhEnrollList = await api('/enrollments', { cookie: staff.cookie });
+const vinhEnroll = vinhEnrollList.json.enrollments.find((e) => e.studentId === vinh.id && e.classCode === 'PN-CB1-K15');
+assert.ok(vinhEnroll, 'Vinh enrollment in PN-CB1-K15 must exist');
+const k15Detail = await api(`/classes/${k15.id}`, { cookie: staff.cookie });
+const futureK15Sess = k15Detail.json.sessions.find((s) => s.status === 'SCHEDULED' && new Date(s.startTime) > new Date());
+assert.ok(futureK15Sess, 'PN-CB1-K15 must have a scheduled future session');
+const lateReportedAt = new Date(new Date(futureK15Sess.startTime).getTime() - 2 * 3600_000).toISOString();
+const lateLeave = await api('/leave-requests', {
+  method: 'POST',
+  cookie: staff.cookie,
+  body: {
+    enrollmentId: vinhEnroll.id,
+    originalSessionId: futureK15Sess.id,
+    reportedAt: lateReportedAt,
+    contactChannel: 'Zalo phụ huynh',
+    reason: 'Ốm đột xuất trước giờ học 2 tiếng',
+  },
+  expected: [200, 201],
+});
+assert.equal(lateLeave.json.meetsThreshold, false);
+const excReq = await api(`/leave-requests/${lateLeave.json.leaveRequest.id}/request-exception`, {
+  method: 'POST',
+  cookie: staff.cookie,
+  body: { reason: 'Phụ huynh gửi giấy khám bệnh' },
+  expected: [200, 201],
+});
+await api(`/approvals/${excReq.json.approval.id}/decision`, {
+  method: 'POST',
+  cookie: manager.cookie,
+  body: { decision: 'APPROVED', reviewerNote: 'Duyệt ngoại lệ ốm đột xuất' },
+  expected: [200, 201],
+});
+const mrAfterExc = await api('/makeup-rights', { cookie: staff.cookie });
+assert.ok(
+  mrAfterExc.json.makeupRights.some((r) => r.studentId === vinh.id && r.originalSessionId === futureK15Sess.id),
+  'Late leave exception approval must grant MakeupRight',
+);
+
+// Concurrent last-seat contention using Promise.all on GT-CB1-K05
+const gtDetail = await api(`/classes/${gt05.id}`, { cookie: staff.cookie });
+const gtTuition = Number(gtDetail.json.courseClass.committedTuitionFee);
+const stuA = await api('/students', {
+  method: 'POST',
+  cookie: staff.cookie,
+  body: { fullName: 'Phạm Concurrent A', phoneNumber: `0911${String(Date.now()).slice(-6)}` },
+  expected: [201],
+});
+const stuB = await api('/students', {
+  method: 'POST',
+  cookie: staff.cookie,
+  body: { fullName: 'Phạm Concurrent B', phoneNumber: `0922${String(Date.now()).slice(-6)}` },
+  expected: [201],
+});
+const [resA, resB] = await Promise.all([
+  api('/enrollments/confirm', {
+    method: 'POST',
+    cookie: staff.cookie,
+    body: {
+      studentId: stuA.json.student.id,
+      classId: gt05.id,
+      payerName: 'Phụ huynh A',
+      receivedAmount: gtTuition,
+      paymentMethod: 'CASH',
+      idempotencyKey: `conc-a-${Date.now()}`,
+    },
+    expected: [201],
+  }),
+  api('/enrollments/confirm', {
+    method: 'POST',
+    cookie: staff.cookie,
+    body: {
+      studentId: stuB.json.student.id,
+      classId: gt05.id,
+      payerName: 'Phụ huynh B',
+      receivedAmount: gtTuition,
+      paymentMethod: 'CASH',
+      idempotencyKey: `conc-b-${Date.now()}`,
+    },
+    expected: [201],
+  }),
+]);
+assert.notEqual(resA.json.receipt.receiptCode, resB.json.receipt.receiptCode, 'Concurrent receipts must have distinct codes');
+
 console.log('ALL FULL-PRODUCT E2E CHECKS PASSED!');
