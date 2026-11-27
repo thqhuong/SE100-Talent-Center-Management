@@ -557,17 +557,15 @@ export function MakeupPage() {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T14:00`;
   });
 
-  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral' | 'peach'; text: string } | null>(null);
-  const toast = useToast();
-
-  // Late leave exception modal
-  const [exceptionLeave, setExceptionLeave] = useState<Record<string, unknown> | null>(null);
-  const [exceptionReason, setExceptionReason] = useState('');
-
-  // Makeup expiry extension modal
-  const [extendRight, setExtendRight] = useState<Record<string, unknown> | null>(null);
+  // Late Leave Exception & Expiry Extension Modals
+  const [lateLeaveTarget, setLateLeaveTarget] = useState<Record<string, unknown> | null>(null);
+  const [lateLeaveReason, setLateLeaveReason] = useState('');
+  const [extendTarget, setExtendTarget] = useState<Record<string, unknown> | null>(null);
   const [extendDays, setExtendDays] = useState(7);
   const [extendReason, setExtendReason] = useState('');
+
+  const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral' | 'peach'; text: string } | null>(null);
+  const toast = useToast();
 
   const rightsQuery = useQuery({ queryKey: ['makeup-rights'], queryFn: () => api.makeupRights() });
   const leavesQuery = useQuery({ queryKey: ['leave-requests'], queryFn: () => api.leaveRequests() });
@@ -648,29 +646,28 @@ export function MakeupPage() {
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không lưu được đơn báo nghỉ.' }),
   });
 
-  const exceptionMutation = useMutation({
-    mutationFn: () => api.requestLateLeaveException(String(exceptionLeave!.id), exceptionReason),
+  const lateLeaveMut = useMutation({
+    mutationFn: () => api.requestLateLeaveException(String(lateLeaveTarget!.id), lateLeaveReason),
     onSuccess: (res) => {
       setFeedback({ tone: 'mint', text: res.message });
-      setExceptionLeave(null);
-      setExceptionReason('');
+      setLateLeaveTarget(null);
+      setLateLeaveReason('');
       void qc.invalidateQueries({ queryKey: ['approvals'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
-      toast({ message: 'Đã gửi đề nghị duyệt ngoại lệ.', description: res.message });
+      toast({ message: 'Đã trình Quản lý duyệt ngoại lệ báo nghỉ muộn.', description: res.message });
     },
     onError: (err) =>
-      setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không gửi được đề nghị ngoại lệ.' }),
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không gửi được yêu cầu duyệt ngoại lệ.',
+      }),
   });
 
-  const extendMutation = useMutation({
-    mutationFn: () =>
-      api.requestMakeupExpiryExtension(String(extendRight!.id), {
-        extensionDays: extendDays,
-        reason: extendReason,
-      }),
+  const extendMut = useMutation({
+    mutationFn: () => api.requestMakeupExpiryExtension(String(extendTarget!.id), { extensionDays: extendDays, reason: extendReason }),
     onSuccess: (res) => {
       setFeedback({ tone: 'mint', text: res.message });
-      setExtendRight(null);
+      setExtendTarget(null);
       setExtendReason('');
       setExtendDays(7);
       void qc.invalidateQueries({ queryKey: ['approvals'] });
@@ -678,20 +675,27 @@ export function MakeupPage() {
       toast({ message: 'Đã gửi đề nghị gia hạn quyền học bù.', description: res.message });
     },
     onError: (err) =>
-      setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không gửi được yêu cầu gia hạn.' }),
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không gửi được đề nghị gia hạn.',
+      }),
   });
 
-  const releaseMutation = useMutation({
+  const releaseMut = useMutation({
     mutationFn: (rightId: string) => api.releaseMakeupBooking(rightId),
     onSuccess: (res) => {
       setFeedback({ tone: 'mint', text: res.message });
       void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
       void qc.invalidateQueries({ queryKey: ['makeup-candidates'] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['me-schedule'] });
       toast({ message: 'Đã hủy lịch học bù.', description: res.message });
     },
     onError: (err) =>
-      setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể hủy lịch học bù.' }),
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể hủy lịch học bù.',
+      }),
   });
 
   const activeRight = candidatesQuery.data?.makeupRight;
@@ -819,7 +823,7 @@ export function MakeupPage() {
                                 type="button"
                                 className="hm-btn hm-btn-secondary hm-btn-sm"
                                 onClick={() => {
-                                  setExtendRight(r);
+                                  setExtendTarget(r);
                                   setExtendDays(7);
                                   setExtendReason('');
                                 }}
@@ -827,17 +831,18 @@ export function MakeupPage() {
                                 Xin gia hạn
                               </button>
                             )}
-                            {st === 'SCHEDULED' && booking && new Date(String(booking.targetStartTime)) > new Date() && (
+                            {st === 'SCHEDULED' && booking && new Date(String(booking.targetStartTime)).getTime() > Date.now() && (
                               <button
                                 type="button"
                                 className="hm-btn hm-btn-danger hm-btn-sm"
+                                disabled={releaseMut.isPending}
                                 onClick={() =>
                                   confirmAction({
-                                    title: 'Hủy lịch học bù đã xếp?',
-                                    description: `Hủy lịch bù của ${String(r.studentName)} tại ${String(booking.targetClassCode)} để trả quyền bù về Chờ xếp lịch.`,
+                                    title: `Hủy lịch học bù của ${String(r.studentName)}?`,
+                                    description: `Giải phóng chỗ bù tại ${String(booking.targetClassCode)} và trả quyền học bù về trạng thái Chờ xếp lịch.`,
                                     confirmText: 'Hủy lịch bù',
                                     danger: true,
-                                    onConfirm: () => releaseMutation.mutateAsync(String(r.id)),
+                                    onConfirm: () => releaseMut.mutateAsync(String(r.id)),
                                   })
                                 }
                               >
@@ -1022,8 +1027,8 @@ export function MakeupPage() {
                           type="button"
                           className="hm-btn hm-btn-secondary hm-btn-sm"
                           onClick={() => {
-                            setExceptionLeave(l);
-                            setExceptionReason('');
+                            setLateLeaveTarget(l);
+                            setLateLeaveReason('');
                           }}
                         >
                           Trình duyệt ngoại lệ
@@ -1162,30 +1167,28 @@ export function MakeupPage() {
 
       {/* Late Leave Exception Modal */}
       <Modal
-        open={Boolean(exceptionLeave)}
-        onCancel={() => setExceptionLeave(null)}
+        open={Boolean(lateLeaveTarget)}
+        onCancel={() => setLateLeaveTarget(null)}
         footer={null}
         title="Trình Quản lý duyệt ngoại lệ báo nghỉ muộn"
       >
-        {exceptionLeave && (
+        {lateLeaveTarget && (
           <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
             <p>
-              Học viên: <strong>{String(exceptionLeave.studentName)}</strong> · {String(exceptionLeave.classCode)} (Buổi{' '}
-              {Number(exceptionLeave.sessionNumber)}) · Báo trước {Number(exceptionLeave.hoursBeforeSession)}h
+              Học viên: <strong>{String(lateLeaveTarget.studentName)}</strong> · {String(lateLeaveTarget.classCode)} (Buổi{' '}
+              {Number(lateLeaveTarget.sessionNumber)} · báo trước {Number(lateLeaveTarget.hoursBeforeSession)}h)
             </p>
-            <label htmlFor="lv-exc-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
-              Lý do trình duyệt ngoại lệ *
-            </label>
+            <label htmlFor="ll-reason" style={{ fontSize: 13, fontWeight: 600 }}>Lý do trình duyệt ngoại lệ *</label>
             <Input.TextArea
-              id="lv-exc-reason"
+              id="ll-reason"
               rows={3}
-              placeholder="VD: Học viên ốm đột xuất có xác nhận của phụ huynh…"
-              value={exceptionReason}
-              onChange={(e) => setExceptionReason(e.target.value)}
+              placeholder="VD: Phụ huynh có giấy khám bệnh / lý do bất khả kháng…"
+              value={lateLeaveReason}
+              onChange={(e) => setLateLeaveReason(e.target.value)}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <Button onClick={() => setExceptionLeave(null)}>Đóng</Button>
-              <Button type="primary" loading={exceptionMutation.isPending} onClick={() => exceptionMutation.mutate()}>
+              <Button onClick={() => setLateLeaveTarget(null)}>Hủy</Button>
+              <Button type="primary" loading={lateLeaveMut.isPending} onClick={() => lateLeaveMut.mutate()}>
                 Gửi Quản lý duyệt
               </Button>
             </div>
@@ -1195,23 +1198,23 @@ export function MakeupPage() {
 
       {/* Makeup Expiry Extension Modal */}
       <Modal
-        open={Boolean(extendRight)}
-        onCancel={() => setExtendRight(null)}
+        open={Boolean(extendTarget)}
+        onCancel={() => setExtendTarget(null)}
         footer={null}
-        title="Xin gia hạn thời hạn quyền học bù"
+        title="Trình Quản lý duyệt gia hạn quyền học bù"
       >
-        {extendRight && (
+        {extendTarget && (
           <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
             <p>
-              Học viên: <strong>{String(extendRight.studentName)}</strong> · {String(extendRight.classCode)} (Hạn hiện tại:{' '}
-              {formatDateVi(String(extendRight.expiresAt))})
+              Học viên: <strong>{String(extendTarget.studentName)}</strong> · {String(extendTarget.classCode)} · Hạn hiện tại:{' '}
+              <strong>{formatDateVi(String(extendTarget.expiresAt))}</strong>
             </p>
             <div>
-              <label htmlFor="mr-ext-days" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                Số ngày xin gia hạn thêm
+              <label htmlFor="ext-days" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                Số ngày xin gia hạn thêm (1–30 ngày)
               </label>
               <InputNumber
-                id="mr-ext-days"
+                id="ext-days"
                 min={1}
                 max={30}
                 value={extendDays}
@@ -1219,19 +1222,17 @@ export function MakeupPage() {
                 style={{ width: '100%' }}
               />
             </div>
-            <label htmlFor="mr-ext-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
-              Lý do xin gia hạn *
-            </label>
+            <label htmlFor="ext-reason" style={{ fontSize: 13, fontWeight: 600 }}>Lý do xin gia hạn *</label>
             <Input.TextArea
-              id="mr-ext-reason"
+              id="ext-reason"
               rows={3}
-              placeholder="VD: Học viên bận thi học kỳ, chưa có ca nhóm trùng chủ đề trong tuần…"
+              placeholder="VD: Tuần này chưa có lớp phù hợp cùng chủ đề để ghép ca bù…"
               value={extendReason}
               onChange={(e) => setExtendReason(e.target.value)}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <Button onClick={() => setExtendRight(null)}>Đóng</Button>
-              <Button type="primary" loading={extendMutation.isPending} onClick={() => extendMutation.mutate()}>
+              <Button onClick={() => setExtendTarget(null)}>Hủy</Button>
+              <Button type="primary" loading={extendMut.isPending} onClick={() => extendMut.mutate()}>
                 Gửi Quản lý duyệt
               </Button>
             </div>

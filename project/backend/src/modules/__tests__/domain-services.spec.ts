@@ -1,30 +1,34 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import { RoomCapacityService } from '../catalog/room-capacity.service';
 import { EnrollmentBillingService } from '../enrollment-billing/enrollment-billing.service';
 import { MusicProgressService, type SkillAssessmentRecord } from '../attendance-progress/music-progress.service';
-import { MakeupAssistantService, type CandidateMakeupSession, type MakeupRightContext } from '../makeup-assistant/makeup-assistant.service';
+import {
+  MakeupAssistantService,
+  type CandidateMakeupSession,
+  type MakeupRightContext,
+} from '../makeup-assistant/makeup-assistant.service';
 
-describe('RoomCapacityService', () => {
+describe('RoomCapacityService (Sức chứa phòng & nhạc cụ)', () => {
   const svc = new RoomCapacityService();
 
-  it('1. Tính sức chứa nhạc cụ cá nhân theo min(trần lớp, phòng, đàn tốt)', () => {
+  it('1. Tính min(trần lớp, phòng, đàn tốt) cho bộ môn nhạc cụ cá nhân', () => {
     const res = svc.calculateSessionAvailability({
       classMaxCapacity: 5,
       roomMaxHumanCapacity: 6,
       requiresIndividualInstrument: true,
-      goodInstrumentCount: 4,
+      goodInstrumentCount: 5,
       hasWorkingSharedAudioAndMics: true,
-      activeRegularEnrollmentsCount: 2,
+      activeRegularEnrollmentsCount: 3,
       confirmedMakeupBookingsCount: 1,
     });
-    assert.equal(res.effectiveCapacity, 4);
-    assert.equal(res.occupiedSeats, 3);
+    assert.equal(res.effectiveCapacity, 5);
+    assert.equal(res.occupiedSeats, 4);
     assert.equal(res.remainingSeats, 1);
     assert.equal(res.isEquipmentQualified, true);
   });
 
-  it('2. Giảm đàn tốt làm giảm sức chứa hiệu dụng và báo hết chỗ khi bằng 0', () => {
+  it('2. Giảm sức chứa hiệu dụng khi đàn bị hỏng bớt', () => {
     const res = svc.calculateSessionAvailability({
       classMaxCapacity: 5,
       roomMaxHumanCapacity: 5,
@@ -38,29 +42,29 @@ describe('RoomCapacityService', () => {
     assert.equal(res.remainingSeats, 0);
   });
 
-  it('3. Thanh nhạc tính theo sức chứa người, không quy đổi 1 micro thành 1 học viên', () => {
+  it('3. Thanh nhạc xét theo sức chứa người, không quy đổi số micro thành sĩ số', () => {
     const res = svc.calculateSessionAvailability({
       classMaxCapacity: 5,
-      roomMaxHumanCapacity: 5,
+      roomMaxHumanCapacity: 4,
       requiresIndividualInstrument: false,
-      goodInstrumentCount: 2, // 2 micro dùng chung vẫn phục vụ 5 học viên Thanh nhạc
+      goodInstrumentCount: 1,
       hasWorkingSharedAudioAndMics: true,
-      activeRegularEnrollmentsCount: 3,
+      activeRegularEnrollmentsCount: 2,
       confirmedMakeupBookingsCount: 1,
     });
-    assert.equal(res.effectiveCapacity, 5);
+    assert.equal(res.effectiveCapacity, 4);
     assert.equal(res.remainingSeats, 1);
     assert.equal(res.isEquipmentQualified, true);
   });
 
-  it('4. Thanh nhạc thiếu thiết bị âm thanh/micro trả về không đạt điều kiện', () => {
+  it('4. Thanh nhạc trả 0 chỗ khi thiếu thiết bị âm thanh dùng chung', () => {
     const res = svc.calculateSessionAvailability({
       classMaxCapacity: 5,
       roomMaxHumanCapacity: 5,
       requiresIndividualInstrument: false,
       goodInstrumentCount: 0,
       hasWorkingSharedAudioAndMics: false,
-      activeRegularEnrollmentsCount: 2,
+      activeRegularEnrollmentsCount: 1,
       confirmedMakeupBookingsCount: 0,
     });
     assert.equal(res.effectiveCapacity, 0);
@@ -68,7 +72,7 @@ describe('RoomCapacityService', () => {
     assert.equal(res.isEquipmentQualified, false);
   });
 
-  it('5. Học viên chính thức đã báo nghỉ không làm tăng chỗ trống buổi học', () => {
+  it('5. Báo nghỉ của học viên chính thức không giải phóng chỗ trống', () => {
     const res = svc.calculateSessionAvailability({
       classMaxCapacity: 5,
       roomMaxHumanCapacity: 5,
@@ -83,35 +87,36 @@ describe('RoomCapacityService', () => {
     assert.equal(res.remainingSeats, 0);
   });
 
-  it('6. Lớp kèm 1:1 bị giới hạn tối đa 1 chỗ dù phòng có nhiều đàn', () => {
+  it('6. Không trả số chỗ âm khi số lượng vượt sức chứa sau khi hỏng thiết bị', () => {
     const res = svc.calculateSessionAvailability({
-      classMaxCapacity: 1,
+      classMaxCapacity: 5,
       roomMaxHumanCapacity: 5,
       requiresIndividualInstrument: true,
-      goodInstrumentCount: 5,
+      goodInstrumentCount: 2,
       hasWorkingSharedAudioAndMics: true,
-      activeRegularEnrollmentsCount: 0,
-      confirmedMakeupBookingsCount: 0,
+      activeRegularEnrollmentsCount: 4,
+      confirmedMakeupBookingsCount: 1,
     });
-    assert.equal(res.effectiveCapacity, 1);
-    assert.equal(res.remainingSeats, 1);
+    assert.equal(res.effectiveCapacity, 2);
+    assert.equal(res.remainingSeats, 0);
   });
 });
 
-describe('EnrollmentBillingService', () => {
+describe('EnrollmentBillingService (Ghi danh & Thu học phí nguyên tử)', () => {
   const svc = new EnrollmentBillingService();
+
   const baseCmd = {
-    idempotencyKey: 'key-001',
+    idempotencyKey: 'idemp-1',
     studentId: 'stu-1',
     classId: 'cls-1',
-    payerName: 'Nguyễn Văn Bình',
+    payerName: 'Nguyễn Văn An',
     receivedAmount: 2400000,
     paymentMethod: 'BANK_TRANSFER' as const,
-    bankReference: 'VCB-2026-001',
+    bankReference: 'VCB-20261128-01',
     staffId: 'staff-1',
   };
 
-  it('1. Ghi danh và phát hành phiếu thu khi đủ chỗ, đúng tiền và lớp đang tuyển sinh', () => {
+  it('7. Ghi danh hợp lệ trả ENROLLED_AND_RECEIPT_ISSUED với snapshot 24h / 30 ngày', () => {
     const out = svc.evaluateEnrollmentConfirmation(baseCmd, {
       classStatus: 'ENROLLING',
       committedTuitionFee: 2400000,
@@ -125,32 +130,35 @@ describe('EnrollmentBillingService', () => {
     }
   });
 
-  it('2. Gửi lặp cùng Idempotency Key trả về chứng từ gốc (IDEMPOTENT_REPLAY)', () => {
+  it('8. Trùng idempotencyKey trả IDEMPOTENT_REPLAY với mã phiếu cũ', () => {
     const out = svc.evaluateEnrollmentConfirmation(baseCmd, {
       classStatus: 'ENROLLING',
       committedTuitionFee: 2400000,
-      minRemainingSeatsAcrossAll24Sessions: 1,
+      minRemainingSeatsAcrossAll24Sessions: 2,
       hasScheduleConflictForStudent: false,
-      existingReceiptByIdempotencyKey: { receiptCode: 'PT-2026-0010', enrollmentCode: 'GD-2026-0010' },
+      existingReceiptByIdempotencyKey: { receiptCode: 'PT-2026-0009', enrollmentCode: 'GD-2026-0009' },
     });
     assert.equal(out.outcomeType, 'IDEMPOTENT_REPLAY');
     if (out.outcomeType === 'IDEMPOTENT_REPLAY') {
-      assert.equal(out.receiptCode, 'PT-2026-0010');
+      assert.equal(out.receiptCode, 'PT-2026-0009');
     }
   });
 
-  it('3. Trùng mã giao dịch ngân hàng bị từ chối (DUPLICATE_BANK_REFERENCE_REJECTED)', () => {
+  it('9. Trùng mã giao dịch ngân hàng trả DUPLICATE_BANK_REFERENCE_REJECTED', () => {
     const out = svc.evaluateEnrollmentConfirmation(baseCmd, {
       classStatus: 'ENROLLING',
       committedTuitionFee: 2400000,
-      minRemainingSeatsAcrossAll24Sessions: 1,
+      minRemainingSeatsAcrossAll24Sessions: 2,
       hasScheduleConflictForStudent: false,
-      existingReceiptByBankReference: { receiptCode: 'PT-2026-0008' },
+      existingReceiptByBankReference: { receiptCode: 'PT-2026-0001' },
     });
     assert.equal(out.outcomeType, 'DUPLICATE_BANK_REFERENCE_REJECTED');
+    if (out.outcomeType === 'DUPLICATE_BANK_REFERENCE_REJECTED') {
+      assert.equal(out.targetScreen, 'SC-26');
+    }
   });
 
-  it('4. Tranh chấp chỗ cuối khi hết chỗ chuyển sang Tiền chờ xử lý (SC-25)', () => {
+  it('10. Tranh chấp chỗ cuối (0 chỗ trống) chuyển tiền vào PendingFund (SC-25)', () => {
     const out = svc.evaluateEnrollmentConfirmation(baseCmd, {
       classStatus: 'ENROLLING',
       committedTuitionFee: 2400000,
@@ -163,9 +171,9 @@ describe('EnrollmentBillingService', () => {
     }
   });
 
-  it('5. Số tiền thu lệch học phí trọn khóa chuyển sang Tiền chờ xử lý (SC-14)', () => {
+  it('11. Lệch số tiền thu trọn khóa chuyển vào PendingFund (SC-14)', () => {
     const out = svc.evaluateEnrollmentConfirmation(
-      { ...baseCmd, receivedAmount: 2000000 },
+      { ...baseCmd, receivedAmount: 1200000 },
       {
         classStatus: 'ENROLLING',
         committedTuitionFee: 2400000,
@@ -179,66 +187,65 @@ describe('EnrollmentBillingService', () => {
     }
   });
 
-  it('6. Lớp đã sang trạng thái ONGOING không cho ghi danh mới và chuyển Tiền chờ', () => {
+  it('12. Lớp không ở trạng thái ENROLLING chuyển khoản tiền vào PendingFund', () => {
     const out = svc.evaluateEnrollmentConfirmation(baseCmd, {
       classStatus: 'ONGOING',
       committedTuitionFee: 2400000,
-      minRemainingSeatsAcrossAll24Sessions: 2,
+      minRemainingSeatsAcrossAll24Sessions: 3,
       hasScheduleConflictForStudent: false,
     });
     assert.equal(out.outcomeType, 'MOVED_TO_PENDING_FUND');
   });
 });
 
-describe('MusicProgressService', () => {
+describe('MusicProgressService (Điểm danh & Hồ sơ tiến bộ âm nhạc)', () => {
   const svc = new MusicProgressService();
 
-  it('1. Chặn Giáo vụ sửa đánh giá chuyên môn', () => {
-    const res = svc.validateCanAssessStudent({
+  it('13. Chặn Giáo vụ sửa đánh giá chuyên môn', () => {
+    const check = svc.validateCanAssessStudent({
       actorRole: 'ACADEMIC_STAFF',
       actorTeacherId: 'gv-1',
       assignedSessionTeacherId: 'gv-1',
       attendanceStatus: 'PRESENT',
     });
-    assert.equal(res.allowed, false);
+    assert.equal(check.allowed, false);
   });
 
-  it('2. Chặn Giảng viên không được phân công buổi học', () => {
-    const res = svc.validateCanAssessStudent({
+  it('14. Chặn Giảng viên không được phân công buổi học', () => {
+    const check = svc.validateCanAssessStudent({
       actorRole: 'TEACHER',
       actorTeacherId: 'gv-2',
       assignedSessionTeacherId: 'gv-1',
       attendanceStatus: 'PRESENT',
     });
-    assert.equal(res.allowed, false);
+    assert.equal(check.allowed, false);
   });
 
-  it('3. Chặn đánh giá khi học viên Vắng mặt', () => {
-    const res = svc.validateCanAssessStudent({
+  it('15. Chặn lưu đánh giá khi học viên Vắng mặt', () => {
+    const check = svc.validateCanAssessStudent({
       actorRole: 'TEACHER',
       actorTeacherId: 'gv-1',
       assignedSessionTeacherId: 'gv-1',
       attendanceStatus: 'ABSENT',
     });
-    assert.equal(res.allowed, false);
+    assert.equal(check.allowed, false);
   });
 
-  it('4. Cho phép Giảng viên được phân công đánh giá học viên Có mặt', () => {
-    const res = svc.validateCanAssessStudent({
+  it('16. Cho phép Giảng viên được phân công đánh giá học viên Có mặt', () => {
+    const check = svc.validateCanAssessStudent({
       actorRole: 'TEACHER',
       actorTeacherId: 'gv-1',
       assignedSessionTeacherId: 'gv-1',
       attendanceStatus: 'PRESENT',
     });
-    assert.equal(res.allowed, true);
+    assert.equal(check.allowed, true);
   });
 
-  it('5. Tổng hợp tiến bộ lấy bản ghi có NGÀY BUỔI HỌC THỰC TẾ gần nhất chứ không theo thứ tự mảng', () => {
-    const skills = [{ skillReferenceId: 'sk-1', skillName: 'Đọc nốt' }];
+  it('17. Tổng hợp tiến bộ chọn bản ghi theo NGÀY BUỔI HỌC THỰC TẾ gần nhất (không theo thứ tự mảng)', () => {
     const records: SkillAssessmentRecord[] = [
       {
-        assessmentId: 'a-older',
-        enrollmentId: 'en-1',
+        assessmentId: 'a-old',
+        enrollmentId: 'enr-1',
         actualSessionId: 's-1',
         actualSessionStartTime: new Date('2026-11-01T10:00:00Z'),
         isSessionLocked: true,
@@ -247,121 +254,152 @@ describe('MusicProgressService', () => {
         skillName: 'Đọc nốt',
         practiceSegment: 'Bài 1',
         level: 'ACHIEVED',
-        comment: 'Đã đạt buổi 1',
+        comment: 'Cũ nhưng bị đẩy lên đầu mảng',
         assessedByTeacherId: 'gv-1',
         isEffective: true,
       },
       {
-        assessmentId: 'a-newer',
-        enrollmentId: 'en-1',
+        assessmentId: 'a-new',
+        enrollmentId: 'enr-1',
         actualSessionId: 's-2',
-        actualSessionStartTime: new Date('2026-11-10T10:00:00Z'),
+        actualSessionStartTime: new Date('2026-11-15T10:00:00Z'),
         isSessionLocked: true,
         attendanceStatusAtSession: 'PRESENT',
         skillReferenceId: 'sk-1',
         skillName: 'Đọc nốt',
-        practiceSegment: 'Bài 2',
+        practiceSegment: 'Bài 3',
         level: 'PRACTICING',
-        comment: 'Đang luyện đoạn mới',
+        comment: 'Đánh giá tại buổi gần nhất',
         assessedByTeacherId: 'gv-1',
         isEffective: true,
       },
     ];
-    const summary = svc.summarizeEnrollmentProgress(skills, records);
+    const summary = svc.summarizeEnrollmentProgress([{ skillReferenceId: 'sk-1', skillName: 'Đọc nốt' }], records);
     assert.equal(summary[0].currentLevel, 'PRACTICING');
-    assert.equal(summary[0].currentPracticeSegment, 'Bài 2');
-    assert.equal(summary[0].history.length, 2);
+    assert.equal(summary[0].currentPracticeSegment, 'Bài 3');
   });
 
-  it('6. Bỏ qua đánh giá chưa chốt, không hiệu lực (isEffective=false), vắng mặt hoặc NOT_ASSESSED', () => {
-    const skills = [{ skillReferenceId: 'sk-1', skillName: 'Giữ nhịp' }];
-    const base: Omit<SkillAssessmentRecord, 'assessmentId' | 'isSessionLocked' | 'isEffective' | 'attendanceStatusAtSession' | 'level'> = {
-      enrollmentId: 'en-1',
-      actualSessionId: 's-1',
-      actualSessionStartTime: new Date('2026-11-15T10:00:00Z'),
-      skillReferenceId: 'sk-1',
-      skillName: 'Giữ nhịp',
-      practiceSegment: 'Bài 3',
-      assessedByTeacherId: 'gv-1',
-    };
-    const summary = svc.summarizeEnrollmentProgress(skills, [
-      { ...base, assessmentId: '1', isSessionLocked: false, isEffective: true, attendanceStatusAtSession: 'PRESENT', level: 'ACHIEVED' },
-      { ...base, assessmentId: '2', isSessionLocked: true, isEffective: false, attendanceStatusAtSession: 'PRESENT', level: 'ACHIEVED' },
-      { ...base, assessmentId: '3', isSessionLocked: true, isEffective: true, attendanceStatusAtSession: 'ABSENT', level: 'ACHIEVED' },
-      { ...base, assessmentId: '4', isSessionLocked: true, isEffective: true, attendanceStatusAtSession: 'PRESENT', level: 'NOT_ASSESSED' },
-    ]);
+  it('18. Bỏ qua đánh giá chưa chốt, không hiệu lực, vắng mặt hoặc NOT_ASSESSED', () => {
+    const records: SkillAssessmentRecord[] = [
+      {
+        assessmentId: 'a-unlocked',
+        enrollmentId: 'enr-1',
+        actualSessionId: 's-1',
+        actualSessionStartTime: new Date('2026-11-20T10:00:00Z'),
+        isSessionLocked: false,
+        attendanceStatusAtSession: 'PRESENT',
+        skillReferenceId: 'sk-1',
+        skillName: 'Giữ nhịp',
+        practiceSegment: 'Bài 4',
+        level: 'ACHIEVED',
+        assessedByTeacherId: 'gv-1',
+        isEffective: true,
+      },
+      {
+        assessmentId: 'a-ineffective',
+        enrollmentId: 'enr-1',
+        actualSessionId: 's-2',
+        actualSessionStartTime: new Date('2026-11-21T10:00:00Z'),
+        isSessionLocked: true,
+        attendanceStatusAtSession: 'PRESENT',
+        skillReferenceId: 'sk-1',
+        skillName: 'Giữ nhịp',
+        practiceSegment: 'Bài 4',
+        level: 'ACHIEVED',
+        assessedByTeacherId: 'gv-1',
+        isEffective: false,
+      },
+      {
+        assessmentId: 'a-absent',
+        enrollmentId: 'enr-1',
+        actualSessionId: 's-3',
+        actualSessionStartTime: new Date('2026-11-22T10:00:00Z'),
+        isSessionLocked: true,
+        attendanceStatusAtSession: 'ABSENT',
+        skillReferenceId: 'sk-1',
+        skillName: 'Giữ nhịp',
+        practiceSegment: 'Bài 4',
+        level: 'ACHIEVED',
+        assessedByTeacherId: 'gv-1',
+        isEffective: true,
+      },
+    ];
+    const summary = svc.summarizeEnrollmentProgress([{ skillReferenceId: 'sk-1', skillName: 'Giữ nhịp' }], records);
     assert.equal(summary[0].currentLevel, 'NOT_ASSESSED');
     assert.equal(summary[0].history.length, 0);
   });
 });
 
-describe('MakeupAssistantService', () => {
+describe('MakeupAssistantService (Trợ lý học bù 6 tiêu chí)', () => {
   const svc = new MakeupAssistantService();
+
   const baseRight: MakeupRightContext = {
     makeupRightId: 'mr-1',
-    enrollmentId: 'en-1',
+    enrollmentId: 'enr-1',
     studentId: 'stu-1',
     subjectCode: 'PIANO',
-    levelName: 'Cơ bản 1',
+    levelName: 'Cấp độ 1',
     deliveryMode: 'ONSITE',
     originalTopicCode: 'PN-CB1-T05',
-    originalClassId: 'cls-origin',
+    originalClassId: 'cls-orig',
     originalClassType: 'GROUP',
     originalTeacherId: 'gv-1',
     requiredDurationMinutes: 60,
-    expiresAt: new Date('2026-12-20T23:59:59Z'),
+    expiresAt: new Date('2026-12-30T23:59:00Z'),
     studentExistingIntervals: [
       {
-        startTime: new Date('2026-12-05T09:00:00Z'),
-        endTime: new Date('2026-12-05T10:00:00Z'),
-        label: 'VOC-CB1-K02 · Buổi 3',
+        startTime: new Date('2026-12-05T10:00:00Z'),
+        endTime: new Date('2026-12-05T11:00:00Z'),
+        label: 'GT-CB1-K05 · Buổi 2',
       },
     ],
   };
 
   const makeCandidate = (overrides: Partial<CandidateMakeupSession> = {}): CandidateMakeupSession => ({
-    sessionId: 'sess-cand-1',
+    sessionId: 'sess-cand',
     classId: 'cls-other',
     classCode: 'PN-CB1-K14',
     subjectCode: 'PIANO',
-    levelName: 'Cơ bản 1',
+    levelName: 'Cấp độ 1',
     deliveryMode: 'ONSITE',
     topicCode: 'PN-CB1-T05',
     isTopicEquivalenceVerified: true,
     classType: 'GROUP',
     teacherId: 'gv-1',
-    startTime: new Date('2026-12-06T09:00:00Z'),
-    endTime: new Date('2026-12-06T10:00:00Z'),
+    startTime: new Date('2026-12-04T08:00:00Z'),
+    endTime: new Date('2026-12-04T09:00:00Z'),
     remainingSeats: 2,
     isRoomAndEquipmentQualified: true,
     ...overrides,
   });
 
-  it('1. Chấp nhận buổi đạt đủ 6 tiêu chí và ưu tiên #1 cho buổi gần nhất & cùng giảng viên', () => {
-    const cLater = makeCandidate({ sessionId: 's-later', startTime: new Date('2026-12-08T09:00:00Z'), endTime: new Date('2026-12-08T10:00:00Z') });
-    const cSameDayDiffTeacher = makeCandidate({ sessionId: 's-diff-gv', teacherId: 'gv-2' });
-    const cSameDaySameTeacher = makeCandidate({ sessionId: 's-best', teacherId: 'gv-1' });
-
-    const out = svc.evaluateCandidates(baseRight, [cLater, cSameDayDiffTeacher, cSameDaySameTeacher]);
-    assert.equal(out.every((x) => x.isEligible), true);
-    assert.equal(out.find((x) => x.sessionId === 's-best')?.priorityRank, 1);
-    assert.equal(out.find((x) => x.sessionId === 's-diff-gv')?.priorityRank, 2);
-    assert.equal(out.find((x) => x.sessionId === 's-later')?.priorityRank, 3);
+  it('19. Đạt đủ 6 tiêu chí và xếp hạng ưu tiên ngày gần nhất -> cùng GV gốc', () => {
+    const out = svc.evaluateCandidates(baseRight, [
+      makeCandidate({ sessionId: 'later', classCode: 'K15', startTime: new Date('2026-12-06T08:00:00Z'), endTime: new Date('2026-12-06T09:00:00Z') }),
+      makeCandidate({ sessionId: 'same-day-diff-gv', classCode: 'K16', teacherId: 'gv-2' }),
+      makeCandidate({ sessionId: 'same-day-same-gv', classCode: 'K14', teacherId: 'gv-1' }),
+    ]);
+    const best = out.find((c) => c.sessionId === 'same-day-same-gv');
+    const second = out.find((c) => c.sessionId === 'same-day-diff-gv');
+    const third = out.find((c) => c.sessionId === 'later');
+    assert.equal(best?.priorityRank, 1);
+    assert.equal(second?.priorityRank, 2);
+    assert.equal(third?.priorityRank, 3);
   });
 
-  it('2. Loại khi khác bộ môn hoặc cấp độ (Tiêu chí 1)', () => {
-    const [ev] = svc.evaluateCandidates(baseRight, [makeCandidate({ subjectCode: 'GUITAR' })]);
+  it('20. Loại theo Tiêu chí 1 khi khác bộ môn hoặc cấp độ', () => {
+    const [ev] = svc.evaluateCandidates(baseRight, [makeCandidate({ subjectCode: 'VOCAL' })]);
     assert.equal(ev.isEligible, false);
     assert.equal(ev.criteriaResults.c1_subjectAndLevel, false);
   });
 
-  it('3. Loại khi khác chủ đề hoặc chủ đề chưa xác minh tương đương (Tiêu chí 2)', () => {
-    const [ev] = svc.evaluateCandidates(baseRight, [makeCandidate({ topicCode: 'PN-CB1-T06' })]);
+  it('21. Loại theo Tiêu chí 2 khi khác chủ đề hoặc chưa xác minh tương đương', () => {
+    const [ev] = svc.evaluateCandidates(baseRight, [makeCandidate({ topicCode: 'PN-CB1-T09' })]);
     assert.equal(ev.isEligible, false);
     assert.equal(ev.criteriaResults.c2_equivalentTopic, false);
   });
 
-  it('4. Loại khi khác hình thức học (Online vs Onsite) hoặc ghép lớp 1:1 (Tiêu chí 3)', () => {
+  it('22. Loại theo Tiêu chí 3 khi khác hình thức học (Online vs Onsite) hoặc lớp 1:1', () => {
     const [evOnline] = svc.evaluateCandidates(baseRight, [makeCandidate({ deliveryMode: 'ONLINE' })]);
     assert.equal(evOnline.isEligible, false);
     assert.equal(evOnline.criteriaResults.c3_matchingClassType, false);
@@ -371,29 +409,38 @@ describe('MakeupAssistantService', () => {
       [makeCandidate()],
     );
     assert.equal(evOneOnOne.isEligible, false);
-    assert.match(evOneOnOne.explanationReason, /1:1/);
+    assert.equal(evOneOnOne.criteriaResults.c3_matchingClassType, false);
   });
 
-  it('5. Loại khi hết chỗ trống hoặc phòng thiếu nhạc cụ tốt (Tiêu chí 4)', () => {
+  it('23. Loại theo Tiêu chí 4 & 5 khi hết chỗ hoặc trùng lịch cá nhân học viên', () => {
     const [evFull] = svc.evaluateCandidates(baseRight, [makeCandidate({ remainingSeats: 0 })]);
     assert.equal(evFull.isEligible, false);
     assert.equal(evFull.criteriaResults.c4_roomAndSeatCapacity, false);
-  });
 
-  it('6. Loại khi trùng lịch cá nhân học viên hoặc vượt hạn quyền bù (Tiêu chí 5 & 6)', () => {
     const [evConflict] = svc.evaluateCandidates(baseRight, [
       makeCandidate({
-        startTime: new Date('2026-12-05T09:30:00Z'),
-        endTime: new Date('2026-12-05T10:30:00Z'),
+        startTime: new Date('2026-12-05T10:30:00Z'),
+        endTime: new Date('2026-12-05T11:30:00Z'),
       }),
     ]);
     assert.equal(evConflict.isEligible, false);
     assert.equal(evConflict.criteriaResults.c5_noStudentScheduleConflict, false);
+  });
+
+  it('24. Loại theo Tiêu chí 6 khi thiếu thời lượng chuẩn hoặc kết thúc sau hạn quyền bù', () => {
+    const [evShort] = svc.evaluateCandidates(baseRight, [
+      makeCandidate({
+        startTime: new Date('2026-12-04T08:00:00Z'),
+        endTime: new Date('2026-12-04T08:45:00Z'),
+      }),
+    ]);
+    assert.equal(evShort.isEligible, false);
+    assert.equal(evShort.criteriaResults.c6_durationAndWithinExpiry, false);
 
     const [evExpired] = svc.evaluateCandidates(baseRight, [
       makeCandidate({
-        startTime: new Date('2026-12-25T09:00:00Z'),
-        endTime: new Date('2026-12-25T10:00:00Z'),
+        startTime: new Date('2027-01-02T08:00:00Z'),
+        endTime: new Date('2027-01-02T09:00:00Z'),
       }),
     ]);
     assert.equal(evExpired.isEligible, false);

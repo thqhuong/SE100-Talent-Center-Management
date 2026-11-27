@@ -42,6 +42,15 @@ export function StudentsPage({ user }: { user: User }) {
   const [relationship, setRelationship] = useState('Phụ huynh');
   const [addErr, setAddErr] = useState('');
 
+  // Edit Student Modal
+  const [editStudent, setEditStudent] = useState<Record<string, unknown> | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editContactName, setEditContactName] = useState('');
+  const [editPhoneNumber, setEditPhoneNumber] = useState('');
+  const [editRelationship, setEditRelationship] = useState('Phụ huynh');
+  const [editNotes, setEditNotes] = useState('');
+  const [editErr, setEditErr] = useState('');
+
   // One-Touch Enrollment + Tuition Modal
   const [enrollOpen, setEnrollOpen] = useState(searchParams.get('enroll') === '1');
   const [selStudentId, setSelStudentId] = useState('');
@@ -61,15 +70,6 @@ export function StudentsPage({ user }: { user: User }) {
     message: string;
   } | null>(null);
   const [provisionErr, setProvisionErr] = useState('');
-
-  // Edit Student Modal
-  const [editStudent, setEditStudent] = useState<Record<string, unknown> | null>(null);
-  const [editFullName, setEditFullName] = useState('');
-  const [editContactName, setEditContactName] = useState('');
-  const [editPhone, setEditPhone] = useState('');
-  const [editRel, setEditRel] = useState('Phụ huynh');
-  const [editNotes, setEditNotes] = useState('');
-  const [editErr, setEditErr] = useState('');
 
   const studentsQuery = useQuery({ queryKey: ['students', q], queryFn: () => api.students(q) });
   const classesQuery = useQuery({ queryKey: ['classes'], queryFn: () => api.classes() });
@@ -114,6 +114,36 @@ export function StudentsPage({ user }: { user: User }) {
     },
     onError: (err) => setAddErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể tạo hồ sơ.'),
   });
+
+  const updateStudentMutation = useMutation({
+    mutationFn: () =>
+      api.updateStudent(String(editStudent!.id), {
+        fullName: editFullName,
+        contactName: editContactName,
+        phoneNumber: editPhoneNumber,
+        relationship: editRelationship,
+        learningNotes: editNotes,
+      }),
+    onSuccess: (res) => {
+      setEditStudent(null);
+      setEditErr('');
+      void qc.invalidateQueries({ queryKey: ['students'] });
+      toast({ message: res.message || 'Đã cập nhật hồ sơ học viên.' });
+    },
+    onError: (err) =>
+      setEditErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật hồ sơ học viên.'),
+  });
+
+  function openEditStudentModal(st: Record<string, unknown>) {
+    const contact = st.primaryContact as Record<string, unknown> | null;
+    setEditErr('');
+    setEditStudent(st);
+    setEditFullName(String(st.fullName ?? ''));
+    setEditContactName(contact ? String(contact.fullName ?? '') : '');
+    setEditPhoneNumber(contact ? String(contact.phoneNumber ?? '') : '');
+    setEditRelationship(contact ? String(contact.relationship ?? 'Phụ huynh') : 'Phụ huynh');
+    setEditNotes(String(st.learningNotes ?? ''));
+  }
 
   const confirmEnrollMutation = useMutation({
     mutationFn: () =>
@@ -171,25 +201,6 @@ export function StudentsPage({ user }: { user: User }) {
     onError: (err) => {
       setProvisionErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cấp tài khoản học viên lúc này.');
     },
-  });
-
-  const updateStudentMutation = useMutation({
-    mutationFn: () =>
-      api.updateStudent(String(editStudent!.id), {
-        fullName: editFullName,
-        contactName: editContactName,
-        phoneNumber: editPhone,
-        relationship: editRel,
-        learningNotes: editNotes,
-      }),
-    onSuccess: (res) => {
-      setEditStudent(null);
-      setEditErr('');
-      void qc.invalidateQueries({ queryKey: ['students'] });
-      toast({ message: 'Cập nhật hồ sơ học viên thành công.', description: res.message });
-    },
-    onError: (err) =>
-      setEditErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật hồ sơ học viên.'),
   });
 
   const students = studentsQuery.data ?? [];
@@ -342,15 +353,7 @@ export function StudentsPage({ user }: { user: User }) {
                             <button
                               type="button"
                               className="hm-btn hm-btn-secondary hm-btn-sm"
-                              onClick={() => {
-                                setEditErr('');
-                                setEditStudent(st);
-                                setEditFullName(String(st.fullName ?? ''));
-                                setEditContactName(contact ? String(contact.fullName ?? '') : String(st.fullName ?? ''));
-                                setEditPhone(contact ? String(contact.phoneNumber ?? '') : '');
-                                setEditRel(contact ? String(contact.relationship ?? 'Phụ huynh') : 'Phụ huynh');
-                                setEditNotes(String(st.learningNotes ?? ''));
-                              }}
+                              onClick={() => openEditStudentModal(st)}
                             >
                               <EditIcon size={13} />
                               Sửa
@@ -505,6 +508,59 @@ export function StudentsPage({ user }: { user: User }) {
             <Button onClick={() => setAddOpen(false)}>Đóng</Button>
             <Button type="primary" loading={addStudentMutation.isPending} onClick={() => addStudentMutation.mutate()}>
               Lưu hồ sơ
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Edit Student Modal */}
+      <Modal
+        open={Boolean(editStudent)}
+        onCancel={() => {
+          setEditStudent(null);
+          setEditErr('');
+        }}
+        footer={null}
+        title="Cập nhật hồ sơ học viên"
+      >
+        <div style={{ display: 'grid', gap: 12, paddingTop: 8 }}>
+          <div>
+            <label htmlFor="es-fullname" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+              Họ tên học viên *
+            </label>
+            <Input id="es-fullname" value={editFullName} onChange={(e) => setEditFullName(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="es-contact" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+              Người đại diện / Phụ huynh
+            </label>
+            <Input id="es-contact" value={editContactName} onChange={(e) => setEditContactName(e.target.value)} />
+          </div>
+          <div className="hm-grid-2">
+            <div>
+              <label htmlFor="es-phone" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                Số điện thoại *
+              </label>
+              <Input id="es-phone" value={editPhoneNumber} onChange={(e) => setEditPhoneNumber(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="es-rel" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                Quan hệ
+              </label>
+              <Input id="es-rel" value={editRelationship} onChange={(e) => setEditRelationship(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="es-notes" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+              Ghi chú học tập
+            </label>
+            <Input.TextArea id="es-notes" rows={2} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+          </div>
+          {editErr && <NoticeBanner tone="coral">{editErr}</NoticeBanner>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button onClick={() => setEditStudent(null)}>Đóng</Button>
+            <Button type="primary" loading={updateStudentMutation.isPending} onClick={() => updateStudentMutation.mutate()}>
+              Lưu cập nhật
             </Button>
           </div>
         </div>
@@ -692,61 +748,6 @@ export function StudentsPage({ user }: { user: User }) {
                   Mật khẩu tạm: <strong>{provisionResult.password}</strong>
                 </div>
               )}
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* Edit Student Modal */}
-      <Modal
-        open={Boolean(editStudent)}
-        onCancel={() => {
-          setEditStudent(null);
-          setEditErr('');
-        }}
-        footer={null}
-        title="Chỉnh sửa hồ sơ học viên"
-      >
-        {editStudent && (
-          <div style={{ display: 'grid', gap: 12, paddingTop: 8 }}>
-            <div>
-              <label htmlFor="es-fullname" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                Họ tên học viên *
-              </label>
-              <Input id="es-fullname" value={editFullName} onChange={(e) => setEditFullName(e.target.value)} />
-            </div>
-            <div>
-              <label htmlFor="es-contact" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                Người đại diện / Phụ huynh
-              </label>
-              <Input id="es-contact" value={editContactName} onChange={(e) => setEditContactName(e.target.value)} />
-            </div>
-            <div className="hm-grid-2">
-              <div>
-                <label htmlFor="es-phone" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                  Số điện thoại *
-                </label>
-                <Input id="es-phone" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
-              </div>
-              <div>
-                <label htmlFor="es-rel" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                  Quan hệ
-                </label>
-                <Input id="es-rel" value={editRel} onChange={(e) => setEditRel(e.target.value)} />
-              </div>
-            </div>
-            <div>
-              <label htmlFor="es-notes" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                Ghi chú học tập
-              </label>
-              <Input.TextArea id="es-notes" rows={2} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
-            </div>
-            {editErr && <NoticeBanner tone="coral">{editErr}</NoticeBanner>}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <Button onClick={() => setEditStudent(null)}>Đóng</Button>
-              <Button type="primary" loading={updateStudentMutation.isPending} onClick={() => updateStudentMutation.mutate()}>
-                Lưu thay đổi
-              </Button>
             </div>
           </div>
         )}
