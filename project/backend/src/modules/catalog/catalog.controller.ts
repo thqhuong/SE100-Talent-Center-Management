@@ -514,7 +514,8 @@ export class CatalogController {
 
   @Get('rooms')
   async listRooms(@Req() req: Request) {
-    await this.auth.actor(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']);
     const now = new Date();
     const rooms = await this.db.room.findMany({
       orderBy: { roomCode: 'asc' },
@@ -740,5 +741,78 @@ export class CatalogController {
     );
 
     return { equipment: updated, affectedSessionsCount };
+  }
+
+  @Post('rooms')
+  async createRoom(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER']);
+
+    const roomCode = typeof body.roomCode === 'string' ? body.roomCode.trim().toUpperCase() : '';
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const maxHumanCapacity = Math.max(1, Math.min(30, Math.floor(Number(body.maxHumanCapacity ?? 5) || 5)));
+    const bufferMinutes = Math.max(0, Math.min(60, Math.floor(Number(body.bufferMinutes ?? 10) || 10)));
+    const subjectId = typeof body.subjectId === 'string' && body.subjectId ? body.subjectId : '';
+    const equipmentName = typeof body.equipmentName === 'string' ? body.equipmentName.trim() : '';
+    const totalQuantity = Math.max(1, Math.floor(Number(body.totalQuantity ?? maxHumanCapacity) || maxHumanCapacity));
+    const goodQuantity = Math.max(0, Math.min(totalQuantity, Math.floor(Number(body.goodQuantity ?? totalQuantity))));
+    const isIndividualUnit = body.isIndividualUnit !== undefined ? Boolean(body.isIndividualUnit) : true;
+
+    if (!roomCode || !name) {
+      throw new BadRequestException('Cần nhập mã phòng và tên phòng học.');
+    }
+    const existing = await this.db.room.findUnique({ where: { roomCode } });
+    if (existing) {
+      throw new BadRequestException(`Mã phòng ${roomCode} đã tồn tại.`);
+    }
+
+    const created = await this.db.$transaction(async (tx) => {
+      const room = await tx.room.create({
+        data: { roomCode, name, maxHumanCapacity, bufferMinutes, maintenanceStatus: 'READY', isActive: true },
+      });
+      if (subjectId && equipmentName) {
+        await tx.roomEquipment.create({
+          data: {
+            roomId: room.id,
+            subjectId,
+            equipmentName,
+            totalQuantity,
+            goodQuantity,
+            isIndividualUnit,
+          },
+        });
+      }
+      await writeAudit(tx, actor, 'CREATE_ROOM', 'Room', room.id, `Thêm phòng đàn mới ${room.roomCode} (${room.name})`);
+      return room;
+    });
+
+    return { room: created, message: `Đã tạo phòng ${created.roomCode}.` };
+  }
+
+  @Post('rooms/:roomId/equipments')
+  async addEquipment(@Param('roomId') roomId: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER']);
+
+    const room = await this.db.room.findUnique({ where: { id: roomId } });
+    if (!room) throw new NotFoundException('Không tìm thấy phòng học.');
+
+    const subjectId = typeof body.subjectId === 'string' ? body.subjectId : '';
+    const equipmentName = typeof body.equipmentName === 'string' ? body.equipmentName.trim() : '';
+    const totalQuantity = Math.max(1, Math.floor(Number(body.totalQuantity ?? 1) || 1));
+    const goodQuantity = Math.max(0, Math.min(totalQuantity, Math.floor(Number(body.goodQuantity ?? totalQuantity))));
+    const isIndividualUnit = body.isIndividualUnit !== undefined ? Boolean(body.isIndividualUnit) : true;
+
+    if (!subjectId || !equipmentName) {
+      throw new BadRequestException('Cần chọn bộ môn và tên thiết bị / nhạc cụ.');
+    }
+
+    const eq = await this.db.roomEquipment.create({
+      data: { roomId, subjectId, equipmentName, totalQuantity, goodQuantity, isIndividualUnit },
+    });
+    await writeAudit(this.db, actor, 'ADD_ROOM_EQUIPMENT', 'RoomEquipment', eq.id, `Bổ sung ${eq.equipmentName} vào phòng ${room.roomCode}`);
+    return { equipment: eq, message: `Đã thêm thiết bị ${eq.equipmentName} vào phòng ${room.roomCode}.` };
   }
 }

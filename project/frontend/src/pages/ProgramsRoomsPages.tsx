@@ -421,10 +421,24 @@ export function RoomsPage({ user }: { user: User }) {
   const toast = useToast();
   const isManager = user.role === 'MANAGER';
   const roomsQuery = useQuery({ queryKey: ['rooms'], queryFn: () => api.rooms() });
+  const catalogQuery = useQuery({ queryKey: ['catalog-overview'], queryFn: () => api.catalogOverview() });
 
   const [selectedRoomId, setSelectedRoomId] = useState<string>('');
   const [editEq, setEditEq] = useState<{ roomId: string; eq: Record<string, unknown> } | null>(null);
   const [goodQty, setGoodQty] = useState(0);
+  const [createRoomOpen, setCreateRoomOpen] = useState(false);
+  const [newRoomCode, setNewRoomCode] = useState('');
+  const [newRoomName, setNewRoomName] = useState('');
+  const [newRoomCap, setNewRoomCap] = useState(5);
+  const [newRoomBuf, setNewRoomBuf] = useState(10);
+  const [newRoomSubjId, setNewRoomSubjId] = useState('');
+  const [newRoomEqName, setNewRoomEqName] = useState('');
+  const [newRoomEqQty, setNewRoomEqQty] = useState(5);
+  const [addEqRoom, setAddEqRoom] = useState<Record<string, unknown> | null>(null);
+  const [addEqSubjId, setAddEqSubjId] = useState('');
+  const [addEqName, setAddEqName] = useState('');
+  const [addEqTotal, setAddEqTotal] = useState(5);
+  const [addEqIndividual, setAddEqIndividual] = useState(true);
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'peach' | 'coral'; text: string } | null>(null);
 
   const toggleStatusMut = useMutation({
@@ -508,6 +522,56 @@ export function RoomsPage({ user }: { user: User }) {
     onError: (err) => setFeedback({ tone: 'peach', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật thiết bị.' }),
   });
 
+  const subjects = catalogQuery.data?.subjects ?? [];
+
+  const createRoomMut = useMutation({
+    mutationFn: () => {
+      const subj = subjects.find((s) => s.id === newRoomSubjId);
+      return api.createRoom({
+        roomCode: newRoomCode,
+        name: newRoomName,
+        maxHumanCapacity: newRoomCap,
+        bufferMinutes: newRoomBuf,
+        subjectId: newRoomSubjId || undefined,
+        equipmentName: newRoomEqName || undefined,
+        totalQuantity: newRoomEqQty,
+        goodQuantity: newRoomEqQty,
+        isIndividualUnit: subj ? subj.requiresIndividualInstrument : true,
+      });
+    },
+    onSuccess: (res) => {
+      setCreateRoomOpen(false);
+      setNewRoomCode('');
+      setNewRoomName('');
+      setNewRoomEqName('');
+      setFeedback({ tone: 'mint', text: res.message });
+      void qc.invalidateQueries({ queryKey: ['rooms'] });
+      toast({ message: 'Tạo phòng đàn mới thành công.', description: res.message });
+    },
+    onError: (err) =>
+      setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể tạo phòng mới.' }),
+  });
+
+  const addEqMut = useMutation({
+    mutationFn: () =>
+      api.addRoomEquipment(String(addEqRoom!.id), {
+        subjectId: addEqSubjId,
+        equipmentName: addEqName,
+        totalQuantity: addEqTotal,
+        goodQuantity: addEqTotal,
+        isIndividualUnit: addEqIndividual,
+      }),
+    onSuccess: (res) => {
+      setAddEqRoom(null);
+      setAddEqName('');
+      setFeedback({ tone: 'mint', text: res.message });
+      void qc.invalidateQueries({ queryKey: ['rooms'] });
+      toast({ message: 'Thêm thiết bị thành công.', description: res.message });
+    },
+    onError: (err) =>
+      setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể thêm thiết bị.' }),
+  });
+
   const rooms = (roomsQuery.data ?? []) as Array<Record<string, unknown>>;
   const activeRoom = rooms.find((r) => r.id === selectedRoomId) ?? rooms[0] ?? null;
 
@@ -516,6 +580,21 @@ export function RoomsPage({ user }: { user: User }) {
       <PageHeader
         title="Phòng đàn, Sức chứa & Thiết bị"
         subtitle="Sức chứa nhạc cụ cá nhân = min(Trần lớp, Phòng, Đàn tốt). Thanh nhạc tính theo người & hệ thống âm thanh."
+        actions={
+          isManager && (
+            <button
+              type="button"
+              className="hm-btn hm-btn-primary"
+              onClick={() => {
+                if (!newRoomSubjId && subjects[0]) setNewRoomSubjId(subjects[0].id);
+                setCreateRoomOpen(true);
+              }}
+            >
+              <PlusIcon />
+              Thêm phòng đàn
+            </button>
+          )
+        }
       />
 
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
@@ -570,6 +649,21 @@ export function RoomsPage({ user }: { user: User }) {
               <Link to={`/app/rooms/${String(activeRoom.id)}`} className="hm-btn hm-btn-secondary hm-btn-sm">
                 Xem chi tiết phòng →
               </Link>
+              {isManager && (
+                <button
+                  type="button"
+                  className="hm-btn hm-btn-secondary hm-btn-sm"
+                  onClick={() => {
+                    setAddEqRoom(activeRoom);
+                    if (!addEqSubjId && subjects[0]) {
+                      setAddEqSubjId(subjects[0].id);
+                      setAddEqIndividual(subjects[0].requiresIndividualInstrument);
+                    }
+                  }}
+                >
+                  <PlusIcon size={14} /> Thêm thiết bị
+                </button>
+              )}
               {isManager && (
                 <Select
                   aria-label="Trạng thái phòng đàn"
@@ -672,6 +766,93 @@ export function RoomsPage({ user }: { user: User }) {
               <Button onClick={() => setEditEq(null)}>Hủy</Button>
               <Button type="primary" loading={updateEqMut.isPending} onClick={() => updateEqMut.mutate()}>
                 Lưu cập nhật
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={createRoomOpen} onCancel={() => setCreateRoomOpen(false)} footer={null} title="Thêm phòng học mới">
+        <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+          <div className="hm-grid-2">
+            <div>
+              <label htmlFor="nr-code" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Mã phòng *</label>
+              <Input id="nr-code" placeholder="VD: P-204" value={newRoomCode} onChange={(e) => setNewRoomCode(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="nr-name" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Tên phòng *</label>
+              <Input id="nr-name" placeholder="VD: Phòng Piano 204" value={newRoomName} onChange={(e) => setNewRoomName(e.target.value)} />
+            </div>
+          </div>
+          <div className="hm-grid-2">
+            <div>
+              <label htmlFor="nr-cap" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Sức chứa người</label>
+              <InputNumber id="nr-cap" min={1} max={30} value={newRoomCap} onChange={(v) => setNewRoomCap(Number(v ?? 5))} style={{ width: '100%' }} />
+            </div>
+            <div>
+              <label htmlFor="nr-buf" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Khoảng đệm (phút)</label>
+              <InputNumber id="nr-buf" min={0} max={60} value={newRoomBuf} onChange={(v) => setNewRoomBuf(Number(v ?? 10))} style={{ width: '100%' }} />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="nr-subj" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Bộ môn thiết bị chính (tùy chọn)</label>
+            <Select
+              id="nr-subj"
+              style={{ width: '100%' }}
+              value={newRoomSubjId || undefined}
+              onChange={setNewRoomSubjId}
+              options={subjects.map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))}
+            />
+          </div>
+          <div className="hm-grid-2">
+            <div>
+              <label htmlFor="nr-eqname" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Tên thiết bị ban đầu</label>
+              <Input id="nr-eqname" placeholder="VD: Đàn Piano điện Roland" value={newRoomEqName} onChange={(e) => setNewRoomEqName(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="nr-eqqty" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số lượng thiết bị</label>
+              <InputNumber id="nr-eqqty" min={1} max={30} value={newRoomEqQty} onChange={(v) => setNewRoomEqQty(Number(v ?? 5))} style={{ width: '100%' }} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button onClick={() => setCreateRoomOpen(false)}>Đóng</Button>
+            <Button type="primary" loading={createRoomMut.isPending} onClick={() => createRoomMut.mutate()}>
+              Tạo phòng đàn
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(addEqRoom)} onCancel={() => setAddEqRoom(null)} footer={null} title="Thêm thiết bị / nhạc cụ vào phòng">
+        {addEqRoom && (
+          <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+            <div>Phòng: <strong>{String(addEqRoom.roomCode)} · {String(addEqRoom.name)}</strong></div>
+            <div>
+              <label htmlFor="ae-subj" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Bộ môn *</label>
+              <Select
+                id="ae-subj"
+                style={{ width: '100%' }}
+                value={addEqSubjId || undefined}
+                onChange={(val) => {
+                  setAddEqSubjId(val);
+                  const found = subjects.find((s) => s.id === val);
+                  if (found) setAddEqIndividual(found.requiresIndividualInstrument);
+                }}
+                options={subjects.map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))}
+              />
+            </div>
+            <div>
+              <label htmlFor="ae-name" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Tên thiết bị / nhạc cụ *</label>
+              <Input id="ae-name" placeholder="VD: Đàn Piano Yamaha U1" value={addEqName} onChange={(e) => setAddEqName(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="ae-qty" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Số lượng ban đầu</label>
+              <InputNumber id="ae-qty" min={1} max={30} value={addEqTotal} onChange={(v) => setAddEqTotal(Number(v ?? 1))} style={{ width: '100%' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setAddEqRoom(null)}>Đóng</Button>
+              <Button type="primary" loading={addEqMut.isPending} onClick={() => addEqMut.mutate()}>
+                Lưu thiết bị
               </Button>
             </div>
           </div>

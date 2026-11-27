@@ -14,8 +14,14 @@ export class AuthController {
   }
   @Get('me')
   async me(@Req() req: Request) {
-    const {id,name,email,role} = await this.auth.actor(req);
-    return {user:{id,name,email,role}};
+    const {id,name,email,role,mustChangePassword} = await this.auth.actor(req);
+    return {user:{id,name,email,role,mustChangePassword}};
+  }
+  @Post('change-password') @HttpCode(200) @UseGuards(ThrottlerGuard) @Throttle({ default: {limit:15, ttl:60_000} })
+  changePassword(@Body() body: unknown, @Req() req: Request) {
+    requireSameOrigin(req);
+    if (!req.is('application/json')) throw new UnsupportedMediaTypeException('Cần gửi dữ liệu JSON.');
+    return this.auth.changePassword(body, req);
   }
   @Post('logout') @HttpCode(204)
   logout(@Req() req: Request, @Res({passthrough:true}) res: Response) {

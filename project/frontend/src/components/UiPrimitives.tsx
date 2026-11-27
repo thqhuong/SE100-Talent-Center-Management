@@ -109,6 +109,8 @@ const APPROVAL_TYPE_LABELS: Record<string, string> = {
   POST_LOCK_ASSESSMENT_EDIT: 'Đề nghị sửa đánh giá tiến bộ sau chốt',
   PENDING_FUND_REFUND: 'Đề nghị hoàn trả tiền chờ xử lý',
   UNDER_MIN_CAPACITY_CLASS: 'Đề nghị mở lớp dưới sĩ số tối thiểu',
+  LATE_LEAVE_MAKEUP_EXCEPTION: 'Đề nghị duyệt ngoại lệ báo nghỉ muộn',
+  MAKEUP_EXPIRY_EXTENSION: 'Đề nghị gia hạn quyền học bù',
 };
 
 export function approvalTypeLabel(kind?: string): string {
@@ -124,6 +126,11 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   CREATE_PROGRAM: 'Thêm chương trình',
   ADD_PROGRAM_TOPIC: 'Thêm chủ đề giáo trình',
   ADD_SKILL_REFERENCE: 'Thêm kỹ năng tham chiếu',
+  UPDATE_SKILL_REFERENCE: 'Cập nhật kỹ năng tham chiếu',
+  DELETE_SKILL_REFERENCE: 'Xóa / ẩn kỹ năng tham chiếu',
+  RESTORE_SKILL_REFERENCE: 'Khôi phục kỹ năng tham chiếu',
+  CREATE_ROOM: 'Thêm phòng đàn mới',
+  ADD_ROOM_EQUIPMENT: 'Thêm thiết bị phòng đàn',
   UPDATE_ROOM: 'Cập nhật phòng đàn',
   UPDATE_ROOM_EQUIPMENT: 'Cập nhật thiết bị',
   CREATE_CLASS: 'Mở lớp & sinh lịch',
@@ -133,6 +140,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   ADJUST_SESSION: 'Điều chỉnh buổi học',
   POSTPONE_REPLACE_SESSION: 'Hoãn & bù buổi học',
   CREATE_STUDENT: 'Tạo hồ sơ học viên',
+  UPDATE_STUDENT: 'Cập nhật hồ sơ học viên',
   ADD_WAITLIST: 'Thêm danh sách chờ',
   ENROLLMENT_TO_PENDING_FUND: 'Chuyển tiền chờ xử lý',
   CONFIRM_ENROLLMENT_AND_RECEIPT: 'Ghi danh & thu học phí',
@@ -145,8 +153,12 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   CREATE_STAFF_ACCOUNT: 'Cấp tài khoản nhân sự',
   PROVISION_STUDENT_ACCOUNT: 'Cấp tài khoản học viên',
   TOGGLE_ACCOUNT_STATUS: 'Đổi trạng thái tài khoản',
+  CHANGE_PASSWORD: 'Đổi mật khẩu tài khoản',
   RECORD_LEAVE_REQUEST: 'Tiếp nhận báo nghỉ',
+  REQUEST_LATE_LEAVE_EXCEPTION: 'Trình ngoại lệ báo nghỉ muộn',
+  REQUEST_MAKEUP_EXPIRY_EXTENSION: 'Trình gia hạn quyền bù',
   CONFIRM_MAKEUP_BOOKING: 'Xếp lịch học bù',
+  RELEASE_MAKEUP_BOOKING: 'Hủy lịch học bù',
   CREATE_PRIVATE_MAKEUP_SESSION: 'Tạo buổi bù 1:1',
 };
 

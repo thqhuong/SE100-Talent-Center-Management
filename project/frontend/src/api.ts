@@ -8,6 +8,7 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  mustChangePassword?: boolean;
 }
 
 export interface ProgramTopicItem {
@@ -222,6 +223,12 @@ export const api = {
   logout() {
     return request<void>('/auth/logout', { method: 'POST' });
   },
+  changePassword(payload: { currentPassword: string; newPassword: string }) {
+    return request<{ changed: boolean; mustChangePassword: boolean; message: string }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 
   // Personal & Student Portal
   schedule(signal?: AbortSignal) {
@@ -326,6 +333,18 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+  },
+  createRoom(payload: Record<string, unknown>) {
+    return request<{ room: Record<string, unknown>; message: string }>('/rooms', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  addRoomEquipment(roomId: string, payload: Record<string, unknown>) {
+    return request<{ equipment: Record<string, unknown>; message: string }>(
+      `/rooms/${encodeURIComponent(roomId)}/equipments`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    );
   },
 
   // Classes & Schedule
@@ -432,6 +451,12 @@ export const api = {
   createStudent(payload: Record<string, unknown>) {
     return request<{ student: Record<string, unknown> }>('/students', { method: 'POST', body: JSON.stringify(payload) });
   },
+  updateStudent(id: string, payload: Record<string, unknown>) {
+    return request<{ student: Record<string, unknown>; message: string }>(`/students/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
   deleteStudent(id: string) {
     return request<{ deleted: boolean; id: string }>(`/students/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
@@ -535,6 +560,24 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+  requestLateLeaveException(leaveId: string, reason: string) {
+    return request<{ approval: Record<string, unknown>; message: string }>(
+      `/leave-requests/${encodeURIComponent(leaveId)}/request-exception`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+    );
+  },
+  requestMakeupExpiryExtension(rightId: string, payload: { extensionDays?: number; reason: string }) {
+    return request<{ approval: Record<string, unknown>; message: string }>(
+      `/makeup-rights/${encodeURIComponent(rightId)}/request-extension`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    );
+  },
+  releaseMakeupBooking(rightId: string, reason?: string) {
+    return request<{ makeupRight: Record<string, unknown>; message: string }>(
+      `/makeup-rights/${encodeURIComponent(rightId)}/release-booking`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+    );
   },
 
   // Governance

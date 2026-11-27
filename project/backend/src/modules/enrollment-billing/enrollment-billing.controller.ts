@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   Inject,
@@ -149,6 +150,22 @@ export class EnrollmentBillingController {
       },
     });
     if (!s) throw new NotFoundException('Không tìm thấy hồ sơ học viên.');
+
+    if (actor.role === 'TEACHER') {
+      const hasAccess = await this.db.classSession.findFirst({
+        where: {
+          assignedTeacherId: actor.staffId!,
+          OR: [
+            { courseClass: { enrollments: { some: { studentId } } } },
+            { makeupBookings: { some: { makeupRight: { enrollment: { studentId } } } } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!hasAccess) {
+        throw new ForbiddenException('Giảng viên chỉ xem được hồ sơ học viên thuộc lớp mình phụ trách.');
+      }
+    }
 
     const isFinanceVisible = actor.role === 'MANAGER' || actor.role === 'ACADEMIC_STAFF';
 
@@ -310,6 +327,78 @@ export class EnrollmentBillingController {
     });
 
     return { student: created };
+  }
+
+  @Patch('students/:id')
+  async updateStudent(@Param('id') studentId: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
+
+    const existing = await this.db.student.findUnique({
+      where: { id: studentId },
+      include: { contacts: { orderBy: { isPrimary: 'desc' }, take: 1, include: { contactPerson: true } } },
+    });
+    if (!existing) throw new NotFoundException('Không tìm thấy hồ sơ học viên.');
+
+    const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : existing.fullName;
+    const phoneNumber =
+      typeof body.phoneNumber === 'string' ? body.phoneNumber.trim() : existing.contacts[0]?.contactPerson.phoneNumber ?? '';
+    const contactName =
+      typeof body.contactName === 'string'
+        ? body.contactName.trim()
+        : existing.contacts[0]?.contactPerson.fullName ?? fullName;
+    const relationship =
+      typeof body.relationship === 'string' ? body.relationship.trim() : existing.contacts[0]?.relationship ?? 'Phụ huynh';
+    const learningNotes =
+      body.learningNotes !== undefined
+        ? (typeof body.learningNotes === 'string' ? body.learningNotes.trim() || null : null)
+        : existing.learningNotes;
+    const email =
+      body.email !== undefined
+        ? (typeof body.email === 'string' && body.email.trim() ? body.email.trim().toLowerCase() : null)
+        : existing.contacts[0]?.contactPerson.email ?? null;
+    const dobRaw = body.dateOfBirth !== undefined ? (typeof body.dateOfBirth === 'string' && body.dateOfBirth ? body.dateOfBirth : null) : undefined;
+
+    if (fullName.length < 2) {
+      throw new BadRequestException('Họ tên học viên cần tối thiểu 2 ký tự.');
+    }
+    if (phoneNumber && phoneNumber.length < 8) {
+      throw new BadRequestException('Số điện thoại liên hệ không hợp lệ.');
+    }
+
+    const updated = await this.db.$transaction(async (tx) => {
+      const student = await tx.student.update({
+        where: { id: studentId },
+        data: {
+          fullName,
+          learningNotes,
+          ...(dobRaw !== undefined ? { dateOfBirth: dobRaw ? new Date(dobRaw) : null } : {}),
+        },
+      });
+      const primaryLink = existing.contacts[0];
+      if (primaryLink) {
+        await tx.contactPerson.update({
+          where: { id: primaryLink.contactPersonId },
+          data: { fullName: contactName || fullName, phoneNumber, email },
+        });
+        await tx.studentContact.update({
+          where: { id: primaryLink.id },
+          data: { relationship: relationship || 'Phụ huynh' },
+        });
+      } else if (phoneNumber) {
+        const cp = await tx.contactPerson.create({
+          data: { fullName: contactName || fullName, phoneNumber, email },
+        });
+        await tx.studentContact.create({
+          data: { studentId, contactPersonId: cp.id, relationship: relationship || 'Phụ huynh', isPrimary: true },
+        });
+      }
+      await writeAudit(tx, actor, 'UPDATE_STUDENT', 'Student', student.id, `Cập nhật hồ sơ học viên ${student.fullName} (${student.studentCode})`);
+      return student;
+    });
+
+    return { student: updated, message: 'Đã cập nhật hồ sơ học viên.' };
   }
 
   @Delete('students/:id')
@@ -665,10 +754,8 @@ export class EnrollmentBillingController {
         return { httpStatus: 409, payload: outcome };
       }
 
-      const receiptSeq = (await tx.receipt.count()) + 1;
-      const receiptCode = `PT-2026-${String(receiptSeq).padStart(4, '0')}`;
-
       if (outcome.outcomeType === 'MOVED_TO_PENDING_FUND') {
+        const receiptCode = await this.rules.nextSequentialCode(tx, 'PT');
         const receipt = await tx.receipt.create({
           data: {
             receiptCode,
@@ -717,8 +804,8 @@ export class EnrollmentBillingController {
         throw new BadRequestException('Học viên bị trùng lịch học cá nhân với lớp này.');
       }
 
-      const enrollSeq = (await tx.enrollment.count()) + 1;
-      const enrollmentCode = `GD-2026-${String(enrollSeq).padStart(4, '0')}`;
+      const enrollmentCode = await this.rules.nextSequentialCode(tx, 'GD');
+      const receiptCode = await this.rules.nextSequentialCode(tx, 'PT');
       const enrollment = await tx.enrollment.create({
         data: {
           enrollmentCode,
@@ -852,7 +939,10 @@ export class EnrollmentBillingController {
 
       const [pf, courseClass, minNoticeHours, expiryDays] = await Promise.all([
         tx.pendingFund.findUnique({ where: { id }, include: { student: true, receipt: true } }),
-        tx.courseClass.findUnique({ where: { id: targetClassId }, include: { sessions: { where: { status: 'SCHEDULED' } } } }),
+        tx.courseClass.findUnique({
+          where: { id: targetClassId },
+          include: { sessions: { where: { status: 'SCHEDULED', isPrivateMakeupSession: false }, orderBy: { startTime: 'asc' } } },
+        }),
         this.rules.getNumericParam(tx, 'MIN_LEAVE_NOTICE_HOURS', 24),
         this.rules.getNumericParam(tx, 'MAKEUP_EXPIRY_DAYS', 30),
       ]);
@@ -860,8 +950,16 @@ export class EnrollmentBillingController {
       if (!courseClass || courseClass.status !== 'ENROLLING') throw new BadRequestException('Lớp đích không ở trạng thái Đang tuyển sinh.');
 
       const tuition = toNum(courseClass.committedTuitionFee);
-      if (toNum(pf.remainingBalance) < tuition) {
-        throw new BadRequestException(`Số dư tiền chờ (${toNum(pf.remainingBalance).toLocaleString('vi-VN')} ₫) nhỏ hơn học phí lớp (${tuition.toLocaleString('vi-VN')} ₫).`);
+      const balanceBefore = toNum(pf.remainingBalance);
+      if (balanceBefore < tuition) {
+        throw new BadRequestException(`Số dư tiền chờ (${balanceBefore.toLocaleString('vi-VN')} ₫) nhỏ hơn học phí lớp (${tuition.toLocaleString('vi-VN')} ₫).`);
+      }
+
+      for (const s of courseClass.sessions) {
+        const hit = await this.rules.findStudentScheduleConflict(tx, pf.studentId, s.startTime, s.endTime);
+        if (hit) {
+          throw new BadRequestException(`Không thể phân bổ do trùng lịch học viên (Buổi ${s.sessionNumber}: ${hit}).`);
+        }
       }
 
       const seat = await this.rules.getClassSeatSummary(tx, targetClassId);
@@ -876,8 +974,7 @@ export class EnrollmentBillingController {
         throw new BadRequestException('Học viên đã ghi danh lớp đích này.');
       }
 
-      const enrollSeq = (await tx.enrollment.count()) + 1;
-      const enrollmentCode = `GD-2026-${String(enrollSeq).padStart(4, '0')}`;
+      const enrollmentCode = await this.rules.nextSequentialCode(tx, 'GD');
       const enrollment = await tx.enrollment.create({
         data: {
           enrollmentCode,
@@ -895,26 +992,39 @@ export class EnrollmentBillingController {
         where: { id: pf.receiptId },
         data: { enrollmentId: enrollment.id },
       });
+      const remainingAfter = Math.max(0, balanceBefore - tuition);
       const updatedPf = await tx.pendingFund.update({
         where: { id: pf.id },
-        data: { remainingBalance: 0, status: 'ALLOCATED' },
+        data: {
+          remainingBalance: remainingAfter,
+          status: remainingAfter > 0 ? 'PENDING' : 'ALLOCATED',
+        },
       });
-      await tx.actionTask.updateMany({
-        where: { referenceCode: pf.receipt.receiptCode, taskType: 'PENDING_FUND_FOLLOWUP', status: { in: ['OPEN', 'IN_PROGRESS'] } },
-        data: { status: 'RESOLVED', latestContactResult: `Đã phân bổ sang lớp ${courseClass.classCode} (${enrollmentCode}).` },
-      });
+      if (remainingAfter === 0) {
+        await tx.actionTask.updateMany({
+          where: { referenceCode: pf.receipt.receiptCode, taskType: 'PENDING_FUND_FOLLOWUP', status: { in: ['OPEN', 'IN_PROGRESS'] } },
+          data: { status: 'RESOLVED', latestContactResult: `Đã phân bổ sang lớp ${courseClass.classCode} (${enrollmentCode}).` },
+        });
+      }
       await writeAudit(
         tx,
         actor,
         'ALLOCATE_PENDING_FUND',
         'PendingFund',
         pf.id,
-        `Phân bổ tiền chờ ${pf.receipt.receiptCode} cho ${pf.student.fullName} vào lớp ${courseClass.classCode} (${enrollmentCode})`,
+        `Phân bổ ${tuition.toLocaleString('vi-VN')} ₫ từ ${pf.receipt.receiptCode} cho ${pf.student.fullName} vào lớp ${courseClass.classCode} (${enrollmentCode})`,
       );
-      return { enrollment, pendingFund: updatedPf };
+      return { enrollment, pendingFund: updatedPf, remainingAfter, tuition };
     });
 
-    return { ...result, message: 'Đã phân bổ tiền chờ thành ghi danh hợp lệ mà không tạo trùng phiếu thu.' };
+    return {
+      enrollment: result.enrollment,
+      pendingFund: result.pendingFund,
+      message:
+        result.remainingAfter > 0
+          ? `Đã phân bổ ${result.tuition.toLocaleString('vi-VN')} ₫ vào lớp mới; còn dư ${result.remainingAfter.toLocaleString('vi-VN')} ₫ trong Tiền chờ xử lý.`
+          : 'Đã phân bổ tiền chờ thành ghi danh hợp lệ mà không tạo trùng phiếu thu.',
+    };
   }
 
   @Post('pending-funds/:id/request-refund')

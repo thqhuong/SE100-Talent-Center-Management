@@ -317,7 +317,7 @@ export class ClassesController {
         const effEnd = deltaMs !== 0 ? new Date(s.endTime.getTime() + deltaMs) : s.endTime;
 
         if (deltaMs !== 0) {
-          const hourErr = this.rules.validateOperatingHours(effStart, effEnd);
+          const hourErr = await this.rules.validateOperatingHoursWithRules(this.db, effStart, effEnd);
           if (hourErr) throw new BadRequestException(`Buổi #${s.sessionNumber}: ${hourErr}`);
         }
 
@@ -577,8 +577,9 @@ export class ClassesController {
     }
 
     const durationMinutes = Number(body.durationMinutes ?? program.defaultDurationMinutes);
-    const defaultMin = classType === 'ONE_ON_ONE' ? 1 : 2;
-    const defaultMax = classType === 'ONE_ON_ONE' ? 1 : 5;
+    const bounds = await this.rules.getCapacityBounds(this.db, classType);
+    const defaultMin = bounds.minCapacity;
+    const defaultMax = bounds.maxCapacity;
     const minCapacity = Math.max(1, Number(body.minCapacity ?? defaultMin));
     const maxCapacity = Math.max(minCapacity, Math.min(defaultMax, Number(body.maxCapacity ?? defaultMax)));
     const committedTuitionFee = Number(
@@ -607,7 +608,7 @@ export class ClassesController {
     for (let i = 0; i < sessionsToGenerate; i++) {
       const startTime = new Date(firstStart.getTime() + i * intervalDays * 24 * 3600_000);
       const endTime = new Date(startTime.getTime() + durationMinutes * 60_000);
-      const hourErr = this.rules.validateOperatingHours(startTime, endTime);
+      const hourErr = await this.rules.validateOperatingHoursWithRules(this.db, startTime, endTime);
       if (hourErr) throw new BadRequestException(`Buổi #${i + 1}: ${hourErr}`);
 
       const conflict = await this.rules.findRoomOrTeacherConflict(this.db, {
@@ -627,7 +628,7 @@ export class ClassesController {
       });
     }
 
-    const needsApproval = classType === 'GROUP' && minCapacity < 2;
+    const needsApproval = classType === 'GROUP' && minCapacity < bounds.minCapacity;
     const status = needsApproval ? 'PREPARING' : 'ENROLLING';
 
     const created = await this.db.$transaction(async (tx) => {
@@ -1079,7 +1080,25 @@ export class ClassesController {
 
     const session = await this.db.classSession.findUnique({
       where: { id: sessionId },
-      include: { courseClass: { include: { program: { include: { subject: true } } } }, room: true },
+      include: {
+        courseClass: {
+          include: {
+            program: { include: { subject: true } },
+            enrollments: { where: { status: 'ACTIVE' }, select: { id: true } },
+          },
+        },
+        room: true,
+        makeupBookings: {
+          where: { status: 'CONFIRMED' },
+          include: {
+            makeupRight: {
+              include: {
+                enrollment: { include: { student: { select: { id: true, fullName: true } } } },
+              },
+            },
+          },
+        },
+      },
     });
     if (!session) throw new NotFoundException('Không tìm thấy buổi học.');
     if (session.status === 'LOCKED' || session.status === 'CANCELLED') {
@@ -1099,8 +1118,28 @@ export class ClassesController {
     const nextEnd = typeof body.endTime === 'string' ? new Date(body.endTime) : session.endTime;
     const reason = typeof body.reason === 'string' ? body.reason.trim() : 'Điều chỉnh vận hành buổi học';
 
-    const hourErr = this.rules.validateOperatingHours(nextStart, nextEnd);
+    const hourErr = await this.rules.validateOperatingHoursWithRules(this.db, nextStart, nextEnd);
     if (hourErr) throw new BadRequestException(hourErr);
+
+    if (session.courseClass.deliveryMode === 'ONSITE' && nextRoomId && nextRoomId !== session.roomId) {
+      const nextRoom = await this.db.room.findUnique({ where: { id: nextRoomId }, include: { equipments: true } });
+      if (!nextRoom || !nextRoom.isActive || nextRoom.maintenanceStatus !== 'READY') {
+        throw new BadRequestException('Phòng học đích đang bảo trì hoặc không khả dụng.');
+      }
+      const requiredSeats = session.courseClass.enrollments.length + session.makeupBookings.length;
+      if (nextRoom.maxHumanCapacity < requiredSeats) {
+        throw new BadRequestException(`Phòng ${nextRoom.roomCode} chỉ chứa tối đa ${nextRoom.maxHumanCapacity} người (cần ${requiredSeats} chỗ).`);
+      }
+      const subj = session.courseClass.program.subject;
+      const eq = nextRoom.equipments.find((e) => e.subjectId === subj.id);
+      const hasShared = nextRoom.equipments.some((e) => !e.isIndividualUnit && e.goodQuantity > 0);
+      if (subj.requiresIndividualInstrument && (!eq || eq.goodQuantity < requiredSeats)) {
+        throw new BadRequestException(`Phòng ${nextRoom.roomCode} chỉ có ${eq?.goodQuantity ?? 0} nhạc cụ tốt (cần ${requiredSeats}).`);
+      }
+      if (!subj.requiresIndividualInstrument && !hasShared) {
+        throw new BadRequestException(`Phòng ${nextRoom.roomCode} thiếu thiết bị âm thanh/micro cho Thanh nhạc.`);
+      }
+    }
 
     const conflict = await this.rules.findRoomOrTeacherConflict(this.db, {
       roomId: nextRoomId,
@@ -1134,6 +1173,31 @@ export class ClassesController {
             roomNote: reason,
           },
         });
+
+        for (const mb of session.makeupBookings) {
+          await tx.makeupBooking.update({
+            where: { id: mb.id },
+            data: { status: 'CENTER_POSTPONED' },
+          });
+          await tx.makeupRight.update({
+            where: { id: mb.makeupRightId },
+            data: {
+              status: 'PENDING_SLOT',
+              revocationOrExtensionReason: `Buổi học bù tại ${session.courseClass.classCode} bị hoãn (${reason}); trả quyền bù để xếp lại.`,
+            },
+          });
+          await tx.actionTask.create({
+            data: {
+              taskType: 'MAKEUP_EXPIRING_SOON',
+              studentId: mb.makeupRight.enrollment.student.id,
+              referenceCode: mb.makeupRightId,
+              title: `Xếp lại lịch bù cho ${mb.makeupRight.enrollment.student.fullName} do hoãn buổi`,
+              description: `Buổi ${session.sessionNumber} lớp ${session.courseClass.classCode} đã hoãn; cần xếp lịch bù mới.`,
+              assignedStaffId: actor.staffId!,
+              dueAt: nextStart,
+            },
+          });
+        }
       } else {
         replacement = await tx.classSession.update({
           where: { id: session.id },

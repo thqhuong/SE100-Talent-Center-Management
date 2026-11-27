@@ -3,8 +3,9 @@ import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
-import { CheckIcon, PlusIcon, UserShieldIcon, XIcon } from '../components/Icons';
+import { CheckIcon, EditIcon, PlusIcon, UserShieldIcon, XIcon } from '../components/Icons';
 import { useToast } from '../components/ToastContext';
+import { printReceiptDocument } from '../utils/printDocument';
 import {
   consultationStatusMeta,
   EmptyState,
@@ -60,6 +61,15 @@ export function StudentsPage({ user }: { user: User }) {
     message: string;
   } | null>(null);
   const [provisionErr, setProvisionErr] = useState('');
+
+  // Edit Student Modal
+  const [editStudent, setEditStudent] = useState<Record<string, unknown> | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editContactName, setEditContactName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editRel, setEditRel] = useState('Phụ huynh');
+  const [editNotes, setEditNotes] = useState('');
+  const [editErr, setEditErr] = useState('');
 
   const studentsQuery = useQuery({ queryKey: ['students', q], queryFn: () => api.students(q) });
   const classesQuery = useQuery({ queryKey: ['classes'], queryFn: () => api.classes() });
@@ -161,6 +171,25 @@ export function StudentsPage({ user }: { user: User }) {
     onError: (err) => {
       setProvisionErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cấp tài khoản học viên lúc này.');
     },
+  });
+
+  const updateStudentMutation = useMutation({
+    mutationFn: () =>
+      api.updateStudent(String(editStudent!.id), {
+        fullName: editFullName,
+        contactName: editContactName,
+        phoneNumber: editPhone,
+        relationship: editRel,
+        learningNotes: editNotes,
+      }),
+    onSuccess: (res) => {
+      setEditStudent(null);
+      setEditErr('');
+      void qc.invalidateQueries({ queryKey: ['students'] });
+      toast({ message: 'Cập nhật hồ sơ học viên thành công.', description: res.message });
+    },
+    onError: (err) =>
+      setEditErr(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật hồ sơ học viên.'),
   });
 
   const students = studentsQuery.data ?? [];
@@ -309,13 +338,31 @@ export function StudentsPage({ user }: { user: User }) {
                           )}
                         </td>
                         <td data-label="Thao tác" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            className="hm-btn hm-btn-primary hm-btn-sm"
-                            onClick={() => openEnrollModal(String(st.id))}
-                          >
-                            Ghi danh lớp
-                          </button>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="hm-btn hm-btn-secondary hm-btn-sm"
+                              onClick={() => {
+                                setEditErr('');
+                                setEditStudent(st);
+                                setEditFullName(String(st.fullName ?? ''));
+                                setEditContactName(contact ? String(contact.fullName ?? '') : String(st.fullName ?? ''));
+                                setEditPhone(contact ? String(contact.phoneNumber ?? '') : '');
+                                setEditRel(contact ? String(contact.relationship ?? 'Phụ huynh') : 'Phụ huynh');
+                                setEditNotes(String(st.learningNotes ?? ''));
+                              }}
+                            >
+                              <EditIcon size={13} />
+                              Sửa
+                            </button>
+                            <button
+                              type="button"
+                              className="hm-btn hm-btn-primary hm-btn-sm"
+                              onClick={() => openEnrollModal(String(st.id))}
+                            >
+                              Ghi danh lớp
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -649,6 +696,61 @@ export function StudentsPage({ user }: { user: User }) {
           </div>
         )}
       </Modal>
+
+      {/* Edit Student Modal */}
+      <Modal
+        open={Boolean(editStudent)}
+        onCancel={() => {
+          setEditStudent(null);
+          setEditErr('');
+        }}
+        footer={null}
+        title="Chỉnh sửa hồ sơ học viên"
+      >
+        {editStudent && (
+          <div style={{ display: 'grid', gap: 12, paddingTop: 8 }}>
+            <div>
+              <label htmlFor="es-fullname" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                Họ tên học viên *
+              </label>
+              <Input id="es-fullname" value={editFullName} onChange={(e) => setEditFullName(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="es-contact" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                Người đại diện / Phụ huynh
+              </label>
+              <Input id="es-contact" value={editContactName} onChange={(e) => setEditContactName(e.target.value)} />
+            </div>
+            <div className="hm-grid-2">
+              <div>
+                <label htmlFor="es-phone" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                  Số điện thoại *
+                </label>
+                <Input id="es-phone" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor="es-rel" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                  Quan hệ
+                </label>
+                <Input id="es-rel" value={editRel} onChange={(e) => setEditRel(e.target.value)} />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="es-notes" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                Ghi chú học tập
+              </label>
+              <Input.TextArea id="es-notes" rows={2} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+            </div>
+            {editErr && <NoticeBanner tone="coral">{editErr}</NoticeBanner>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setEditStudent(null)}>Đóng</Button>
+              <Button type="primary" loading={updateStudentMutation.isPending} onClick={() => updateStudentMutation.mutate()}>
+                Lưu thay đổi
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   );
 }
@@ -809,16 +911,24 @@ export function BillingPage({ user }: { user: User }) {
 
       <Modal open={Boolean(selectedReceipt)} onCancel={() => setSelectedReceipt(null)} footer={null} title="Phiếu thu học phí điện tử">
         {selectedReceipt && (
-          <div className="hm-context-panel">
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <strong>{String(selectedReceipt.receiptCode)}</strong>
-              <StatusPill tone="mint">{formatVnd(Number(selectedReceipt.amount))}</StatusPill>
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div className="hm-context-panel">
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <strong>{String(selectedReceipt.receiptCode)}</strong>
+                <StatusPill tone="mint">{formatVnd(Number(selectedReceipt.amount))}</StatusPill>
+              </div>
+              <div>Người nộp: <strong>{String(selectedReceipt.payerName)}</strong></div>
+              <div>Học viên: <strong>{String(selectedReceipt.studentName ?? 'Chưa gắn lớp')}</strong></div>
+              <div>Lớp học: <strong>{String(selectedReceipt.className ?? 'Khoản tiền chờ xử lý')}</strong></div>
+              <div>Thời gian lập: {formatDateTimeVi(String(selectedReceipt.issuedAt))}</div>
+              <div>Người lập phiếu: {String(selectedReceipt.staffName)}</div>
             </div>
-            <div>Người nộp: <strong>{String(selectedReceipt.payerName)}</strong></div>
-            <div>Học viên: <strong>{String(selectedReceipt.studentName ?? 'Chưa gắn lớp')}</strong></div>
-            <div>Lớp học: <strong>{String(selectedReceipt.className ?? 'Khoản tiền chờ xử lý')}</strong></div>
-            <div>Thời gian lập: {formatDateTimeVi(String(selectedReceipt.issuedAt))}</div>
-            <div>Người lập phiếu: {String(selectedReceipt.staffName)}</div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setSelectedReceipt(null)}>Đóng</Button>
+              <Button type="primary" onClick={() => printReceiptDocument(selectedReceipt)}>
+                In / Xuất PDF phiếu thu
+              </Button>
+            </div>
           </div>
         )}
       </Modal>

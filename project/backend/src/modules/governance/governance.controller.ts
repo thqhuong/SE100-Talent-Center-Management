@@ -255,14 +255,43 @@ export class GovernanceController {
         } else if (approval.approvalType === 'MAKEUP_EXPIRY_EXTENSION') {
           const mr = await tx.makeupRight.findUnique({ where: { id: approval.referenceId } });
           if (mr) {
+            const days = Math.max(1, Math.min(30, Number(proposed.extensionDays ?? 7) || 7));
+            const nextExpiry = new Date(Math.max(mr.expiresAt.getTime(), Date.now()) + days * 24 * 3600_000);
             await tx.makeupRight.update({
               where: { id: mr.id },
               data: {
-                expiresAt: new Date(mr.expiresAt.getTime() + 7 * 24 * 3600_000),
-                revocationOrExtensionReason: reviewerNote || 'Quản lý gia hạn thêm 7 ngày.',
+                expiresAt: nextExpiry,
+                ...(mr.status === 'EXPIRED' ? { status: 'PENDING_SLOT' } : {}),
+                revocationOrExtensionReason: reviewerNote || `Quản lý duyệt gia hạn thêm ${days} ngày.`,
               },
             });
-            effectSummary = 'Đã gia hạn quyền học bù thêm 7 ngày.';
+            effectSummary = `Đã gia hạn quyền học bù thêm ${days} ngày.`;
+          }
+        } else if (approval.approvalType === 'LATE_LEAVE_MAKEUP_EXCEPTION') {
+          const leave = await tx.leaveRequest.findUnique({
+            where: { id: approval.referenceId },
+            include: {
+              enrollment: { include: { student: true, courseClass: true } },
+              originalSession: true,
+              makeupRight: true,
+            },
+          });
+          if (leave) {
+            if (!leave.makeupRight) {
+              const baseTime = Math.max(leave.originalSession.endTime.getTime(), Date.now());
+              const expiresAt = new Date(baseTime + leave.enrollment.appliedMakeupExpiryDays * 24 * 3600_000);
+              await tx.makeupRight.create({
+                data: {
+                  enrollmentId: leave.enrollmentId,
+                  originalSessionId: leave.originalSessionId,
+                  leaveRequestId: leave.id,
+                  expiresAt,
+                  status: 'PENDING_SLOT',
+                  revocationOrExtensionReason: `Cấp ngoại lệ báo nghỉ muộn theo phê duyệt của Quản lý (${reviewerNote || 'ngoại lệ hợp lệ'}).`,
+                },
+              });
+            }
+            effectSummary = `Đã duyệt ngoại lệ báo nghỉ muộn và cấp quyền học bù cho ${leave.enrollment.student.fullName}.`;
           }
         }
       }

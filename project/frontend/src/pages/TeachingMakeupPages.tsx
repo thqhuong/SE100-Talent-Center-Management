@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Button, Input, Modal, Select } from 'antd';
+import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError, type SkillLevel, type User } from '../api';
 import { CheckIcon, PlusIcon, XIcon } from '../components/Icons';
 import { useToast } from '../components/ToastContext';
+import { printProgressDocument } from '../utils/printDocument';
 import {
   CardGridSkeleton,
   classTypeLabel,
@@ -430,6 +431,22 @@ export function ProgressPage() {
       <PageHeader
         title="Hồ sơ tiến bộ âm nhạc theo khóa"
         subtitle="Tổng hợp mức gần nhất đã chốt theo ngày buổi học thực tế (kể cả buổi học bù) và lịch sử đánh giá."
+        actions={
+          progQuery.data && (
+            <button
+              type="button"
+              className="hm-btn hm-btn-secondary"
+              onClick={() =>
+                printProgressDocument(
+                  progQuery.data.enrollment as Record<string, unknown>,
+                  progQuery.data.summary as Array<Record<string, unknown>>,
+                )
+              }
+            >
+              In / Xuất PDF Hồ sơ tiến bộ
+            </button>
+          )
+        }
       />
 
       <div className="hm-card" style={{ display: 'grid', gap: 18 }}>
@@ -543,6 +560,15 @@ export function MakeupPage() {
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral' | 'peach'; text: string } | null>(null);
   const toast = useToast();
 
+  // Late leave exception modal
+  const [exceptionLeave, setExceptionLeave] = useState<Record<string, unknown> | null>(null);
+  const [exceptionReason, setExceptionReason] = useState('');
+
+  // Makeup expiry extension modal
+  const [extendRight, setExtendRight] = useState<Record<string, unknown> | null>(null);
+  const [extendDays, setExtendDays] = useState(7);
+  const [extendReason, setExtendReason] = useState('');
+
   const rightsQuery = useQuery({ queryKey: ['makeup-rights'], queryFn: () => api.makeupRights() });
   const leavesQuery = useQuery({ queryKey: ['leave-requests'], queryFn: () => api.leaveRequests() });
   const enrollmentsQuery = useQuery({ queryKey: ['enrollments-list'], queryFn: () => api.enrollments() });
@@ -620,6 +646,52 @@ export function MakeupPage() {
       });
     },
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không lưu được đơn báo nghỉ.' }),
+  });
+
+  const exceptionMutation = useMutation({
+    mutationFn: () => api.requestLateLeaveException(String(exceptionLeave!.id), exceptionReason),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      setExceptionLeave(null);
+      setExceptionReason('');
+      void qc.invalidateQueries({ queryKey: ['approvals'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({ message: 'Đã gửi đề nghị duyệt ngoại lệ.', description: res.message });
+    },
+    onError: (err) =>
+      setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không gửi được đề nghị ngoại lệ.' }),
+  });
+
+  const extendMutation = useMutation({
+    mutationFn: () =>
+      api.requestMakeupExpiryExtension(String(extendRight!.id), {
+        extensionDays: extendDays,
+        reason: extendReason,
+      }),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      setExtendRight(null);
+      setExtendReason('');
+      setExtendDays(7);
+      void qc.invalidateQueries({ queryKey: ['approvals'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      toast({ message: 'Đã gửi đề nghị gia hạn quyền học bù.', description: res.message });
+    },
+    onError: (err) =>
+      setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không gửi được yêu cầu gia hạn.' }),
+  });
+
+  const releaseMutation = useMutation({
+    mutationFn: (rightId: string) => api.releaseMakeupBooking(rightId),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'mint', text: res.message });
+      void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
+      void qc.invalidateQueries({ queryKey: ['makeup-candidates'] });
+      void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      toast({ message: 'Đã hủy lịch học bù.', description: res.message });
+    },
+    onError: (err) =>
+      setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể hủy lịch học bù.' }),
   });
 
   const activeRight = candidatesQuery.data?.makeupRight;
@@ -740,6 +812,36 @@ export function MakeupPage() {
                                 }}
                               >
                                 Xếp bù 1:1 riêng
+                              </button>
+                            )}
+                            {(st === 'PENDING_SLOT' || st === 'EXPIRED') && (
+                              <button
+                                type="button"
+                                className="hm-btn hm-btn-secondary hm-btn-sm"
+                                onClick={() => {
+                                  setExtendRight(r);
+                                  setExtendDays(7);
+                                  setExtendReason('');
+                                }}
+                              >
+                                Xin gia hạn
+                              </button>
+                            )}
+                            {st === 'SCHEDULED' && booking && new Date(String(booking.targetStartTime)) > new Date() && (
+                              <button
+                                type="button"
+                                className="hm-btn hm-btn-danger hm-btn-sm"
+                                onClick={() =>
+                                  confirmAction({
+                                    title: 'Hủy lịch học bù đã xếp?',
+                                    description: `Hủy lịch bù của ${String(r.studentName)} tại ${String(booking.targetClassCode)} để trả quyền bù về Chờ xếp lịch.`,
+                                    confirmText: 'Hủy lịch bù',
+                                    danger: true,
+                                    onConfirm: () => releaseMutation.mutateAsync(String(r.id)),
+                                  })
+                                }
+                              >
+                                Hủy lịch bù
                               </button>
                             )}
                           </div>
@@ -887,6 +989,7 @@ export function MakeupPage() {
                   <th>Thời điểm thực báo vs Thời điểm nhập</th>
                   <th>Ngưỡng ≥ 24h</th>
                   <th>Lý do & Kênh báo</th>
+                  <th>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -912,6 +1015,24 @@ export function MakeupPage() {
                     <td data-label="Lý do & Kênh báo">
                       <div>{String(l.reason)}</div>
                       <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(l.contactChannel)}</span>
+                    </td>
+                    <td data-label="Thao tác">
+                      {!l.meetsNoticeThreshold && !l.makeupRight ? (
+                        <button
+                          type="button"
+                          className="hm-btn hm-btn-secondary hm-btn-sm"
+                          onClick={() => {
+                            setExceptionLeave(l);
+                            setExceptionReason('');
+                          }}
+                        >
+                          Trình duyệt ngoại lệ
+                        </button>
+                      ) : l.makeupRight ? (
+                        <StatusPill tone="mint">Đã cấp quyền bù</StatusPill>
+                      ) : (
+                        <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Đợi chốt buổi học</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -1033,6 +1154,85 @@ export function MakeupPage() {
                 }
               >
                 Xác nhận lịch bù riêng 1:1
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Late Leave Exception Modal */}
+      <Modal
+        open={Boolean(exceptionLeave)}
+        onCancel={() => setExceptionLeave(null)}
+        footer={null}
+        title="Trình Quản lý duyệt ngoại lệ báo nghỉ muộn"
+      >
+        {exceptionLeave && (
+          <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+            <p>
+              Học viên: <strong>{String(exceptionLeave.studentName)}</strong> · {String(exceptionLeave.classCode)} (Buổi{' '}
+              {Number(exceptionLeave.sessionNumber)}) · Báo trước {Number(exceptionLeave.hoursBeforeSession)}h
+            </p>
+            <label htmlFor="lv-exc-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+              Lý do trình duyệt ngoại lệ *
+            </label>
+            <Input.TextArea
+              id="lv-exc-reason"
+              rows={3}
+              placeholder="VD: Học viên ốm đột xuất có xác nhận của phụ huynh…"
+              value={exceptionReason}
+              onChange={(e) => setExceptionReason(e.target.value)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setExceptionLeave(null)}>Đóng</Button>
+              <Button type="primary" loading={exceptionMutation.isPending} onClick={() => exceptionMutation.mutate()}>
+                Gửi Quản lý duyệt
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Makeup Expiry Extension Modal */}
+      <Modal
+        open={Boolean(extendRight)}
+        onCancel={() => setExtendRight(null)}
+        footer={null}
+        title="Xin gia hạn thời hạn quyền học bù"
+      >
+        {extendRight && (
+          <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+            <p>
+              Học viên: <strong>{String(extendRight.studentName)}</strong> · {String(extendRight.classCode)} (Hạn hiện tại:{' '}
+              {formatDateVi(String(extendRight.expiresAt))})
+            </p>
+            <div>
+              <label htmlFor="mr-ext-days" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                Số ngày xin gia hạn thêm
+              </label>
+              <InputNumber
+                id="mr-ext-days"
+                min={1}
+                max={30}
+                value={extendDays}
+                onChange={(v) => setExtendDays(Number(v ?? 7))}
+                style={{ width: '100%' }}
+              />
+            </div>
+            <label htmlFor="mr-ext-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+              Lý do xin gia hạn *
+            </label>
+            <Input.TextArea
+              id="mr-ext-reason"
+              rows={3}
+              placeholder="VD: Học viên bận thi học kỳ, chưa có ca nhóm trùng chủ đề trong tuần…"
+              value={extendReason}
+              onChange={(e) => setExtendReason(e.target.value)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button onClick={() => setExtendRight(null)}>Đóng</Button>
+              <Button type="primary" loading={extendMutation.isPending} onClick={() => extendMutation.mutate()}>
+                Gửi Quản lý duyệt
               </Button>
             </div>
           </div>

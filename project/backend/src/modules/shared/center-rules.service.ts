@@ -17,7 +17,53 @@ export class CenterRulesService {
     return match ? Number(match[0]) : fallback;
   }
 
-  validateOperatingHours(startTime: Date, endTime: Date): string | null {
+  async getOperatingHoursBounds(client: DbClient): Promise<{ startMin: number; endMin: number; label: string }> {
+    const fallback = { startMin: 8 * 60, endMin: 21 * 60, label: '08:00–21:00' };
+    const param = await client.systemParameter.findUnique({ where: { paramKey: 'CENTER_OPERATING_HOURS' } });
+    if (!param) return fallback;
+    const match = param.expectedValue.match(/(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/);
+    if (!match) return fallback;
+    const startMin = Number(match[1]) * 60 + Number(match[2]);
+    const endMin = Number(match[3]) * 60 + Number(match[4]);
+    if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || endMin <= startMin) return fallback;
+    return { startMin, endMin, label: `${match[1].padStart(2, '0')}:${match[2]}–${match[3].padStart(2, '0')}:${match[4]}` };
+  }
+
+  async getCapacityBounds(
+    client: DbClient,
+    classType: 'GROUP' | 'ONE_ON_ONE',
+  ): Promise<{ minCapacity: number; maxCapacity: number }> {
+    if (classType === 'ONE_ON_ONE') {
+      const [minParam, maxParam] = await Promise.all([
+        client.systemParameter.findUnique({ where: { paramKey: 'MIN_CLASS_CAPACITY' } }),
+        client.systemParameter.findUnique({ where: { paramKey: 'MAX_CLASS_CAPACITY' } }),
+      ]);
+      const minMatch = minParam?.expectedValue.match(/1\s*:\s*1\s*:\s*(\d+)/i);
+      const maxMatch = maxParam?.expectedValue.match(/1\s*:\s*1\s*:\s*(\d+)/i);
+      return {
+        minCapacity: minMatch ? Math.max(1, Number(minMatch[1])) : 1,
+        maxCapacity: maxMatch ? Math.max(1, Number(maxMatch[1])) : 1,
+      };
+    }
+
+    const [minParam, maxParam] = await Promise.all([
+      client.systemParameter.findUnique({ where: { paramKey: 'MIN_CLASS_CAPACITY' } }),
+      client.systemParameter.findUnique({ where: { paramKey: 'MAX_CLASS_CAPACITY' } }),
+    ]);
+    const minMatch =
+      minParam?.expectedValue.match(/nh[óo]m\s*:\s*(\d+)/i) ?? minParam?.expectedValue.match(/(\d+)/);
+    const maxMatch =
+      maxParam?.expectedValue.match(/nh[óo]m\s*:\s*(\d+)/i) ?? maxParam?.expectedValue.match(/(\d+)/);
+    const minCapacity = minMatch ? Math.max(1, Number(minMatch[1])) : 2;
+    const maxCapacity = maxMatch ? Math.max(minCapacity, Number(maxMatch[1])) : 5;
+    return { minCapacity, maxCapacity };
+  }
+
+  validateOperatingHours(
+    startTime: Date,
+    endTime: Date,
+    bounds: { startMin: number; endMin: number; label: string } = { startMin: 8 * 60, endMin: 21 * 60, label: '08:00–21:00' },
+  ): string | null {
     if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime()) || endTime <= startTime) {
       return 'Thời gian kết thúc phải sau thời gian bắt đầu.';
     }
@@ -32,10 +78,110 @@ export class CenterRulesService {
     }
     const startMin = vnStart.getUTCHours() * 60 + vnStart.getUTCMinutes();
     const endMin = vnEnd.getUTCHours() * 60 + vnEnd.getUTCMinutes();
-    if (startMin < 8 * 60 || endMin > 21 * 60) {
-      return 'Buổi học phải nằm trọn trong khung giờ hoạt động 08:00–21:00.';
+    if (startMin < bounds.startMin || endMin > bounds.endMin) {
+      return `Buổi học phải nằm trọn trong khung giờ hoạt động ${bounds.label}.`;
     }
     return null;
+  }
+
+  async validateOperatingHoursWithRules(client: DbClient, startTime: Date, endTime: Date): Promise<string | null> {
+    const bounds = await this.getOperatingHoursBounds(client);
+    return this.validateOperatingHours(startTime, endTime, bounds);
+  }
+
+  async syncMakeupRightsLifecycle(client: DbClient): Promise<{ expiredCount: number; createdRemindersCount: number }> {
+    const now = new Date();
+    const expiredRes = await client.makeupRight.updateMany({
+      where: { status: 'PENDING_SLOT', expiresAt: { lt: now } },
+      data: {
+        status: 'EXPIRED',
+        revocationOrExtensionReason: 'Quá hạn sử dụng quyền học bù theo quy định.',
+      },
+    });
+
+    const reminderDays = await this.getNumericParam(client, 'MAKEUP_EXPIRY_REMINDER_DAYS', 7);
+    const horizon = new Date(now.getTime() + reminderDays * 24 * 3600_000);
+    const expiringSoon = await client.makeupRight.findMany({
+      where: {
+        status: 'PENDING_SLOT',
+        expiresAt: { gte: now, lte: horizon },
+      },
+      include: {
+        enrollment: {
+          include: {
+            student: { select: { id: true, fullName: true } },
+            courseClass: { select: { classCode: true } },
+          },
+        },
+        originalSession: { select: { sessionNumber: true } },
+      },
+    });
+
+    let createdRemindersCount = 0;
+    if (expiringSoon.length > 0) {
+      const assignee =
+        (await client.staffUser.findFirst({ where: { role: 'ACADEMIC_STAFF', isActive: true } })) ??
+        (await client.staffUser.findFirst({ where: { role: 'MANAGER', isActive: true } }));
+
+      if (assignee) {
+        for (const mr of expiringSoon) {
+          const legacyRef = `${mr.enrollment.courseClass.classCode}-B${mr.originalSession.sessionNumber}`;
+          const existingTask = await client.actionTask.findFirst({
+            where: {
+              taskType: 'MAKEUP_EXPIRING_SOON',
+              status: { in: ['OPEN', 'IN_PROGRESS'] },
+              studentId: mr.enrollment.studentId,
+              referenceCode: { in: [mr.id, legacyRef] },
+            },
+          });
+          if (!existingTask) {
+            await client.actionTask.create({
+              data: {
+                taskType: 'MAKEUP_EXPIRING_SOON',
+                studentId: mr.enrollment.studentId,
+                referenceCode: mr.id,
+                title: `Quyền bù sắp hết hạn · ${mr.enrollment.student.fullName} (${mr.enrollment.courseClass.classCode})`,
+                description: `Quyền học bù buổi ${mr.originalSession.sessionNumber} lớp ${mr.enrollment.courseClass.classCode} sắp hết hạn trong ≤ ${reminderDays} ngày.`,
+                assignedStaffId: assignee.id,
+                dueAt: mr.expiresAt,
+              },
+            });
+            createdRemindersCount += 1;
+          }
+        }
+      }
+    }
+
+    return { expiredCount: expiredRes.count, createdRemindersCount };
+  }
+
+  async nextSequentialCode(tx: DbClient, prefix: 'GD' | 'PT', year = new Date().getFullYear()): Promise<string> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`code:${prefix}:${year}`}))`;
+    const codePrefix = `${prefix}-${year}-`;
+    const codes =
+      prefix === 'GD'
+        ? (
+            await tx.enrollment.findMany({
+              where: { enrollmentCode: { startsWith: codePrefix } },
+              select: { enrollmentCode: true },
+            })
+          ).map((r) => r.enrollmentCode)
+        : (
+            await tx.receipt.findMany({
+              where: { receiptCode: { startsWith: codePrefix } },
+              select: { receiptCode: true },
+            })
+          ).map((r) => r.receiptCode);
+
+    let maxSeq = 0;
+    for (const c of codes) {
+      const m = c.match(/-(\d+)$/);
+      if (m) {
+        const n = Number(m[1]);
+        if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+      }
+    }
+    return `${codePrefix}${String(maxSeq + 1).padStart(4, '0')}`;
   }
 
   async getSessionSeatSummary(client: DbClient, sessionId: string): Promise<SessionSeatAvailability & { isRoomReady: boolean }> {

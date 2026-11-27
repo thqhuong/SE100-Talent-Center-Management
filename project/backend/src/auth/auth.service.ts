@@ -3,7 +3,8 @@ import { Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { Request, Response } from 'express';
 import { DatabaseService } from '../database.service';
-import { DUMMY_HASH, verifyPassword } from './password';
+import { writeAudit } from './auth.helpers';
+import { DUMMY_HASH, encodePassword, verifyPassword } from './password';
 
 const profile = {
   staff: { select: { id: true, fullName: true, role: true, isActive: true } },
@@ -13,7 +14,13 @@ type Account = Prisma.AccountGetPayload<{include: typeof profile}>;
 function identity(account: Account) {
   const person = account.staff ?? account.student;
   if (!person?.isActive) throw new UnauthorizedException('Tài khoản không hoạt động.');
-  return { id: account.id, name: person.fullName, email: account.email, role: account.staff?.role ?? 'STUDENT' as const };
+  return {
+    id: account.id,
+    name: person.fullName,
+    email: account.email,
+    role: account.staff?.role ?? ('STUDENT' as const),
+    mustChangePassword: account.mustChangePassword,
+  };
 }
 export type Actor = ReturnType<typeof identity> & {staffId: string | null; studentId: string | null};
 const name = 'harmony_session';
@@ -67,6 +74,55 @@ export class AuthService {
     const hash = tokenHash(req);
     if (hash) await this.db.authSession.deleteMany({where:{tokenHash:hash}});
     res.clearCookie(name, cookieOptions());
+  }
+
+  async changePassword(input: unknown, req: Request) {
+    const actor = await this.actor(req);
+    const currentHash = tokenHash(req);
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      !('currentPassword' in input) ||
+      typeof input.currentPassword !== 'string' ||
+      !('newPassword' in input) ||
+      typeof input.newPassword !== 'string'
+    ) {
+      throw new BadRequestException('Vui lòng nhập mật khẩu hiện tại và mật khẩu mới.');
+    }
+
+    const { currentPassword, newPassword } = input;
+    if (!currentPassword.length || Buffer.byteLength(currentPassword) > 512) {
+      throw new BadRequestException('Mật khẩu hiện tại không hợp lệ.');
+    }
+    if (newPassword.length < 8 || Buffer.byteLength(newPassword) > 512) {
+      throw new BadRequestException('Mật khẩu mới cần tối thiểu 8 ký tự.');
+    }
+    if (newPassword === currentPassword) {
+      throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại.');
+    }
+
+    const account = await this.db.account.findUnique({ where: { id: actor.id } });
+    const valid = await verifyPassword(currentPassword, account?.passwordHash ?? DUMMY_HASH);
+    if (!account || !valid) {
+      throw new BadRequestException('Mật khẩu hiện tại chưa chính xác.');
+    }
+
+    const nextHash = await encodePassword(newPassword);
+    await this.db.$transaction(async (tx) => {
+      await tx.account.update({
+        where: { id: account.id },
+        data: { passwordHash: nextHash, mustChangePassword: false },
+      });
+      await tx.authSession.deleteMany({
+        where: {
+          accountId: account.id,
+          ...(currentHash ? { tokenHash: { not: currentHash } } : {}),
+        },
+      });
+      await writeAudit(tx, actor, 'CHANGE_PASSWORD', 'Account', account.id, 'Đổi mật khẩu tài khoản thành công');
+    });
+
+    return { changed: true, mustChangePassword: false, message: 'Đã đổi mật khẩu thành công.' };
   }
 }
 

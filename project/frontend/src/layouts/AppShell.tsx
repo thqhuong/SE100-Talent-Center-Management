@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Dropdown, Modal, Popover } from 'antd';
-import { useQuery } from '@tanstack/react-query';
+import { Button, Dropdown, Input, Modal, Popover } from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { api, type Role, type User } from '../api';
+import { api, ApiError, type Role, type User } from '../api';
+import { useToast } from '../components/ToastContext';
 import {
   BellIcon,
   BookIcon,
@@ -31,6 +32,7 @@ import {
   formatDateTimeVi,
   formatDateVi,
   getInitials,
+  NoticeBanner,
   roleNames,
   StatusPill,
   TableCardSkeleton,
@@ -179,6 +181,8 @@ export default function AppShell({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
   const confirmAction = useConfirmAction();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -188,6 +192,45 @@ export default function AppShell({
   const [sidebarFocused, setSidebarFocused] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Record<string, unknown> | null>(null);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwError, setPwError] = useState('');
+
+  const pwMutation = useMutation({
+    mutationFn: () => api.changePassword({ currentPassword, newPassword }),
+    onSuccess: (res) => {
+      setPwOpen(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPwError('');
+      qc.setQueryData<User | null>(['viewer'], (prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
+      void qc.invalidateQueries({ queryKey: ['viewer'] });
+      toast({ message: 'Đổi mật khẩu thành công.', description: res.message });
+    },
+    onError: (err) => {
+      setPwError(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể đổi mật khẩu lúc này.');
+    },
+  });
+
+  function submitPasswordChange() {
+    setPwError('');
+    if (!currentPassword) {
+      setPwError('Vui lòng nhập mật khẩu hiện tại.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPwError('Mật khẩu mới cần tối thiểu 8 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('Mật khẩu xác nhận chưa trùng khớp.');
+      return;
+    }
+    pwMutation.mutate();
+  }
 
   const isSidebarExpanded = sidebarPinned || sidebarHovered || sidebarFocused;
 
@@ -619,6 +662,14 @@ export default function AppShell({
                     label: 'Xem trang giới thiệu Harmony',
                     onClick: () => navigate('/'),
                   },
+                  {
+                    key: 'change-password',
+                    label: 'Đổi mật khẩu',
+                    onClick: () => {
+                      setPwError('');
+                      setPwOpen(true);
+                    },
+                  },
                   { type: 'divider' },
                   {
                     key: 'logout',
@@ -650,6 +701,25 @@ export default function AppShell({
         </header>
 
         <main id="main" className="hm-content" tabIndex={-1}>
+          {user.mustChangePassword && (
+            <NoticeBanner
+              tone="peach"
+              action={
+                <button
+                  type="button"
+                  className="hm-btn hm-btn-secondary hm-btn-sm"
+                  onClick={() => {
+                    setPwError('');
+                    setPwOpen(true);
+                  }}
+                >
+                  Đổi mật khẩu ngay
+                </button>
+              }
+            >
+              Tài khoản đang sử dụng mật khẩu tạm thời. Vui lòng đổi sang mật khẩu riêng để bảo đảm an toàn truy cập.
+            </NoticeBanner>
+          )}
           {children}
         </main>
       </div>
@@ -819,6 +889,63 @@ export default function AppShell({
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={pwOpen}
+        onCancel={() => {
+          setPwOpen(false);
+          setPwError('');
+        }}
+        footer={null}
+        title="Đổi mật khẩu tài khoản"
+        width={440}
+      >
+        <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+          <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>
+            Tài khoản: <strong>{user.email}</strong>
+          </div>
+          <div>
+            <label htmlFor="pw-current" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+              Mật khẩu hiện tại *
+            </label>
+            <Input.Password
+              id="pw-current"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Nhập mật khẩu đang dùng"
+            />
+          </div>
+          <div>
+            <label htmlFor="pw-next" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+              Mật khẩu mới (tối thiểu 8 ký tự) *
+            </label>
+            <Input.Password
+              id="pw-next"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Nhập mật khẩu mới"
+            />
+          </div>
+          <div>
+            <label htmlFor="pw-confirm" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+              Xác nhận mật khẩu mới *
+            </label>
+            <Input.Password
+              id="pw-confirm"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Nhập lại mật khẩu mới"
+            />
+          </div>
+          {pwError && <NoticeBanner tone="coral">{pwError}</NoticeBanner>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
+            <Button onClick={() => setPwOpen(false)}>Đóng</Button>
+            <Button type="primary" loading={pwMutation.isPending} onClick={submitPasswordChange}>
+              Lưu mật khẩu mới
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

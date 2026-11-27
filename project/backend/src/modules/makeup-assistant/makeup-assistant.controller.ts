@@ -150,6 +150,8 @@ export class MakeupAssistantController {
     const actor = await this.auth.actor(req);
     requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']);
 
+    await this.rules.syncMakeupRightsLifecycle(this.db);
+
     const rights = await this.db.makeupRight.findMany({
       orderBy: [{ status: 'asc' }, { expiresAt: 'asc' }],
       include: {
@@ -515,7 +517,7 @@ export class MakeupAssistantController {
       throw new BadRequestException('Buổi bù riêng vượt quá thời hạn sử dụng quyền học bù.');
     }
 
-    const hourErr = this.rules.validateOperatingHours(startTime, endTime);
+    const hourErr = await this.rules.validateOperatingHoursWithRules(this.db, startTime, endTime);
     if (hourErr) throw new BadRequestException(hourErr);
 
     const deliveryMode = right.enrollment.courseClass.deliveryMode;
@@ -579,5 +581,214 @@ export class MakeupAssistantController {
     });
 
     return { ...created, message: 'Đã tạo buổi bù riêng 1:1 (chỉ hiển thị cho đúng học viên và giảng viên).' };
+  }
+
+  @Post('leave-requests/:id/request-exception')
+  async requestLateLeaveException(@Param('id') leaveId: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
+
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (!reason) {
+      throw new BadRequestException('Vui lòng nêu rõ lý do trình duyệt ngoại lệ báo nghỉ muộn.');
+    }
+
+    const leave = await this.db.leaveRequest.findUnique({
+      where: { id: leaveId },
+      include: {
+        enrollment: { include: { student: true, courseClass: true } },
+        originalSession: true,
+        makeupRight: true,
+      },
+    });
+    if (!leave) throw new NotFoundException('Không tìm thấy đơn báo nghỉ.');
+    if (leave.makeupRight) {
+      throw new BadRequestException('Đơn báo nghỉ này đã được cấp quyền học bù.');
+    }
+
+    const hoursBefore = (leave.originalSession.startTime.getTime() - leave.reportedAt.getTime()) / 3600_000;
+    if (hoursBefore >= leave.enrollment.appliedMinLeaveNoticeHours) {
+      throw new BadRequestException('Đơn báo nghỉ đã đạt ngưỡng báo trước, không cần trình duyệt ngoại lệ.');
+    }
+
+    const existingPending = await this.db.approvalRequest.findFirst({
+      where: { approvalType: 'LATE_LEAVE_MAKEUP_EXCEPTION', referenceId: leave.id, status: 'PENDING' },
+    });
+    if (existingPending) {
+      throw new BadRequestException('Đơn báo nghỉ này đã có yêu cầu duyệt ngoại lệ đang chờ Quản lý xử lý.');
+    }
+
+    const approval = await this.db.approvalRequest.create({
+      data: {
+        approvalType: 'LATE_LEAVE_MAKEUP_EXCEPTION',
+        referenceId: leave.id,
+        requestedById: actor.staffId!,
+        reason,
+        beforeSnapshot: JSON.stringify({
+          studentName: leave.enrollment.student.fullName,
+          classCode: leave.enrollment.courseClass.classCode,
+          sessionNumber: leave.originalSession.sessionNumber,
+          hoursBeforeSession: Math.round(hoursBefore * 10) / 10,
+          requiredNoticeHours: leave.enrollment.appliedMinLeaveNoticeHours,
+          status: 'NO_MAKEUP_RIGHT',
+        }),
+        proposedSnapshot: JSON.stringify({
+          action: 'GRANT_MAKEUP_RIGHT',
+          studentName: leave.enrollment.student.fullName,
+          classCode: leave.enrollment.courseClass.classCode,
+          sessionNumber: leave.originalSession.sessionNumber,
+          appliedMakeupExpiryDays: leave.enrollment.appliedMakeupExpiryDays,
+          status: 'PENDING_SLOT',
+        }),
+      },
+    });
+
+    await writeAudit(
+      this.db,
+      actor,
+      'REQUEST_LATE_LEAVE_EXCEPTION',
+      'ApprovalRequest',
+      approval.id,
+      `Trình duyệt ngoại lệ báo nghỉ muộn cho ${leave.enrollment.student.fullName} (${leave.enrollment.courseClass.classCode} · Buổi ${leave.originalSession.sessionNumber})`,
+    );
+
+    return { approval, message: 'Đã gửi đề nghị duyệt ngoại lệ báo nghỉ muộn lên Quản lý.' };
+  }
+
+  @Post('makeup-rights/:id/request-extension')
+  async requestExpiryExtension(@Param('id') rightId: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
+
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    const extensionDays = Math.max(1, Math.min(30, Math.floor(Number(body.extensionDays ?? 7) || 7)));
+    if (!reason) {
+      throw new BadRequestException('Vui lòng nhập lý do xin gia hạn quyền học bù.');
+    }
+
+    const right = await this.db.makeupRight.findUnique({
+      where: { id: rightId },
+      include: {
+        enrollment: { include: { student: true, courseClass: true } },
+        originalSession: true,
+      },
+    });
+    if (!right) throw new NotFoundException('Không tìm thấy quyền học bù.');
+    if (right.status !== 'PENDING_SLOT' && right.status !== 'EXPIRED') {
+      throw new BadRequestException('Chỉ có thể xin gia hạn cho quyền học bù đang chờ xếp lịch hoặc vừa hết hạn.');
+    }
+
+    const existingPending = await this.db.approvalRequest.findFirst({
+      where: { approvalType: 'MAKEUP_EXPIRY_EXTENSION', referenceId: right.id, status: 'PENDING' },
+    });
+    if (existingPending) {
+      throw new BadRequestException('Quyền học bù này đã có yêu cầu gia hạn đang chờ Quản lý phê duyệt.');
+    }
+
+    const nextExpiresAt = new Date(Math.max(right.expiresAt.getTime(), Date.now()) + extensionDays * 24 * 3600_000);
+    const approval = await this.db.approvalRequest.create({
+      data: {
+        approvalType: 'MAKEUP_EXPIRY_EXTENSION',
+        referenceId: right.id,
+        requestedById: actor.staffId!,
+        reason,
+        beforeSnapshot: JSON.stringify({
+          studentName: right.enrollment.student.fullName,
+          classCode: right.enrollment.courseClass.classCode,
+          sessionNumber: right.originalSession.sessionNumber,
+          status: right.status,
+          expiresAt: right.expiresAt.toISOString(),
+        }),
+        proposedSnapshot: JSON.stringify({
+          studentName: right.enrollment.student.fullName,
+          classCode: right.enrollment.courseClass.classCode,
+          extensionDays,
+          status: 'PENDING_SLOT',
+          expiresAt: nextExpiresAt.toISOString(),
+        }),
+      },
+    });
+
+    await writeAudit(
+      this.db,
+      actor,
+      'REQUEST_MAKEUP_EXPIRY_EXTENSION',
+      'ApprovalRequest',
+      approval.id,
+      `Trình duyệt gia hạn +${extensionDays} ngày quyền học bù cho ${right.enrollment.student.fullName}`,
+    );
+
+    return { approval, message: `Đã gửi đề nghị gia hạn thêm ${extensionDays} ngày lên Quản lý.` };
+  }
+
+  @Post('makeup-rights/:id/release-booking')
+  async releaseMakeupBooking(@Param('id') rightId: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
+
+    const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : 'Hủy lịch học bù để xếp lại ca khác';
+
+    const updatedRight = await this.db.$transaction(async (tx) => {
+      const right = await tx.makeupRight.findUnique({
+        where: { id: rightId },
+        include: {
+          enrollment: { include: { student: true } },
+          bookings: {
+            where: { status: 'CONFIRMED' },
+            include: { targetSession: { include: { courseClass: true } } },
+          },
+        },
+      });
+      if (!right || right.status !== 'SCHEDULED') {
+        throw new BadRequestException('Quyền học bù này hiện không có lịch bù đã xác nhận để hủy.');
+      }
+
+      const activeBooking = right.bookings[0];
+      if (!activeBooking) {
+        throw new BadRequestException('Không tìm thấy lịch đặt học bù đang hiệu lực.');
+      }
+      if (activeBooking.targetSession.status === 'LOCKED' || activeBooking.targetSession.startTime <= new Date()) {
+        throw new BadRequestException('Không thể hủy lịch học bù đã diễn ra hoặc đã chốt điểm danh.');
+      }
+
+      await tx.makeupBooking.update({
+        where: { id: activeBooking.id },
+        data: { status: 'RELEASED' },
+      });
+
+      if (activeBooking.targetSession.isPrivateMakeupSession) {
+        await tx.classSession.update({
+          where: { id: activeBooking.targetSessionId },
+          data: { status: 'CANCELLED', roomNote: reason },
+        });
+      }
+
+      const nextStatus = right.expiresAt > new Date() ? 'PENDING_SLOT' : 'EXPIRED';
+      const nextRight = await tx.makeupRight.update({
+        where: { id: right.id },
+        data: { status: nextStatus, revocationOrExtensionReason: reason },
+      });
+
+      await writeAudit(
+        tx,
+        actor,
+        'RELEASE_MAKEUP_BOOKING',
+        'MakeupBooking',
+        activeBooking.id,
+        `Hủy lịch bù của ${right.enrollment.student.fullName} tại ${activeBooking.targetSession.courseClass.classCode} · ${reason}`,
+      );
+      return nextRight;
+    });
+
+    return {
+      makeupRight: updatedRight,
+      message:
+        updatedRight.status === 'PENDING_SLOT'
+          ? 'Đã hủy lịch học bù và trả quyền học bù về trạng thái Chờ xếp lịch.'
+          : 'Đã hủy lịch học bù (quyền bù đã quá hạn).',
+    };
   }
 }

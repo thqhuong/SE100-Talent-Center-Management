@@ -424,6 +424,21 @@ export class AttendanceProgressController {
     if (actor.role === 'STUDENT' && enrollment.studentId !== actor.studentId) {
       throw new ForbiddenException('Bạn chỉ được xem Hồ sơ tiến bộ âm nhạc của chính mình.');
     }
+    if (actor.role === 'TEACHER') {
+      const assigned = await this.db.classSession.findFirst({
+        where: {
+          assignedTeacherId: actor.staffId!,
+          OR: [
+            { classId: enrollment.classId },
+            { makeupBookings: { some: { makeupRight: { enrollmentId } } } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!assigned) {
+        throw new ForbiddenException('Giảng viên chỉ được xem Hồ sơ tiến bộ của học viên thuộc lớp mình giảng dạy.');
+      }
+    }
 
     const attBySession = new Map(enrollment.attendances.map((a) => [a.sessionId, a.status]));
     const records = enrollment.skillAssessments.map((sa) => ({
@@ -477,7 +492,18 @@ export class AttendanceProgressController {
   @Get('enrollments')
   async listEnrollmentsForProgress(@Req() req: Request) {
     const actor = await this.auth.actor(req);
-    const where = actor.role === 'STUDENT' ? { studentId: actor.studentId! } : undefined;
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER', 'STUDENT']);
+    const where =
+      actor.role === 'STUDENT'
+        ? { studentId: actor.studentId! }
+        : actor.role === 'TEACHER'
+          ? {
+              OR: [
+                { courseClass: { sessions: { some: { assignedTeacherId: actor.staffId! } } } },
+                { makeupRights: { some: { bookings: { some: { targetSession: { assignedTeacherId: actor.staffId! } } } } } },
+              ],
+            }
+          : undefined;
     const list = await this.db.enrollment.findMany({
       where,
       orderBy: { enrolledAt: 'desc' },
