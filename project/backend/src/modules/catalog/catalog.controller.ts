@@ -338,28 +338,98 @@ export class CatalogController {
     requireRoles(actor, ['MANAGER']);
 
     const skillName = typeof body.skillName === 'string' ? body.skillName.trim() : '';
-    const skillCode = typeof body.skillCode === 'string' ? body.skillCode.trim().toUpperCase() : '';
+    const requestedCode = typeof body.skillCode === 'string' ? body.skillCode.trim().toUpperCase() : '';
     const referencePiece = typeof body.referencePiece === 'string' ? body.referencePiece.trim() : '';
     if (!skillName) throw new BadRequestException('Vui lòng nhập tên kỹ năng tham chiếu.');
 
     const program = await this.db.program.findUnique({
       where: { id: programId },
-      include: { skillReferences: { orderBy: { displayOrder: 'desc' }, take: 1 } },
+      include: { skillReferences: { orderBy: { displayOrder: 'desc' }, select: { displayOrder: true, skillCode: true } } },
     });
     if (!program) throw new NotFoundException('Không tìm thấy chương trình.');
 
-    const nextOrder = (program.skillReferences[0]?.displayOrder ?? 0) + 1;
+    const existingCodes = new Set(program.skillReferences.map((s) => s.skillCode));
+    const maxOrder = program.skillReferences[0]?.displayOrder ?? 0;
+    const requestedOrder =
+      typeof body.displayOrder === 'number' && Number.isFinite(body.displayOrder)
+        ? Math.max(1, Math.floor(body.displayOrder))
+        : null;
+    const displayOrder = requestedOrder ?? maxOrder + 1;
+
+    let skillCode = requestedCode;
+    if (!skillCode || existingCodes.has(skillCode)) {
+      let suffix = Math.max(displayOrder, maxOrder + 1);
+      while (existingCodes.has(`${program.code}-SK${suffix}`)) {
+        suffix += 1;
+      }
+      skillCode = `${program.code}-SK${suffix}`;
+    }
+
     const created = await this.db.skillReference.create({
       data: {
         programId,
-        skillCode: skillCode || `${program.code}-SK${nextOrder}`,
+        skillCode,
         skillName,
         referencePiece: referencePiece || null,
-        displayOrder: nextOrder,
+        displayOrder,
       },
     });
     await writeAudit(this.db, actor, 'ADD_SKILL_REFERENCE', 'SkillReference', created.id, `Thêm kỹ năng ${created.skillName} cho ${program.code}`);
     return { skill: created };
+  }
+
+  @Patch('catalog/programs/:id/skills/:skillId')
+  async updateProgramSkill(
+    @Param('id') programId: string,
+    @Param('skillId') skillId: string,
+    @Body() body: Record<string, unknown>,
+    @Req() req: Request,
+  ) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER']);
+
+    const existing = await this.db.skillReference.findFirst({
+      where: { id: skillId, programId },
+      include: { program: { select: { code: true } } },
+    });
+    if (!existing) throw new NotFoundException('Không tìm thấy kỹ năng tham chiếu.');
+
+    const previousSnapshot = {
+      skillName: existing.skillName,
+      referencePiece: existing.referencePiece ?? '',
+      isActive: existing.isActive,
+    };
+
+    const data: { skillName?: string; referencePiece?: string | null; isActive?: boolean } = {};
+    if (body.skillName !== undefined) {
+      const trimmedName = typeof body.skillName === 'string' ? body.skillName.trim() : '';
+      if (!trimmedName) throw new BadRequestException('Vui lòng nhập tên kỹ năng tham chiếu.');
+      data.skillName = trimmedName;
+    }
+    if (body.referencePiece !== undefined) {
+      const trimmedPiece = typeof body.referencePiece === 'string' ? body.referencePiece.trim() : '';
+      data.referencePiece = trimmedPiece || null;
+    }
+    if (typeof body.isActive === 'boolean') {
+      data.isActive = body.isActive;
+    }
+
+    if (Object.keys(data).length === 0) {
+      throw new BadRequestException('Không có thông tin nào cần cập nhật.');
+    }
+
+    const updated = await this.db.skillReference.update({
+      where: { id: existing.id },
+      data,
+    });
+    const actionType = !existing.isActive && data.isActive === true ? 'RESTORE_SKILL_REFERENCE' : 'UPDATE_SKILL_REFERENCE';
+    const actionDesc =
+      actionType === 'RESTORE_SKILL_REFERENCE'
+        ? `Khôi phục kỹ năng ${updated.skillName} cho ${existing.program.code}`
+        : `Cập nhật kỹ năng ${updated.skillName} cho ${existing.program.code}`;
+    await writeAudit(this.db, actor, actionType, 'SkillReference', updated.id, actionDesc);
+    return { skill: updated, previousSnapshot };
   }
 
   @Delete('catalog/programs/:id/topics/:topicId')
@@ -390,16 +460,56 @@ export class CatalogController {
 
     const skill = await this.db.skillReference.findFirst({
       where: { id: skillId, programId },
-      include: { _count: { select: { assessments: true } } },
+      include: {
+        program: { select: { code: true } },
+        _count: { select: { assessments: true } },
+      },
     });
     if (!skill) throw new NotFoundException('Không tìm thấy kỹ năng tham chiếu.');
+
     if (skill._count.assessments > 0) {
-      throw new ConflictException('Kỹ năng đã phát sinh đánh giá tiến bộ nên không thể xóa hoàn tác.');
+      await this.db.skillReference.update({
+        where: { id: skill.id },
+        data: { isActive: false },
+      });
+      await writeAudit(
+        this.db,
+        actor,
+        'DELETE_SKILL_REFERENCE',
+        'SkillReference',
+        skill.id,
+        `Ẩn kỹ năng ${skill.skillName} khỏi ${skill.program.code} (giữ lịch sử đánh giá)`,
+      );
+      return {
+        deleted: true,
+        id: skill.id,
+        mode: 'SOFT_DELETED' as const,
+        skillName: skill.skillName,
+        restorePayload: null,
+      };
     }
 
     await this.db.skillReference.delete({ where: { id: skill.id } });
-    await writeAudit(this.db, actor, 'DELETE_SKILL_REFERENCE', 'SkillReference', skill.id, `Xóa kỹ năng ${skill.skillName}`);
-    return { deleted: true, id: skill.id };
+    await writeAudit(
+      this.db,
+      actor,
+      'DELETE_SKILL_REFERENCE',
+      'SkillReference',
+      skill.id,
+      `Xóa kỹ năng ${skill.skillName} khỏi ${skill.program.code}`,
+    );
+    return {
+      deleted: true,
+      id: skill.id,
+      mode: 'HARD_DELETED' as const,
+      skillName: skill.skillName,
+      restorePayload: {
+        skillCode: skill.skillCode,
+        skillName: skill.skillName,
+        referencePiece: skill.referencePiece ?? '',
+        displayOrder: skill.displayOrder,
+      },
+    };
   }
 
   @Get('rooms')

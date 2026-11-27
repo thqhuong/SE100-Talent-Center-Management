@@ -3,7 +3,7 @@ import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
-import { PlusIcon, RoomPianoIcon } from '../components/Icons';
+import { EditIcon, PlusIcon, RoomPianoIcon, TrashIcon } from '../components/Icons';
 import { useToast } from '../components/ToastContext';
 import {
   CardGridSkeleton,
@@ -17,6 +17,7 @@ import {
 
 export function ProgramsPage({ user }: { user: User }) {
   const qc = useQueryClient();
+  const confirmAction = useConfirmAction();
   const toast = useToast();
   const isManager = user.role === 'MANAGER';
   const catalogQuery = useQuery({ queryKey: ['catalog-overview'], queryFn: () => api.catalogOverview() });
@@ -29,6 +30,15 @@ export function ProgramsPage({ user }: { user: User }) {
   const [skillModal, setSkillModal] = useState(false);
   const [skillName, setSkillName] = useState('');
   const [skillPiece, setSkillPiece] = useState('');
+  const [editingSkill, setEditingSkill] = useState<{
+    id: string;
+    programId: string;
+    skillName: string;
+    referencePiece: string;
+  } | null>(null);
+  const [editSkillName, setEditSkillName] = useState('');
+  const [editSkillPiece, setEditSkillPiece] = useState('');
+  const [editSkillError, setEditSkillError] = useState('');
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
 
   const programs = (catalogQuery.data?.programs ?? []) as Array<Record<string, unknown>>;
@@ -97,6 +107,89 @@ export function ProgramsPage({ user }: { user: User }) {
         text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể bổ sung kỹ năng tham chiếu.',
       }),
   });
+
+  const updateSkillMut = useMutation({
+    mutationFn: (vars: { programId: string; skillId: string; skillName: string; referencePiece: string }) =>
+      api.updateProgramSkill(vars.programId, vars.skillId, {
+        skillName: vars.skillName,
+        referencePiece: vars.referencePiece,
+      }),
+    onSuccess: (res, vars) => {
+      setEditingSkill(null);
+      setEditSkillError('');
+      setFeedback({ tone: 'mint', text: 'Đã cập nhật kỹ năng tham chiếu.' });
+      void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+      toast({
+        message: 'Cập nhật kỹ năng thành công.',
+        undoSuccessMessage: 'Đã hoàn tác chỉnh sửa kỹ năng.',
+        onUndo: async () => {
+          await api.updateProgramSkill(vars.programId, vars.skillId, res.previousSnapshot);
+          void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+        },
+      });
+    },
+    onError: (err) =>
+      setEditSkillError(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể cập nhật kỹ năng tham chiếu.'),
+  });
+
+  const deleteSkillMut = useMutation({
+    mutationFn: (vars: { programId: string; skillId: string }) => api.deleteProgramSkill(vars.programId, vars.skillId),
+    onSuccess: (res, vars) => {
+      setFeedback({ tone: 'mint', text: 'Đã xóa kỹ năng khỏi giáo trình.' });
+      void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+      toast({
+        message: 'Xóa kỹ năng thành công.',
+        undoSuccessMessage: 'Đã khôi phục kỹ năng.',
+        onUndo:
+          res.mode === 'SOFT_DELETED'
+            ? async () => {
+                await api.updateProgramSkill(vars.programId, vars.skillId, { isActive: true });
+                void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+              }
+            : res.restorePayload
+              ? async () => {
+                  await api.addProgramSkill(vars.programId, res.restorePayload!);
+                  void qc.invalidateQueries({ queryKey: ['catalog-overview'] });
+                }
+              : undefined,
+      });
+    },
+    onError: (err) =>
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể xóa kỹ năng tham chiếu.',
+      }),
+  });
+
+  function openEditSkillModal(sk: Record<string, unknown>) {
+    if (!activeProg) return;
+    const name = String(sk.skillName ?? '');
+    const piece = String(sk.referencePiece ?? '');
+    setEditSkillError('');
+    setEditingSkill({
+      id: String(sk.id),
+      programId: String(activeProg.id),
+      skillName: name,
+      referencePiece: piece,
+    });
+    setEditSkillName(name);
+    setEditSkillPiece(piece);
+  }
+
+  function handleDeleteSkill(sk: Record<string, unknown>) {
+    if (!activeProg) return;
+    const progId = String(activeProg.id);
+    const progName = String(activeProg.name);
+    const skillId = String(sk.id);
+    const name = String(sk.skillName ?? '');
+    confirmAction({
+      title: `Xóa kỹ năng "${name}"?`,
+      description: `Xóa kỹ năng này khỏi chương trình ${progName}? Nếu kỹ năng đã từng được đánh giá cho học viên, lịch sử cũ vẫn được giữ nguyên.`,
+      confirmText: 'Xóa kỹ năng',
+      danger: true,
+      onConfirm: () => deleteSkillMut.mutate({ programId: progId, skillId }),
+    });
+  }
 
   return (
     <>
@@ -173,10 +266,37 @@ export function ProgramsPage({ user }: { user: User }) {
 
               <div>
                 <strong style={{ display: 'block', marginBottom: 8 }}>Kỹ năng tham chiếu (Hồ sơ tiến bộ âm nhạc)</strong>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
                   {((activeProg.skills as Array<Record<string, unknown>>) ?? []).map((sk) => (
                     <div key={String(sk.id)} className="hm-flat-item">
-                      <strong style={{ fontSize: 13.5 }}>{String(sk.skillName)}</strong>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                        <strong style={{ fontSize: 13.5 }}>{String(sk.skillName)}</strong>
+                        {isManager && (
+                          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              className="hm-btn hm-btn-ghost hm-btn-sm"
+                              style={{ minHeight: 28, padding: '0 8px', fontSize: 12 }}
+                              aria-label={`Chỉnh sửa kỹ năng ${String(sk.skillName)}`}
+                              onClick={() => openEditSkillModal(sk)}
+                            >
+                              <EditIcon size={13} />
+                              Sửa
+                            </button>
+                            <button
+                              type="button"
+                              className="hm-btn hm-btn-danger hm-btn-sm"
+                              style={{ minHeight: 28, padding: '0 8px', fontSize: 12 }}
+                              disabled={deleteSkillMut.isPending}
+                              aria-label={`Xóa kỹ năng ${String(sk.skillName)}`}
+                              onClick={() => handleDeleteSkill(sk)}
+                            >
+                              <TrashIcon size={13} />
+                              Xóa
+                            </button>
+                          </div>
+                        )}
+                      </div>
                       <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(sk.referencePiece ?? '')}</span>
                     </div>
                   ))}
@@ -245,6 +365,49 @@ export function ProgramsPage({ user }: { user: User }) {
           <Input id="p-skill-piece" placeholder="Tác phẩm / bài mẫu tham chiếu" value={skillPiece} onChange={(e) => setSkillPiece(e.target.value)} />
           <Button type="primary" loading={addSkillMut.isPending} onClick={() => addSkillMut.mutate()}>
             Lưu kỹ năng
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(editingSkill)}
+        onCancel={() => {
+          setEditingSkill(null);
+          setEditSkillError('');
+        }}
+        footer={null}
+        title="Chỉnh sửa kỹ năng tham chiếu"
+      >
+        <div style={{ display: 'grid', gap: 12 }}>
+          {editSkillError && <NoticeBanner tone="coral">{editSkillError}</NoticeBanner>}
+          <label htmlFor="p-edit-skill-name" style={{ fontSize: 13, fontWeight: 600 }}>Tên kỹ năng *</label>
+          <Input
+            id="p-edit-skill-name"
+            placeholder="Tên kỹ năng"
+            value={editSkillName}
+            onChange={(e) => setEditSkillName(e.target.value)}
+          />
+          <label htmlFor="p-edit-skill-piece" style={{ fontSize: 13, fontWeight: 600 }}>Tác phẩm / bài mẫu tham chiếu</label>
+          <Input
+            id="p-edit-skill-piece"
+            placeholder="Tác phẩm / bài mẫu tham chiếu"
+            value={editSkillPiece}
+            onChange={(e) => setEditSkillPiece(e.target.value)}
+          />
+          <Button
+            type="primary"
+            loading={updateSkillMut.isPending}
+            onClick={() => {
+              if (!editingSkill) return;
+              updateSkillMut.mutate({
+                programId: editingSkill.programId,
+                skillId: editingSkill.id,
+                skillName: editSkillName,
+                referencePiece: editSkillPiece,
+              });
+            }}
+          >
+            Lưu thay đổi
           </Button>
         </div>
       </Modal>

@@ -286,11 +286,27 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  updateProgramSkill(
+    programId: string,
+    skillId: string,
+    payload: { skillName?: string; referencePiece?: string; isActive?: boolean },
+  ) {
+    return request<{
+      skill: Record<string, unknown>;
+      previousSnapshot: { skillName: string; referencePiece: string; isActive: boolean };
+    }>(`/catalog/programs/${encodeURIComponent(programId)}/skills/${encodeURIComponent(skillId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
   deleteProgramSkill(programId: string, skillId: string) {
-    return request<{ deleted: boolean; id: string }>(
-      `/catalog/programs/${encodeURIComponent(programId)}/skills/${encodeURIComponent(skillId)}`,
-      { method: 'DELETE' },
-    );
+    return request<{
+      deleted: boolean;
+      id: string;
+      mode?: 'SOFT_DELETED' | 'HARD_DELETED';
+      skillName?: string;
+      restorePayload?: { skillCode: string; skillName: string; referencePiece: string; displayOrder: number } | null;
+    }>(`/catalog/programs/${encodeURIComponent(programId)}/skills/${encodeURIComponent(skillId)}`, { method: 'DELETE' });
   },
   rooms() {
     return request<{ rooms: Array<Record<string, unknown>> }>('/rooms').then((r) => r.rooms);
