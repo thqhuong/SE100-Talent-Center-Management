@@ -1,10 +1,10 @@
 # Bắt đầu với Harmony
 
-Harmony là đồ án SE100 về quản lý một trung tâm âm nhạc. Bản khởi động có danh mục chương trình, đăng nhập và lịch học cá nhân. Mỗi bạn chạy ứng dụng và cơ sở dữ liệu ngay trên máy mình.
+Harmony là đồ án SE100 về quản lý trung tâm đào tạo âm nhạc — phiên bản hoàn chỉnh gồm **6 phân hệ, 4 vai trò + Cổng công khai**, hỗ trợ cả lớp **Tại trung tâm (Onsite)** và **Trực tuyến (Online Meet/Zoom)** trên nền **27 bảng Prisma/PostgreSQL** và bộ **24 domain unit tests** (`npm --prefix project/backend run test:unit`). Mỗi bạn chạy ứng dụng và cơ sở dữ liệu ngay trên máy mình.
 
 ## Lần đầu chạy trên Windows
 
-1. Hướng mời bạn vào kho GitHub riêng. Mở lời mời và chấp nhận bằng đúng tài khoản GitHub của bạn.
+1. Hướng mời bạn vào kho GitHub của nhóm (`thqhuong/SE100-Talent-Center-Management`). Mở [trang lời mời](https://github.com/thqhuong/SE100-Talent-Center-Management/invitations) và chấp nhận bằng đúng tài khoản GitHub của bạn.
 2. Cài Git và Docker Desktop. Mở Docker Desktop, đợi Docker Engine báo đang chạy.
 3. Mở PowerShell tại thư mục muốn lưu bài và chạy ba lệnh sau.
 
@@ -32,13 +32,15 @@ Tất cả tài khoản dưới đây dùng mật khẩu `HarmonyDemo2026!` **tr
 
 ## Bắt đầu việc của mình
 
-Mở [phiếu Word của sáu thành viên](./docs/planning/2026-11-04/README.md) và đọc phần **việc đầu tiên**. Hướng, Huy và Khang làm Figma cùng các luồng chính. Hoàng chuẩn bị dữ liệu mở rộng và sao lưu. Quý viết đặc tả và tình huống kiểm thử. Đại phụ trách hướng dẫn, kiểm thử người dùng và báo cáo cuối kỳ.
+Mở [Bảng GitHub Issues](https://github.com/thqhuong/SE100-Talent-Center-Management/issues) để xem đầu việc được giao, kết hợp cùng [DoD Cuối kỳ & Lịch Sprint](./docs/planning/2026-11-04/FINAL_DOD_AND_SPRINTS_20261128.md), [Bảng theo dõi tiến độ](./docs/planning/2026-11-04/TRACKING.md) và [phiếu phân công sáu thành viên](./docs/planning/2026-11-04/README.md). Hướng, Huy và Khang làm các luồng sản phẩm (UI/Backend); Hoàng làm Mục 3.1/3.3 và kiểm thử dữ liệu; Quý viết Chương 2 và 35–40 Test Cases; Đại viết Chương 1, 3.2, 3.4, Chương 4–5, Hướng dẫn sử dụng và kiểm thử độc lập E2E.
 
 | Bạn muốn làm gì? | Mở ở đâu? |
 | --- | --- |
 | Sửa chữ hoặc cách hiển thị trên web | [Giao diện React](./project/frontend/src/) |
 | Tìm đoạn máy chủ kiểm tra người đăng nhập và trả lịch | [Máy chủ NestJS](./project/backend/src/) |
-| Xem các bảng, thay đổi CSDL và bộ dữ liệu ví dụ | [Dữ liệu PostgreSQL](./project/backend/prisma/) |
+| Xem 27 bảng Prisma, migration và dữ liệu mẫu | [Dữ liệu PostgreSQL](./project/backend/prisma/) |
+| Chạy 24 domain unit tests backend | `npm --prefix project/backend run test:unit` |
+| Đối chiếu khung Báo cáo cuối kỳ 5 chương, ERD & Screen Flow | [Khung Báo cáo](./docs/report/dot2/report_dot2_skeleton.md) · [Đặc tả ERD](./docs/diagrams/DATABASE_ERD_SPECIFICATION.md) · [Screen Flow](./docs/diagrams/SCREEN_FLOW_AND_INVENTORY.md) |
 | Tạo nhánh, gửi phần mình làm để nhóm kiểm tra | [Cách làm việc nhóm](./CONTRIBUTING.md) |
 | Đưa bản chung lên máy Linux của nhóm | [Hướng dẫn triển khai](./deploy/README.md) |
 
