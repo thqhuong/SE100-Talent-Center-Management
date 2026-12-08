@@ -766,6 +766,9 @@ export class CatalogController {
     if (existing) {
       throw new BadRequestException(`Mã phòng ${roomCode} đã tồn tại.`);
     }
+    if (subjectId && equipmentName && !(await this.db.subject.findUnique({ where: { id: subjectId }, select: { id: true } }))) {
+      throw new BadRequestException('Bộ môn đã chọn không tồn tại.');
+    }
 
     const created = await this.db.$transaction(async (tx) => {
       const room = await tx.room.create({
@@ -785,6 +788,11 @@ export class CatalogController {
       }
       await writeAudit(tx, actor, 'CREATE_ROOM', 'Room', room.id, `Thêm phòng đàn mới ${room.roomCode} (${room.name})`);
       return room;
+    }).catch((err: unknown) => {
+      if ((err as { code?: string })?.code === 'P2002') {
+        throw new BadRequestException(`Mã phòng ${roomCode} đã tồn tại.`);
+      }
+      throw err;
     });
 
     return { room: created, message: `Đã tạo phòng ${created.roomCode}.` };
@@ -807,6 +815,9 @@ export class CatalogController {
 
     if (!subjectId || !equipmentName) {
       throw new BadRequestException('Cần chọn bộ môn và tên thiết bị / nhạc cụ.');
+    }
+    if (!(await this.db.subject.findUnique({ where: { id: subjectId }, select: { id: true } }))) {
+      throw new BadRequestException('Bộ môn đã chọn không tồn tại.');
     }
 
     const eq = await this.db.roomEquipment.create({
