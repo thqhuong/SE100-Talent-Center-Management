@@ -154,7 +154,19 @@ export function AttendancePage({ user }: { user: User }) {
 
   const session = rosterQuery.data?.session;
   const isLocked = session?.status === 'LOCKED';
+  const isScheduled = session?.status === 'SCHEDULED';
+  const isReadonly = !isScheduled;
   const canLock = user.role === 'TEACHER' || user.role === 'MANAGER';
+  const sessionStatusLabel =
+    session?.status === 'LOCKED'
+      ? 'Hoàn thành'
+      : session?.status === 'POSTPONED'
+        ? 'Đã hoãn'
+        : session?.status === 'CANCELLED'
+          ? 'Đã hủy'
+          : session?.status === 'REPLACED'
+            ? 'Đã thay thế'
+            : 'Sẵn sàng điểm danh';
 
   return (
     <>
@@ -181,8 +193,8 @@ export function AttendancePage({ user }: { user: User }) {
             />
           </div>
           {session && (
-            <StatusPill tone={isLocked ? 'neutral' : 'mint'}>
-              {isLocked ? 'Hoàn thành' : 'Sẵn sàng điểm danh'}
+            <StatusPill tone={isScheduled ? 'mint' : isLocked ? 'neutral' : 'peach'}>
+              {sessionStatusLabel}
             </StatusPill>
           )}
         </div>
@@ -197,7 +209,7 @@ export function AttendancePage({ user }: { user: User }) {
                 {formatClock(String(session.startTime))} – {formatClock(String(session.endTime))} · {formatDateVi(String(session.startTime))} · {String(session.roomName)} · GV: {String(session.teacherName)}
               </div>
             </div>
-            {canLock && !isLocked && draftEntries.length > 0 && (
+            {canLock && isScheduled && draftEntries.length > 0 && (
               <Button
                 type="primary"
                 loading={lockMutation.isPending}
@@ -252,14 +264,14 @@ export function AttendancePage({ user }: { user: User }) {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <SegmentedFilter
                       ariaLabel={`Điểm danh cho ${entry.studentName}`}
-                      disabled={isLocked}
+                      disabled={isReadonly}
                       value={entry.status}
                       options={[
                         { value: 'PRESENT', label: 'Có mặt' },
                         { value: 'ABSENT', label: 'Vắng mặt' },
                       ]}
                       onChange={(nextStatus) => {
-                        if (isLocked) return;
+                        if (isReadonly) return;
                         setDraftEntries((prev) =>
                           prev.map((item, i) => (i === idx ? { ...item, status: nextStatus } : item)),
                         );
@@ -308,7 +320,7 @@ export function AttendancePage({ user }: { user: User }) {
                             <button
                               key={opt.value}
                               type="button"
-                              disabled={isLocked}
+                              disabled={isReadonly}
                               aria-pressed={sk.level === opt.value}
                               className={`hm-level-btn ${sk.level === opt.value ? `active-${opt.value}` : ''}`}
                               onClick={() => {
@@ -333,7 +345,7 @@ export function AttendancePage({ user }: { user: User }) {
 
                         <Input
                           aria-label={`Nhận xét kỹ năng ${sk.skillName} cho ${entry.studentName}`}
-                          disabled={isLocked}
+                          disabled={isReadonly}
                           placeholder="Nhận xét chuyên môn ngắn…"
                           value={sk.comment}
                           onChange={(e) => {
@@ -396,7 +408,12 @@ export function AttendancePage({ user }: { user: User }) {
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button onClick={() => setEditModalStudent(null)}>Hủy</Button>
-              <Button type="primary" loading={requestEditMutation.isPending} onClick={() => requestEditMutation.mutate()}>
+              <Button
+                type="primary"
+                disabled={!editReason.trim()}
+                loading={requestEditMutation.isPending}
+                onClick={() => requestEditMutation.mutate()}
+              >
                 Gửi Quản lý duyệt
               </Button>
             </div>
@@ -408,6 +425,7 @@ export function AttendancePage({ user }: { user: User }) {
 }
 
 export function ProgressPage() {
+  const toast = useToast();
   const enrollmentsQuery = useQuery({ queryKey: ['enrollments-list'], queryFn: () => api.enrollments() });
   const [selEnrollmentId, setSelEnrollmentId] = useState('');
 
@@ -436,12 +454,18 @@ export function ProgressPage() {
             <button
               type="button"
               className="hm-btn hm-btn-secondary"
-              onClick={() =>
-                printProgressDocument(
+              onClick={() => {
+                const opened = printProgressDocument(
                   progQuery.data.enrollment as Record<string, unknown>,
                   progQuery.data.summary as Array<Record<string, unknown>>,
-                )
-              }
+                );
+                if (!opened) {
+                  toast({
+                    message: 'Trình duyệt đã chặn cửa sổ in.',
+                    description: 'Vui lòng cho phép mở popup để xem và xuất PDF Hồ sơ tiến bộ.',
+                  });
+                }
+              }}
             >
               In / Xuất PDF Hồ sơ tiến bộ
             </button>
@@ -551,6 +575,7 @@ export function MakeupPage() {
   const [privateModalRight, setPrivateModalRight] = useState<Record<string, unknown> | null>(null);
   const [privTeacherId, setPrivTeacherId] = useState('');
   const [privRoomId, setPrivRoomId] = useState('');
+  const [privOnlineUrl, setPrivOnlineUrl] = useState('https://meet.google.com/harmony-makeup-1on1');
   const [privStart, setPrivStart] = useState(() => {
     const d = new Date(Date.now() + 2 * 24 * 3600_000);
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -605,34 +630,52 @@ export function MakeupPage() {
   });
 
   const privateMutation = useMutation({
-    mutationFn: () =>
-      api.createPrivateMakeupSession(String(privateModalRight!.id), {
+    mutationFn: () => {
+      const startDate = new Date(privStart);
+      if (!privStart || Number.isNaN(startDate.getTime())) {
+        throw new Error('Vui lòng chọn thời gian học bù hợp lệ.');
+      }
+      const isOnline = privateModalRight?.deliveryMode === 'ONLINE';
+      return api.createPrivateMakeupSession(String(privateModalRight!.id), {
         teacherId: privTeacherId,
-        roomId: privRoomId,
-        startTime: new Date(privStart).toISOString(),
-      }),
+        roomId: isOnline ? null : privRoomId,
+        onlineMeetingUrl: isOnline ? privOnlineUrl.trim() : undefined,
+        startTime: startDate.toISOString(),
+      });
+    },
     onSuccess: (res) => {
       setFeedback({ tone: 'mint', text: res.message });
       setPrivateModalRight(null);
       void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['me-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       toast({
         message: 'Tạo buổi học bù 1:1 thành công.',
         description: res.message,
       });
     },
-    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không tạo được buổi bù 1:1.' }),
+    onError: (err) =>
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : err instanceof Error ? err.message : 'Không tạo được buổi bù 1:1.',
+      }),
   });
 
   const leaveMutation = useMutation({
-    mutationFn: () =>
-      api.createLeaveRequest({
+    mutationFn: () => {
+      const reportedDate = new Date(leaveReportedAt);
+      if (!leaveReportedAt || Number.isNaN(reportedDate.getTime())) {
+        throw new Error('Vui lòng chọn thời điểm thực báo hợp lệ.');
+      }
+      return api.createLeaveRequest({
         enrollmentId: leaveEnrollmentId,
         originalSessionId: leaveSessionId,
-        reportedAt: new Date(leaveReportedAt).toISOString(),
+        reportedAt: reportedDate.toISOString(),
         contactChannel: leaveChannel,
         reason: leaveReason,
-      }),
+      });
+    },
     onSuccess: (res) => {
       setFeedback({ tone: res.meetsThreshold ? 'mint' : 'peach', text: res.message });
       setLeaveModal(false);
@@ -643,7 +686,11 @@ export function MakeupPage() {
         description: res.message,
       });
     },
-    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không lưu được đơn báo nghỉ.' }),
+    onError: (err) =>
+      setFeedback({
+        tone: 'coral',
+        text: err instanceof ApiError && err.serverMessage ? err.serverMessage : err instanceof Error ? err.message : 'Không lưu được đơn báo nghỉ.',
+      }),
   });
 
   const lateLeaveMut = useMutation({
@@ -700,14 +747,16 @@ export function MakeupPage() {
 
   const activeRight = candidatesQuery.data?.makeupRight;
   const candidates = candidatesQuery.data?.candidates ?? [];
-  const enrollments = enrollmentsQuery.data ?? [];
+  const enrollments = (enrollmentsQuery.data ?? []).filter((e) => e.status === 'ACTIVE');
   const allSessions = scheduleQuery.data ?? [];
   const teachers = (catalogQuery.data?.teachers ?? []) as Array<Record<string, unknown>>;
-  const rooms = (roomsQuery.data ?? []) as Array<Record<string, unknown>>;
+  const rooms = ((roomsQuery.data ?? []) as Array<Record<string, unknown>>).filter(
+    (r) => r.isActive !== false && r.maintenanceStatus === 'READY',
+  );
 
   const selectedEnrollment = enrollments.find((e) => e.id === leaveEnrollmentId);
   const matchingSessions = selectedEnrollment
-    ? allSessions.filter((s) => s.classId === selectedEnrollment.classId && s.status === 'SCHEDULED')
+    ? allSessions.filter((s) => s.classId === selectedEnrollment.classId && s.status === 'SCHEDULED' && !s.isPrivateMakeupSession)
     : [];
 
   return (
@@ -813,6 +862,7 @@ export function MakeupPage() {
                                   setPrivateModalRight(r);
                                   if (teachers[0]) setPrivTeacherId(String(teachers[0].id));
                                   if (rooms[0]) setPrivRoomId(String(rooms[0].id));
+                                  setPrivOnlineUrl('https://meet.google.com/harmony-makeup-1on1');
                                 }}
                               >
                                 Xếp bù 1:1 riêng
@@ -1097,7 +1147,12 @@ export function MakeupPage() {
           <Input.TextArea id="lv-reason" rows={2} placeholder="Lý do xin nghỉ…" value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <Button onClick={() => setLeaveModal(false)}>Đóng</Button>
-            <Button type="primary" loading={leaveMutation.isPending} onClick={() => leaveMutation.mutate()}>
+            <Button
+              type="primary"
+              disabled={!leaveEnrollmentId || !leaveSessionId || !leaveReason.trim()}
+              loading={leaveMutation.isPending}
+              onClick={() => leaveMutation.mutate()}
+            >
               Lưu đơn báo nghỉ
             </Button>
           </div>
@@ -1125,14 +1180,28 @@ export function MakeupPage() {
               onChange={setPrivTeacherId}
               options={teachers.map((t) => ({ value: String(t.id), label: String(t.fullName) }))}
             />
-            <label htmlFor="pm-room" style={{ fontSize: 13, fontWeight: 600 }}>Phòng học</label>
-            <Select
-              id="pm-room"
-              style={{ width: '100%' }}
-              value={privRoomId || undefined}
-              onChange={setPrivRoomId}
-              options={rooms.map((r) => ({ value: String(r.id), label: `${String(r.roomCode)} · ${String(r.name)}` }))}
-            />
+            {privateModalRight.deliveryMode === 'ONLINE' ? (
+              <>
+                <label htmlFor="pm-online-url" style={{ fontSize: 13, fontWeight: 600 }}>Đường dẫn Meet/Zoom *</label>
+                <Input
+                  id="pm-online-url"
+                  placeholder="https://meet.google.com/..."
+                  value={privOnlineUrl}
+                  onChange={(e) => setPrivOnlineUrl(e.target.value)}
+                />
+              </>
+            ) : (
+              <>
+                <label htmlFor="pm-room" style={{ fontSize: 13, fontWeight: 600 }}>Phòng học</label>
+                <Select
+                  id="pm-room"
+                  style={{ width: '100%' }}
+                  value={privRoomId || undefined}
+                  onChange={setPrivRoomId}
+                  options={rooms.map((r) => ({ value: String(r.id), label: `${String(r.roomCode)} · ${String(r.name)}` }))}
+                />
+              </>
+            )}
             <label htmlFor="pm-start" style={{ fontSize: 13, fontWeight: 600 }}>Thời gian học bù</label>
             <input
               id="pm-start"
@@ -1146,6 +1215,11 @@ export function MakeupPage() {
               <Button onClick={() => setPrivateModalRight(null)}>Hủy</Button>
               <Button
                 type="primary"
+                disabled={
+                  !privTeacherId ||
+                  !privStart ||
+                  (privateModalRight.deliveryMode === 'ONLINE' ? !privOnlineUrl.trim() : !privRoomId)
+                }
                 loading={privateMutation.isPending}
                 onClick={() =>
                   confirmAction({
@@ -1188,7 +1262,7 @@ export function MakeupPage() {
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button onClick={() => setLateLeaveTarget(null)}>Hủy</Button>
-              <Button type="primary" loading={lateLeaveMut.isPending} onClick={() => lateLeaveMut.mutate()}>
+              <Button type="primary" disabled={!lateLeaveReason.trim()} loading={lateLeaveMut.isPending} onClick={() => lateLeaveMut.mutate()}>
                 Gửi Quản lý duyệt
               </Button>
             </div>
@@ -1232,7 +1306,7 @@ export function MakeupPage() {
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button onClick={() => setExtendTarget(null)}>Hủy</Button>
-              <Button type="primary" loading={extendMut.isPending} onClick={() => extendMut.mutate()}>
+              <Button type="primary" disabled={!extendReason.trim()} loading={extendMut.isPending} onClick={() => extendMut.mutate()}>
                 Gửi Quản lý duyệt
               </Button>
             </div>
