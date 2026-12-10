@@ -71,7 +71,7 @@ function parseSnap(raw: unknown): Record<string, unknown> | null {
   }
 }
 
-export function ApprovalsPage({ user }: { user: User }) {
+export function ApprovalsPage({ user, embeddedHistory }: { user: User; embeddedHistory?: boolean }) {
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
   const toast = useToast();
@@ -105,20 +105,19 @@ export function ApprovalsPage({ user }: { user: User }) {
 
   const approvals = approvalsQuery.data ?? [];
   const requested = approvals.find((item) => item.id === searchParams.get('approvalId'));
-  const showHistory = requested ? requested.status !== 'PENDING' : searchParams.get('approval') === 'history';
+  const showHistory = requested ? requested.status !== 'PENDING' : embeddedHistory ?? (searchParams.get('approval') === 'history');
   const list = approvals.filter((item) => (item.status !== 'PENDING') === showHistory);
   if (requested) list.sort((left, right) => Number(right.id === requested.id) - Number(left.id === requested.id));
 
   return (
     <>
-      <PageHeader
-        title="Phê duyệt"
-        subtitle="Xem lý do và hệ quả trước khi quyết định."
-      />
+      {embeddedHistory === undefined && (
+        <PageHeader title="Phê duyệt" subtitle="Xem lý do và hệ quả trước khi quyết định." />
+      )}
 
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
-      <SegmentedFilter
+      {embeddedHistory === undefined && <SegmentedFilter
         ariaLabel="Trạng thái yêu cầu phê duyệt"
         value={showHistory ? 'history' : 'pending'}
         options={[{ value: 'pending', label: 'Chờ duyệt' }, { value: 'history', label: 'Lịch sử' }]}
@@ -128,7 +127,7 @@ export function ApprovalsPage({ user }: { user: User }) {
           next.set('approval', value);
           setSearchParams(next);
         }}
-      />
+      />}
       <div style={{ display: 'grid', gap: 16 }}>
         {approvalsQuery.isPending ? (
           <CardGridSkeleton count={3} />
@@ -245,7 +244,36 @@ export function ApprovalsPage({ user }: { user: User }) {
   );
 }
 
-export function TasksPage() {
+export function WorkQueuePage({ user }: { user: User }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const tab = requestedTab === 'approvals' || requestedTab === 'history' ? requestedTab : 'open';
+
+  return (
+    <>
+      <PageHeader title="Việc cần xử lý" />
+      <SegmentedFilter
+        ariaLabel="Trạng thái việc cần xử lý"
+        value={tab}
+        options={[
+          { value: 'open', label: 'Việc đang mở' },
+          { value: 'approvals', label: 'Chờ duyệt' },
+          { value: 'history', label: 'Lịch sử' },
+        ]}
+        onChange={(value) => setSearchParams({ tab: value })}
+      />
+      {tab !== 'approvals' && <TasksPage history={tab === 'history'} />}
+      {tab !== 'open' && (
+        <section aria-label={tab === 'history' ? 'Lịch sử phê duyệt' : 'Yêu cầu chờ duyệt'}>
+          {tab === 'history' && <h2>Phê duyệt đã xử lý</h2>}
+          <ApprovalsPage user={user} embeddedHistory={tab === 'history'} />
+        </section>
+      )}
+    </>
+  );
+}
+
+export function TasksPage({ history }: { history?: boolean }) {
   const [searchParams] = useSearchParams();
   const taskId = searchParams.get('taskId');
   const qc = useQueryClient();
@@ -292,16 +320,17 @@ export function TasksPage() {
       }),
   });
 
-  const allTasks = (tasksQuery.data ?? []).filter((task) => !taskId || task.id === taskId);
+  const allTasks = (tasksQuery.data ?? []).filter((task) => {
+    if (taskId) return task.id === taskId;
+    return history === undefined || (task.status === 'RESOLVED') === history;
+  });
   const tasks = allTasks.filter((t) => filter === 'ALL' || t.taskType === filter);
 
   return (
     <>
-      <PageHeader
-        title="Bảng việc cần xử lý & Nhật ký liên hệ"
-        subtitle="Theo dõi nhắc việc vắng liên tiếp, quyền học bù sắp hết hạn, đổi lịch và tiền chờ xử lý."
-        actions={taskId && <Link className="hm-btn-link" to="/app/tasks">Xem tất cả đầu việc</Link>}
-      />
+      {history === undefined && <PageHeader title="Bảng việc cần xử lý & Nhật ký liên hệ" />}
+      {history && <h2>Việc đã hoàn tất</h2>}
+      {taskId && <Link className="hm-btn-link" to="/app/tasks">Xem tất cả đầu việc</Link>}
 
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
@@ -377,17 +406,19 @@ export function TasksPage() {
                       </StatusPill>
                     </td>
                     <td data-label="Thao tác">
-                      <button
-                        type="button"
-                        className="hm-btn hm-btn-secondary hm-btn-sm"
-                        onClick={() => {
-                          setEditTask(t);
-                          setContactNote(String(t.latestContactResult ?? ''));
-                          setNextStatus(String(t.status === 'OPEN' ? 'IN_PROGRESS' : 'RESOLVED'));
-                        }}
-                      >
-                        Cập nhật kết quả
-                      </button>
+                      {t.status !== 'RESOLVED' && (
+                        <button
+                          type="button"
+                          className="hm-btn hm-btn-secondary hm-btn-sm"
+                          onClick={() => {
+                            setEditTask(t);
+                            setContactNote(String(t.latestContactResult ?? ''));
+                            setNextStatus(String(t.status === 'OPEN' ? 'IN_PROGRESS' : 'RESOLVED'));
+                          }}
+                        >
+                          Cập nhật kết quả
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -496,6 +496,14 @@ assert.equal((await api('/classes', { cookie: staff.cookie })).json.classes.some
 const refundTargetClass = (await api('/classes', {
   method: 'POST', cookie: staff.cookie, body: classDraft, expected: [201],
 })).json.courseClass;
+const calendarFrom = new Date(futureStart.getTime() - 86_400_000).toISOString();
+const calendarTo = new Date(futureStart.getTime() + 86_400_000).toISOString();
+const queryRange = new URLSearchParams({ from: calendarFrom, to: calendarTo });
+const calendar = await api(`/calendar/master?${queryRange}`, { cookie: manager.cookie });
+const planned = calendar.json.events.find((event) => event.classId === refundTargetClass.id);
+assert.equal(planned.sessionNumber, 1);
+assert.ok(planned.sessionId);
+assert.equal(planned.startTime, previewed.json.sessions[0].startTime);
 const conflictingDraft = { ...classDraft, classCode: 'QA-STALE-PREVIEW' };
 const conflictPreview = await api('/classes/preview', {
   method: 'POST', cookie: staff.cookie, body: conflictingDraft, expected: [201],

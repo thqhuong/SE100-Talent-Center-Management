@@ -890,6 +890,8 @@ export class ClassesController {
     const events: Array<{
       id: string;
       category: MasterEventCategory;
+      sessionId?: string;
+      sessionNumber?: number;
       title: string;
       subtitle: string;
       startTime: string;
@@ -968,6 +970,8 @@ export class ClassesController {
       events.push({
         id: `sess-${s.id}`,
         category: 'CLASS_SESSION',
+        sessionId: s.id,
+        sessionNumber: s.sessionNumber,
         title: `${s.courseClass.classCode} · Buổi ${s.sessionNumber}`,
         subtitle: `${s.topic.title} · GV: ${s.assignedTeacher.fullName} · ${roomLabel}`,
         startTime: s.startTime.toISOString(),
@@ -1111,79 +1115,84 @@ export class ClassesController {
     const actor = await this.auth.actor(req);
     requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
 
-    const session = await this.db.classSession.findUnique({
-      where: { id: sessionId },
-      include: {
-        courseClass: {
-          include: {
-            program: { include: { subject: true } },
-            enrollments: { where: { status: 'ACTIVE' }, select: { id: true } },
+    const result = await this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('class-schedule'))`;
+      const session = await tx.classSession.findUnique({
+        where: { id: sessionId },
+        include: {
+          courseClass: {
+            include: {
+              program: { include: { subject: true } },
+              enrollments: { where: { status: 'ACTIVE' }, select: { id: true } },
+            },
           },
-        },
-        room: true,
-        makeupBookings: {
-          where: { status: 'CONFIRMED' },
-          include: {
-            makeupRight: {
-              include: {
-                enrollment: { include: { student: { select: { id: true, fullName: true } } } },
+          room: true,
+          makeupBookings: {
+            where: { status: 'CONFIRMED' },
+            include: {
+              makeupRight: {
+                include: {
+                  enrollment: { include: { student: { select: { id: true, fullName: true } } } },
+                },
               },
             },
           },
         },
-      },
-    });
-    if (!session) throw new NotFoundException('Không tìm thấy buổi học.');
-    if (session.status === 'LOCKED' || session.status === 'CANCELLED') {
-      throw new BadRequestException('Không thể điều chỉnh buổi học đã chốt hoặc đã hủy.');
-    }
-
-    const action = typeof body.action === 'string' ? body.action : 'UPDATE';
-    const nextRoomId =
-      session.courseClass.deliveryMode === 'ONLINE'
-        ? null
-        : typeof body.roomId === 'string' && body.roomId
-          ? body.roomId
-          : session.roomId;
-    const nextTeacherId =
-      typeof body.teacherId === 'string' && body.teacherId ? body.teacherId : session.assignedTeacherId;
-    const nextStart = typeof body.startTime === 'string' ? new Date(body.startTime) : session.startTime;
-    const nextEnd = typeof body.endTime === 'string' ? new Date(body.endTime) : session.endTime;
-    const reason = typeof body.reason === 'string' ? body.reason.trim() : 'Điều chỉnh vận hành buổi học';
-
-    const hourErr = await this.rules.validateOperatingHoursWithRules(this.db, nextStart, nextEnd);
-    if (hourErr) throw new BadRequestException(hourErr);
-
-    if (session.courseClass.deliveryMode === 'ONSITE' && nextRoomId && nextRoomId !== session.roomId) {
-      const nextRoom = await this.db.room.findUnique({ where: { id: nextRoomId }, include: { equipments: true } });
-      if (!nextRoom || !nextRoom.isActive || nextRoom.maintenanceStatus !== 'READY') {
-        throw new BadRequestException('Phòng học đích đang bảo trì hoặc không khả dụng.');
+      });
+      if (!session) throw new NotFoundException('Không tìm thấy buổi học.');
+      if (session.status !== 'SCHEDULED') {
+        throw new BadRequestException('Chỉ có thể điều chỉnh buổi đang xếp lịch.');
       }
-      const requiredSeats = session.courseClass.enrollments.length + session.makeupBookings.length;
-      if (nextRoom.maxHumanCapacity < requiredSeats) {
-        throw new BadRequestException(`Phòng ${nextRoom.roomCode} chỉ chứa tối đa ${nextRoom.maxHumanCapacity} người (cần ${requiredSeats} chỗ).`);
-      }
-      const subj = session.courseClass.program.subject;
-      const eq = nextRoom.equipments.find((e) => e.subjectId === subj.id);
-      const hasShared = nextRoom.equipments.some((e) => !e.isIndividualUnit && e.goodQuantity > 0);
-      if (subj.requiresIndividualInstrument && (!eq || eq.goodQuantity < requiredSeats)) {
-        throw new BadRequestException(`Phòng ${nextRoom.roomCode} chỉ có ${eq?.goodQuantity ?? 0} nhạc cụ tốt (cần ${requiredSeats}).`);
-      }
-      if (!subj.requiresIndividualInstrument && !hasShared) {
-        throw new BadRequestException(`Phòng ${nextRoom.roomCode} thiếu thiết bị âm thanh/micro cho Thanh nhạc.`);
-      }
-    }
 
-    const conflict = await this.rules.findRoomOrTeacherConflict(this.db, {
-      roomId: nextRoomId,
-      teacherId: nextTeacherId,
-      startTime: nextStart,
-      endTime: nextEnd,
-      excludeSessionId: action === 'POSTPONE_AND_REPLACE' ? undefined : session.id,
-    });
-    if (conflict) throw new BadRequestException(conflict);
+      const action = typeof body.action === 'string' ? body.action : 'UPDATE';
+      const nextRoomId =
+        session.courseClass.deliveryMode === 'ONLINE'
+          ? null
+          : typeof body.roomId === 'string' && body.roomId
+            ? body.roomId
+            : session.roomId;
+      const nextTeacherId =
+        typeof body.teacherId === 'string' && body.teacherId ? body.teacherId : session.assignedTeacherId;
+      const nextStart = typeof body.startTime === 'string' ? new Date(body.startTime) : session.startTime;
+      const nextEnd = typeof body.endTime === 'string' ? new Date(body.endTime) : session.endTime;
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : 'Điều chỉnh vận hành buổi học';
 
-    const result = await this.db.$transaction(async (tx) => {
+      if (Number.isNaN(nextStart.getTime()) || Number.isNaN(nextEnd.getTime())) {
+        throw new BadRequestException('Thời gian điều chỉnh không hợp lệ.');
+      }
+
+      const hourErr = await this.rules.validateOperatingHoursWithRules(tx, nextStart, nextEnd);
+      if (hourErr) throw new BadRequestException(hourErr);
+
+      if (session.courseClass.deliveryMode === 'ONSITE' && nextRoomId && nextRoomId !== session.roomId) {
+        const nextRoom = await tx.room.findUnique({ where: { id: nextRoomId }, include: { equipments: true } });
+        if (!nextRoom || !nextRoom.isActive || nextRoom.maintenanceStatus !== 'READY') {
+          throw new BadRequestException('Phòng học đích đang bảo trì hoặc không khả dụng.');
+        }
+        const requiredSeats = session.courseClass.enrollments.length + session.makeupBookings.length;
+        if (nextRoom.maxHumanCapacity < requiredSeats) {
+          throw new BadRequestException(`Phòng ${nextRoom.roomCode} chỉ chứa tối đa ${nextRoom.maxHumanCapacity} người (cần ${requiredSeats} chỗ).`);
+        }
+        const subj = session.courseClass.program.subject;
+        const eq = nextRoom.equipments.find((e) => e.subjectId === subj.id);
+        const hasShared = nextRoom.equipments.some((e) => !e.isIndividualUnit && e.goodQuantity > 0);
+        if (subj.requiresIndividualInstrument && (!eq || eq.goodQuantity < requiredSeats)) {
+          throw new BadRequestException(`Phòng ${nextRoom.roomCode} chỉ có ${eq?.goodQuantity ?? 0} nhạc cụ tốt (cần ${requiredSeats}).`);
+        }
+        if (!subj.requiresIndividualInstrument && !hasShared) {
+          throw new BadRequestException(`Phòng ${nextRoom.roomCode} thiếu thiết bị âm thanh/micro cho Thanh nhạc.`);
+        }
+      }
+
+      const conflict = await this.rules.findRoomOrTeacherConflict(tx, {
+        roomId: nextRoomId,
+        teacherId: nextTeacherId,
+        startTime: nextStart,
+        endTime: nextEnd,
+        excludeSessionId: action === 'POSTPONE_AND_REPLACE' ? undefined : session.id,
+      });
+      if (conflict) throw new BadRequestException(conflict);
+
       let replacement = null;
       if (action === 'POSTPONE_AND_REPLACE') {
         await tx.classSession.update({

@@ -411,6 +411,8 @@ export const api = {
       events: Array<{
         id: string;
         category: 'CLASS_SESSION' | 'MAKEUP_SESSION' | 'FACILITY_MAINTENANCE' | 'ACTION_TASK';
+        sessionId?: string;
+        sessionNumber?: number;
         title: string;
         subtitle: string;
         startTime: string;

@@ -963,66 +963,44 @@ export function ClassesPage({ user }: { user: User }) {
   );
 }
 
-export function SchedulePage({ user }: { user: User }) {
-  const navigate = useNavigate();
+export function ScheduleAdjustmentDialog({
+  session: selectedSession,
+  onClose,
+}: {
+  session: Record<string, unknown>;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
-  const canAdjust = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
-
-  const [calView, setCalView] = useState<'week' | 'month' | 'list'>('week');
-  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
-  const [calSelectedSession, setCalSelectedSession] = useState<Record<string, unknown> | null>(null);
-
-  const [roomFilter, setRoomFilter] = useState<string>('');
-  const [selectedSession, setSelectedSession] = useState<Record<string, unknown> | null>(null);
-  const [adjustRoomId, setAdjustRoomId] = useState('');
-  const [adjustTeacherId, setAdjustTeacherId] = useState('');
+  const toast = useToast();
+  const [adjustRoomId, setAdjustRoomId] = useState(String(selectedSession.roomId ?? ''));
+  const [adjustTeacherId, setAdjustTeacherId] = useState(String(selectedSession.teacherId ?? ''));
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustAction, setAdjustAction] = useState<'UPDATE' | 'POSTPONE_AND_REPLACE'>('UPDATE');
-  const [adjustStart, setAdjustStart] = useState('');
+  const [adjustStart, setAdjustStart] = useState(() => toLocalDatetimeInput(String(selectedSession.startTime)));
   const [adjustErr, setAdjustErr] = useState('');
-  const [adjustSuccess, setAdjustSuccess] = useState('');
-
-  const [meetingInfo, setMeetingInfo] = useState<{ className: string; url: string } | null>(null);
-  const toast = useToast();
-
-  const range = useMemo(
-    () => getCalendarRange(calView === 'month' ? 'month' : 'week', anchorDate),
-    [calView, anchorDate],
-  );
-
-  const scheduleQuery = useQuery({
-    queryKey: ['weekly-schedule', roomFilter, range.from.toISOString(), range.to.toISOString()],
-    queryFn: () =>
-      api.weeklySchedule({
-        from: range.from.toISOString(),
-        to: range.to.toISOString(),
-        roomId: roomFilter || undefined,
-      }),
-  });
   const roomsQuery = useQuery({ queryKey: ['rooms'], queryFn: () => api.rooms() });
   const catalogQuery = useQuery({ queryKey: ['catalog-overview'], queryFn: () => api.catalogOverview() });
+  const rooms = roomsQuery.data ?? [];
+  const teachers = catalogQuery.data?.teachers ?? [];
 
   const adjustMutation = useMutation({
-    onMutate: () =>
-      selectedSession
-        ? {
-            sessionId: String(selectedSession.id),
-            action: adjustAction,
-            prev: {
-              action: 'UPDATE' as const,
-              roomId: selectedSession.roomId ? String(selectedSession.roomId) : undefined,
-              teacherId: selectedSession.teacherId ? String(selectedSession.teacherId) : undefined,
-              startTime: String(selectedSession.startTime),
-              endTime: String(selectedSession.endTime),
-              reason: 'Hoàn tác điều chỉnh buổi học',
-            },
-          }
-        : null,
+    onMutate: () => ({
+      sessionId: String(selectedSession.id),
+      action: adjustAction,
+      prev: {
+        action: 'UPDATE' as const,
+        roomId: selectedSession.roomId ? String(selectedSession.roomId) : undefined,
+        teacherId: selectedSession.teacherId ? String(selectedSession.teacherId) : undefined,
+        startTime: String(selectedSession.startTime),
+        endTime: String(selectedSession.endTime),
+        reason: 'Hoàn tác điều chỉnh buổi học',
+      },
+    }),
     mutationFn: () => {
-      if (!selectedSession) throw new Error('No session');
       const startDt = new Date(adjustStart);
-      const endDt = new Date(startDt.getTime() + 60 * 60_000);
+      const duration = Date.parse(String(selectedSession.endTime)) - Date.parse(String(selectedSession.startTime));
+      const endDt = new Date(startDt.getTime() + duration);
       return api.adjustSession(String(selectedSession.id), {
         action: adjustAction,
         roomId: adjustRoomId || undefined,
@@ -1033,11 +1011,11 @@ export function SchedulePage({ user }: { user: User }) {
       });
     },
     onSuccess: (res, _vars, ctx) => {
-      setAdjustSuccess(res.message);
-      setSelectedSession(null);
+      onClose();
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
       void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
       toast({
         message: 'Cập nhật lịch buổi học thành công.',
         description: res.message,
@@ -1058,9 +1036,134 @@ export function SchedulePage({ user }: { user: User }) {
     },
   });
 
+  return (
+    <Modal
+      open
+      onCancel={onClose}
+      footer={null}
+      width={620}
+      title={`Điều chỉnh buổi ${Number(selectedSession.sessionNumber)} · ${String(selectedSession.classCode)}`}
+    >
+        <div style={{ display: 'grid', gap: 14, paddingTop: 8 }}>
+        <SegmentedFilter
+          ariaLabel="Hình thức điều chỉnh buổi học"
+          value={adjustAction}
+          options={[
+            { value: 'UPDATE', label: 'Đổi phòng / Dạy thay / Đổi giờ' },
+            { value: 'POSTPONE_AND_REPLACE', label: 'Hoãn & Xếp buổi thay thế' },
+          ]}
+          onChange={setAdjustAction}
+        />
+
+        {selectedSession.deliveryMode === 'ONSITE' && (
+          <div>
+            <label htmlFor="adj-room" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Phòng đàn</label>
+            <Select
+              id="adj-room"
+              style={{ width: '100%' }}
+              value={adjustRoomId}
+              onChange={setAdjustRoomId}
+              options={rooms.map((r) => ({ value: String(r.id), label: `${String(r.roomCode)} · ${String(r.name)}` }))}
+            />
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="adj-teacher" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Giảng viên đứng lớp</label>
+          <Select
+            id="adj-teacher"
+            style={{ width: '100%' }}
+            value={adjustTeacherId}
+            onChange={setAdjustTeacherId}
+            options={teachers.map((t) => ({ value: String(t.id), label: String(t.fullName) }))}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="adj-start" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Thời gian bắt đầu</label>
+          <input
+            id="adj-start"
+            type="datetime-local"
+            className="hm-input"
+            style={{ width: '100%' }}
+            value={adjustStart}
+            onChange={(e) => setAdjustStart(e.target.value)}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="adj-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Lý do điều chỉnh</label>
+          <Input
+            id="adj-reason"
+            placeholder="VD: Đổi sang phòng P-102 do bảo trì hoặc GV báo bận…"
+            value={adjustReason}
+            onChange={(e) => setAdjustReason(e.target.value)}
+          />
+        </div>
+
+        {adjustErr && <NoticeBanner tone="coral">{adjustErr}</NoticeBanner>}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <Button onClick={onClose}>Đóng</Button>
+          <Button
+            type="primary"
+            loading={adjustMutation.isPending}
+            disabled={!adjustStart}
+            onClick={() => {
+              setAdjustErr('');
+              confirmAction({
+                title:
+                  adjustAction === 'POSTPONE_AND_REPLACE'
+                    ? 'Xác nhận hoãn và xếp buổi thay thế?'
+                    : 'Xác nhận lưu điều chỉnh buổi học?',
+                description:
+                  adjustAction === 'POSTPONE_AND_REPLACE'
+                    ? `Buổi ${Number(selectedSession.sessionNumber)} của lớp ${String(selectedSession.classCode)} sẽ chuyển sang "Đã hoãn" và tạo buổi thay thế cùng nhắc việc thông báo học viên.`
+                    : `Thay đổi phòng đàn / giảng viên / thời gian cho buổi ${Number(selectedSession.sessionNumber)} lớp ${String(selectedSession.classCode)} và ghi nhật ký thông báo.`,
+                confirmText: adjustAction === 'POSTPONE_AND_REPLACE' ? 'Hoãn & tạo buổi mới' : 'Lưu điều chỉnh',
+                danger: adjustAction === 'POSTPONE_AND_REPLACE',
+                onConfirm: () => adjustMutation.mutateAsync(),
+              });
+            }}
+          >
+            Lưu điều chỉnh
+          </Button>
+        </div>
+        </div>
+    </Modal>
+  );
+}
+
+export function SchedulePage({ user }: { user: User }) {
+  const navigate = useNavigate();
+  const canAdjust = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
+
+  const [calView, setCalView] = useState<'week' | 'month' | 'list'>('week');
+  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
+  const [calSelectedSession, setCalSelectedSession] = useState<Record<string, unknown> | null>(null);
+
+  const [roomFilter, setRoomFilter] = useState<string>('');
+  const [selectedSession, setSelectedSession] = useState<Record<string, unknown> | null>(null);
+  const [meetingError, setMeetingError] = useState('');
+  const [meetingInfo, setMeetingInfo] = useState<{ className: string; url: string } | null>(null);
+
+  const range = useMemo(
+    () => getCalendarRange(calView === 'month' ? 'month' : 'week', anchorDate),
+    [calView, anchorDate],
+  );
+
+  const scheduleQuery = useQuery({
+    queryKey: ['weekly-schedule', roomFilter, range.from.toISOString(), range.to.toISOString()],
+    queryFn: () =>
+      api.weeklySchedule({
+        from: range.from.toISOString(),
+        to: range.to.toISOString(),
+        roomId: roomFilter || undefined,
+      }),
+  });
+  const roomsQuery = useQuery({ queryKey: ['rooms'], queryFn: () => api.rooms() });
   const sessions = scheduleQuery.data ?? [];
   const rooms = (roomsQuery.data ?? []) as Array<Record<string, unknown>>;
-  const teachers = (catalogQuery.data?.teachers ?? []) as Array<Record<string, unknown>>;
 
   const calEvents: HarmonyCalEvent[] = useMemo(
     () =>
@@ -1078,23 +1181,12 @@ export function SchedulePage({ user }: { user: User }) {
     [sessions],
   );
 
-  function openSessionModal(s: Record<string, unknown>) {
-    setAdjustErr('');
-    setSelectedSession(s);
-    setAdjustRoomId(String(s.roomId ?? ''));
-    setAdjustTeacherId(String(s.teacherId ?? ''));
-    setAdjustAction('UPDATE');
-    setAdjustReason('');
-    setAdjustStart(toLocalDatetimeInput(String(s.startTime)));
-  }
-
   async function handleOpenLink(sessionId: string) {
     try {
       const res = await api.meetingLink(sessionId);
       setMeetingInfo({ className: res.className, url: res.onlineMeetingUrl });
     } catch (e) {
-      setAdjustSuccess('');
-      setAdjustErr(e instanceof ApiError && e.serverMessage ? e.serverMessage : 'Không có quyền lấy link online.');
+      setMeetingError(e instanceof ApiError && e.serverMessage ? e.serverMessage : 'Không có quyền lấy link online.');
     }
   }
 
@@ -1117,7 +1209,7 @@ export function SchedulePage({ user }: { user: User }) {
         }
       />
 
-      {adjustSuccess && <NoticeBanner tone="mint">{adjustSuccess}</NoticeBanner>}
+      {meetingError && <NoticeBanner tone="coral">{meetingError}</NoticeBanner>}
 
       <div className="hm-card">
         <div className="hm-toolbar">
@@ -1235,7 +1327,7 @@ export function SchedulePage({ user }: { user: User }) {
                           <button
                             type="button"
                             className="hm-btn hm-btn-ghost hm-btn-sm"
-                            onClick={() => openSessionModal(s)}
+                            onClick={() => setSelectedSession(s)}
                           >
                             Điều chỉnh
                           </button>
@@ -1250,101 +1342,7 @@ export function SchedulePage({ user }: { user: User }) {
         )}
       </div>
 
-      <Modal
-        open={Boolean(selectedSession)}
-        onCancel={() => setSelectedSession(null)}
-        footer={null}
-        width={620}
-        title={selectedSession ? `Điều chỉnh buổi ${Number(selectedSession.sessionNumber)} · ${String(selectedSession.classCode)}` : ''}
-      >
-        {selectedSession && (
-          <div style={{ display: 'grid', gap: 14, paddingTop: 8 }}>
-            <SegmentedFilter
-              ariaLabel="Hình thức điều chỉnh buổi học"
-              value={adjustAction}
-              options={[
-                { value: 'UPDATE', label: 'Đổi phòng / Dạy thay / Đổi giờ' },
-                { value: 'POSTPONE_AND_REPLACE', label: 'Hoãn & Xếp buổi thay thế' },
-              ]}
-              onChange={setAdjustAction}
-            />
-
-            {selectedSession.deliveryMode === 'ONSITE' && (
-              <div>
-                <label htmlFor="adj-room" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Phòng đàn</label>
-                <Select
-                  id="adj-room"
-                  style={{ width: '100%' }}
-                  value={adjustRoomId}
-                  onChange={setAdjustRoomId}
-                  options={rooms.map((r) => ({ value: String(r.id), label: `${String(r.roomCode)} · ${String(r.name)}` }))}
-                />
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="adj-teacher" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Giảng viên đứng lớp</label>
-              <Select
-                id="adj-teacher"
-                style={{ width: '100%' }}
-                value={adjustTeacherId}
-                onChange={setAdjustTeacherId}
-                options={teachers.map((t) => ({ value: String(t.id), label: String(t.fullName) }))}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="adj-start" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Thời gian bắt đầu</label>
-              <input
-                id="adj-start"
-                type="datetime-local"
-                className="hm-input"
-                style={{ width: '100%' }}
-                value={adjustStart}
-                onChange={(e) => setAdjustStart(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="adj-reason" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Lý do điều chỉnh</label>
-              <Input
-                id="adj-reason"
-                placeholder="VD: Đổi sang phòng P-102 do bảo trì hoặc GV báo bận…"
-                value={adjustReason}
-                onChange={(e) => setAdjustReason(e.target.value)}
-              />
-            </div>
-
-            {adjustErr && <NoticeBanner tone="coral">{adjustErr}</NoticeBanner>}
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <Button onClick={() => setSelectedSession(null)}>Đóng</Button>
-              <Button
-                type="primary"
-                loading={adjustMutation.isPending}
-                onClick={() => {
-                  setAdjustErr('');
-                  confirmAction({
-                    title:
-                      adjustAction === 'POSTPONE_AND_REPLACE'
-                        ? 'Xác nhận hoãn và xếp buổi thay thế?'
-                        : 'Xác nhận lưu điều chỉnh buổi học?',
-                    description:
-                      adjustAction === 'POSTPONE_AND_REPLACE'
-                        ? `Buổi ${Number(selectedSession.sessionNumber)} của lớp ${String(selectedSession.classCode)} sẽ chuyển sang "Đã hoãn" và tạo buổi thay thế cùng nhắc việc thông báo học viên.`
-                        : `Thay đổi phòng đàn / giảng viên / thời gian cho buổi ${Number(selectedSession.sessionNumber)} lớp ${String(selectedSession.classCode)} và ghi nhật ký thông báo.`,
-                    confirmText: adjustAction === 'POSTPONE_AND_REPLACE' ? 'Hoãn & tạo buổi mới' : 'Lưu điều chỉnh',
-                    danger: adjustAction === 'POSTPONE_AND_REPLACE',
-                    onConfirm: () => adjustMutation.mutateAsync(),
-                  });
-                }}
-              >
-                Lưu điều chỉnh
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      {selectedSession && <ScheduleAdjustmentDialog session={selectedSession} onClose={() => setSelectedSession(null)} />}
 
       <Modal
         open={Boolean(calSelectedSession)}
@@ -1431,7 +1429,7 @@ export function SchedulePage({ user }: { user: User }) {
                   onClick={() => {
                     const target = calSelectedSession;
                     setCalSelectedSession(null);
-                    openSessionModal(target);
+                    setSelectedSession(target);
                   }}
                 >
                   Điều chỉnh buổi

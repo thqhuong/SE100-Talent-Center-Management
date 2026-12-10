@@ -11,7 +11,7 @@ import { ClassesPage, SchedulePage } from './pages/ClassesSchedulePages';
 import { BillingPage, PendingFundsPage, StudentsPage } from './pages/StudentsBillingPages';
 import { ProgramsPage, RoomsPage } from './pages/ProgramsRoomsPages';
 import { AttendancePage, MakeupPage, ProgressPage } from './pages/TeachingMakeupPages';
-import { AccountsPage, ApprovalsPage, AuditLogsPage, ParametersPage, TasksPage } from './pages/GovernancePages';
+import { AccountsPage, ApprovalsPage, AuditLogsPage, ParametersPage, TasksPage, WorkQueuePage } from './pages/GovernancePages';
 import { ClassDetailPage, RoomDetailPage, StudentDetailPage, TeacherDetailPage } from './pages/DetailPages';
 import MasterCalendarPage from './pages/MasterCalendarPage';
 import { StudentBillingPage, StudentProgressPage, StudentSchedulePage } from './pages/StudentPortalPages';
@@ -42,6 +42,8 @@ export default function App() {
   const client = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
+  const approvalParams = new URLSearchParams(location.search);
+  approvalParams.set('tab', approvalParams.get('approval') === 'history' ? 'history' : 'approvals');
   const viewer = useQuery({ queryKey: ['viewer'], queryFn: ({ signal }) => api.currentUser(signal) });
   const user = viewer.data ?? null;
   const [ending, setEnding] = useState(false);
@@ -66,7 +68,7 @@ export default function App() {
       '/dang-nhap': 'Đăng nhập',
       '/tai-khoan': 'Tổng quan',
       '/app/overview': 'Trang chủ',
-      '/app/master-calendar': 'Lịch tổng trung tâm',
+      '/app/master-calendar': 'Lịch trung tâm',
       '/app/classes': 'Lớp học',
       '/app/schedule': 'Lịch học',
       '/app/attendance': 'Điểm danh buổi học',
@@ -211,7 +213,9 @@ export default function App() {
       />
       <Route
         path="/app/schedule"
-        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><SchedulePage user={user} /></RoleGate>)}
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}>{user.role === 'TEACHER' ? <SchedulePage user={user} /> : (
+          <Navigate replace to={{ pathname: '/app/master-calendar', search: location.search, hash: location.hash }} />
+        )}</RoleGate>)}
       />
       <Route
         path="/app/attendance"
@@ -247,11 +251,13 @@ export default function App() {
       />
       <Route
         path="/app/tasks"
-        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><TasksPage /></RoleGate>)}
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}>{user.role === 'TEACHER' ? <TasksPage /> : <WorkQueuePage user={user} />}</RoleGate>)}
       />
       <Route
         path="/app/approvals"
-        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}><ApprovalsPage user={user} /></RoleGate>)}
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']}>{user.role === 'TEACHER' ? <ApprovalsPage user={user} /> : (
+          <Navigate replace to={{ pathname: '/app/tasks', search: `?${approvalParams.toString()}`, hash: location.hash }} />
+        )}</RoleGate>)}
       />
       <Route
         path="/app/accounts"
