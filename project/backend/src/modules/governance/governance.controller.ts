@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Get,
   Inject,
@@ -11,10 +12,11 @@ import {
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { requireJsonMutation, requireRoles, writeAudit } from '../../auth/auth.helpers';
+import { requireJsonMutation, requireRoles, toNum, writeAudit } from '../../auth/auth.helpers';
 import { AuthService } from '../../auth/auth.service';
 import { encodePassword } from '../../auth/password';
 import { DatabaseService } from '../../database.service';
+import { lockPendingFund, resolvePendingFundTasks } from '../enrollment-billing/pending-fund-workflow';
 
 @Controller()
 export class GovernanceController {
@@ -172,6 +174,7 @@ export class GovernanceController {
     if (!decision) throw new BadRequestException('Cần chọn Phê duyệt (APPROVED) hoặc Từ chối (REJECTED).');
 
     const result = await this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'approval:' + id}))`;
       const approval = await tx.approvalRequest.findUnique({ where: { id } });
       if (!approval) throw new NotFoundException('Không tìm thấy yêu cầu phê duyệt.');
       if (approval.status !== 'PENDING') {
@@ -238,20 +241,30 @@ export class GovernanceController {
             effectSummary = 'Đã cập nhật đánh giá kỹ năng sau chốt và lưu lịch sử.';
           }
         } else if (approval.approvalType === 'PENDING_FUND_REFUND') {
-          const pf = await tx.pendingFund.findUnique({ where: { id: approval.referenceId } });
-          if (pf) {
-            await tx.pendingFund.update({
-              where: { id: pf.id },
-              data: { status: 'REFUNDED', remainingBalance: 0, approvedByManagerId: actor.staffId! },
-            });
-            effectSummary = 'Đã duyệt hoàn trả khoản tiền chờ xử lý.';
-          }
-        } else if (approval.approvalType === 'UNDER_MIN_CAPACITY_CLASS') {
-          await tx.courseClass.updateMany({
+          await lockPendingFund(tx, approval.referenceId);
+          const pf = await tx.pendingFund.findUnique({
             where: { id: approval.referenceId },
-            data: { status: proposed.status === 'ONGOING' ? 'ONGOING' : 'ENROLLING' },
+            include: { receipt: { select: { receiptCode: true } } },
           });
-          effectSummary = 'Đã duyệt mở lớp ngoại lệ.';
+          if (!pf || pf.status !== 'PENDING' || toNum(pf.remainingBalance) !== Number(proposed.refundAmount)) {
+            throw new ConflictException('Khoản tiền hoặc số dư đã thay đổi. Hãy từ chối yêu cầu này và kiểm tra lại khoản tiền.');
+          }
+          await tx.pendingFund.update({
+            where: { id: pf.id },
+            data: { status: 'REFUNDED', remainingBalance: 0, approvedByManagerId: actor.staffId! },
+          });
+          effectSummary = 'Đã ghi nhận hoàn trả khoản tiền chờ xử lý.';
+          await resolvePendingFundTasks(tx, pf.receipt.receiptCode, pf.studentId, effectSummary);
+        } else if (approval.approvalType === 'UNDER_MIN_CAPACITY_CLASS') {
+          const isEarlyStart = proposed.status === 'ONGOING';
+          const updatedClass = await tx.courseClass.updateMany({
+            where: { id: approval.referenceId, status: isEarlyStart ? 'ENROLLING' : 'PREPARING' },
+            data: { status: isEarlyStart ? 'ONGOING' : 'ENROLLING' },
+          });
+          if (!updatedClass.count) {
+            throw new ConflictException('Trạng thái lớp đã thay đổi. Hãy kiểm tra lại đề nghị.');
+          }
+          effectSummary = isEarlyStart ? 'Đã duyệt khai giảng sớm.' : 'Đã duyệt cho lớp bắt đầu tuyển sinh.';
         } else if (approval.approvalType === 'MAKEUP_EXPIRY_EXTENSION') {
           const mr = await tx.makeupRight.findUnique({ where: { id: approval.referenceId } });
           if (mr) {
