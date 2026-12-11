@@ -545,12 +545,6 @@ export default function AppShell({
 
             <ThemeToggle compact />
 
-            {usesUnifiedNav ? (
-              <Link to="/app/tasks" className="hm-icon-btn" aria-label="Việc cần xử lý">
-                <BellIcon />
-                {badgeCount('tasks') > 0 && <span className="hm-dot-alert" />}
-              </Link>
-            ) : (
             <Popover
               trigger="click"
               placement="bottomRight"
@@ -661,7 +655,6 @@ export default function AppShell({
                 {bellAlertCount > 0 && <span className="hm-dot-alert" />}
               </button>
             </Popover>
-            )}
 
             <span className="hm-user-divider" />
 
