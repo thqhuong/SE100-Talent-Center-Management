@@ -1,0 +1,319 @@
+{
+  "ranAt": "2026-12-10T13:55:05.628Z",
+  "base": "http://127.0.0.1:3000/",
+  "summary": {
+    "PASS": 42,
+    "FAIL": 1,
+    "INFO": 1
+  },
+  "results": [
+    {
+      "id": "TC-AU-01",
+      "title": "Đăng nhập đúng vai trò bằng 5 tài khoản mẫu",
+      "status": "PASS",
+      "actual": "manager=MANAGER/undefined; staff=ACADEMIC_STAFF/undefined; teacher=TEACHER/undefined; an=STUDENT/undefined; binh=STUDENT/undefined",
+      "ms": 288
+    },
+    {
+      "id": "TC-AU-02",
+      "title": "Sai mật khẩu bị từ chối, không lộ email tồn tại",
+      "status": "PASS",
+      "actual": "email đúng/mk sai → 401 Email hoặc mật khẩu chưa đúng.; email không tồn tại → 401 Email hoặc mật khẩu chưa đúng.",
+      "ms": 79
+    },
+    {
+      "id": "TC-AU-03",
+      "title": "Khóa và mở lại tài khoản nhân sự",
+      "status": "PASS",
+      "actual": "khóa 200; đăng nhập khi khóa 401 Tài khoản không hoạt động.; phiên cũ 401; mở 200; đăng nhập lại 200; nhật ký 2 dòng",
+      "ms": 184
+    },
+    {
+      "id": "TC-RB-02",
+      "title": "Giảng viên gọi thẳng API tài chính bị từ chối",
+      "status": "PASS",
+      "actual": "/receipts 403; /pending-funds 403; doanh thu trên tổng quan = null",
+      "ms": 47
+    },
+    {
+      "id": "TC-RB-03",
+      "title": "Học viên chỉ thấy dữ liệu của mình",
+      "status": "PASS",
+      "actual": "/students 403; /receipts 403; /classes 403; /pending-funds 403; /approvals 403; /me/receipts 1 phiếu của An",
+      "ms": 83
+    },
+    {
+      "id": "TC-RB-04",
+      "title": "Nhật ký chỉ Quản lý xem được",
+      "status": "PASS",
+      "actual": "Giáo vụ 403; Quản lý 200, 4 dòng",
+      "ms": 20
+    },
+    {
+      "id": "TC-CL-01",
+      "title": "Mở lớp tại trung tâm, sinh lịch, Hoàn tác",
+      "status": "PASS",
+      "actual": "201 Đã mở lớp QA-PN-900820 và sinh 4 buổi học hợp lệ.; trạng thái ENROLLING; 4 buổi [PN-CB1-T01,PN-CB1-T02,PN-CB1-T03,PN-CB1-T04]; Hoàn tác (DELETE) 200, lớp đã xóa: true",
+      "ms": 162
+    },
+    {
+      "id": "TC-CL-02",
+      "title": "Chặn buổi ngoài giờ hoạt động (22:00)",
+      "status": "PASS",
+      "actual": "400 Buổi #1: Buổi học phải nằm trọn trong khung giờ hoạt động 08:00–21:00.",
+      "ms": 15
+    },
+    {
+      "id": "TC-CL-03",
+      "title": "Lớp nhóm dưới sĩ số tối thiểu chờ Quản lý duyệt",
+      "status": "PASS",
+      "actual": "201 Đã tạo lớp ở trạng thái Chuẩn bị và gửi yêu cầu Quản lý duyệt sĩ số tối thiểu.; trạng thái PREPARING; đề nghị duyệt: true; ghi danh khi chưa duyệt: chặn; sau duyệt 201 → ENROLLING",
+      "ms": 206
+    },
+    {
+      "id": "TC-CL-04",
+      "title": "Sức chứa theo đàn dùng tốt (P-102: 5 chỗ, 4 đàn tốt)",
+      "status": "PASS",
+      "actual": "P-102 4/5 đàn tốt; lớp K13 ở P-102 sức chứa hiệu dụng 4. Buổi #2: Sức chứa hiệu dụng = min(Trần lớp 5, Phòng 5, Đàn tốt 4) = 4. Đã xếp: 3 chính thức + 1 học bù.",
+      "ms": 27
+    },
+    {
+      "id": "TC-CL-05",
+      "title": "Số đàn tốt không vượt tổng; Thanh nhạc không giới hạn theo micro",
+      "status": "PASS",
+      "actual": "gửi 9 → lưu 5/5; lớp Thanh nhạc ở P-301 (2 micro): 201 Đã mở lớp QA-PN-901283 và sinh 1 buổi học hợp lệ., sức chứa hiệu dụng 5",
+      "ms": 122
+    },
+    {
+      "id": "TC-CL-06",
+      "title": "Đàn hỏng giữa khóa: báo buổi ảnh hưởng, không khóa điểm danh",
+      "status": "PASS",
+      "actual": "còn 3/5 → affectedSessionsCount=1; giảng viên mở danh sách điểm danh K13 buổi 2: 200; khôi phục 4/5: 200",
+      "ms": 69
+    },
+    {
+      "id": "TC-MK-01",
+      "title": "Báo đúng hạn nhưng Giáo vụ nhập muộn vẫn Đạt",
+      "status": "PASS",
+      "actual": "Hoàng Minh Khôi K14 buổi 2: 201 Đã lưu báo nghỉ hợp lệ (báo trước 26h ≥ 24h). Quyền học bù sẽ tự cấp khi Giảng viên chốt vắng buổi học.; thực báo 2026-12-09T06:30:00.000Z, giờ nhập 2026-12-10T13:55:01.579Z; meetsThreshold=true",
+      "ms": 58
+    },
+    {
+      "id": "TC-MK-02",
+      "title": "Báo nghỉ dưới 24 giờ là Báo muộn",
+      "status": "PASS",
+      "actual": "Võ Bảo Ngọc TN-K02 buổi 2: 201 Đã lưu báo nghỉ muộn (10h < 24h). Cần Quản lý duyệt ngoại lệ nếu muốn cấp quyền học bù.; meetsThreshold=false",
+      "ms": 40
+    },
+    {
+      "id": "TC-AT-05",
+      "title": "Chốt Vắng có báo nghỉ muộn: không cấp quyền bù",
+      "status": "PASS",
+      "actual": "201 Đã chốt điểm danh và lưu đánh giá tiến bộ âm nhạc.; grantedMakeupCount=0; có quyền bù: false",
+      "ms": 80
+    },
+    {
+      "id": "TC-MK-03",
+      "title": "Chốt Vắng có báo nghỉ Đạt thì cấp đúng 1 quyền bù",
+      "status": "PASS",
+      "actual": "201 Đã chốt điểm danh và lưu đánh giá tiến bộ âm nhạc.; số quyền: 1 (PENDING_SLOT, hạn 2027-01-09T09:30:00.000Z, mong đợi 2027-01-09T09:30:00.000Z); việc nhắc: true; báo nghỉ lặp: 400 Buổi học này đã có đơn báo nghỉ được ghi nhận.",
+      "ms": 82
+    },
+    {
+      "id": "TC-MK-04",
+      "title": "Trợ lý gợi ý đúng 6 tiêu chí và xếp hạng",
+      "status": "PASS",
+      "actual": "đề xuất: #1 PN-CB1-K14 b3, #2 PN-CB1-K15 b2; K13: Loại: Không còn chỗ học hoặc phòng thiếu nhạc cụ tốt.; GT: Loại: Khác bộ môn hoặc cấp độ; Chủ đề bài học chưa tương đương hoặc chờ xác minh.; mỗi buổi đủ 6 tiêu chí: true",
+      "ms": 61
+    },
+    {
+      "id": "TC-MK-06",
+      "title": "Hai quầy cùng xác nhận chỗ bù cuối",
+      "status": "PASS",
+      "actual": "trước khi bấm: An đạt (còn 1), Hoàng Minh Khôi loại; kết quả: An 201 Đã kiểm tra giữ chỗ thành công và xác nhận lịch học bù mới. | Hoàng Minh Khôi 409 Máy chủ từ chối xếp lịch bù vì không còn thỏa điều kiện: Loại: Chủ đề bài học chưa tương đương hoặc chờ xác minh; Không còn chỗ học hoặc phòng thiếu nhạc cụ tốt; Trùng lịch cá nhân (PN-CB1-K15 · Buổi 2).; buổi K15#2 5/5; An thấy lịch bù trên cổng: true",
+      "ms": 212
+    },
+    {
+      "id": "TC-MK-07",
+      "title": "Tạo buổi bù riêng 1:1, không thu phí",
+      "status": "PASS",
+      "actual": "201 Đã tạo buổi bù riêng 1:1 (chỉ hiển thị cho đúng học viên và giảng viên).; phiếu thu 20 → 20; GV Mai Anh thấy buổi: true, GV Nam thấy: false; quyền SCHEDULED",
+      "ms": 128
+    },
+    {
+      "id": "TC-MK-08",
+      "title": "Không đổi lịch bù; vắng buổi bù là hết lượt",
+      "status": "FAIL",
+      "actual": "Bước 1 hủy lịch bù đã xác nhận: 201 Đã hủy lịch học bù và trả quyền học bù về trạng thái Chờ xếp lịch. → quyền PENDING_SLOT (vẫn hủy được, trái Đ3); Bước 2 chốt Vắng buổi bù 1:1: 201 Đã chốt điểm danh và lưu đánh giá tiến bộ âm nhạc.; quyền Trâm NO_SHOW, tổng 1 quyền",
+      "ms": 77
+    },
+    {
+      "id": "TC-MK-09",
+      "title": "Ngoại lệ báo nghỉ muộn được duyệt thì cấp quyền bù",
+      "status": "PASS",
+      "actual": "trình: 201 Đã gửi đề nghị duyệt ngoại lệ báo nghỉ muộn lên Quản lý.; trình lặp: 400 Đơn báo nghỉ này đã có yêu cầu duyệt ngoại lệ đang chờ Quản lý xử lý.; duyệt: 201 Đã duyệt ngoại lệ báo nghỉ muộn và cấp quyền học bù cho Võ Bảo Ngọc.; quyền: PENDING_SLOT",
+      "ms": 55
+    },
+    {
+      "id": "TC-EN-02",
+      "title": "Chặn ghi danh trùng lớp và trùng lịch",
+      "status": "PASS",
+      "actual": "điều kiện 2: Đã ghi danh (GD-2026-16).; điều kiện 4: Buổi 2: Học viên trùng lịch với GT-CB1-K05 · Buổi 2.; xác nhận: 400 Học viên đã có ghi danh hiệu lực ở lớp này.",
+      "ms": 41
+    },
+    {
+      "id": "TC-EN-03",
+      "title": "Chuyển khoản bắt buộc mã giao dịch",
+      "status": "PASS",
+      "actual": "400 Chuyển khoản ngân hàng bắt buộc nhập mã giao dịch đối soát.",
+      "ms": 6
+    },
+    {
+      "id": "TC-EN-04",
+      "title": "Chỗ trống trừ cả người học bù",
+      "status": "PASS",
+      "actual": "Lớp đã hết chỗ trống (0 chỗ còn lại).; Buổi #2: Sức chứa hiệu dụng = min(Trần lớp 5, Phòng 5, Đàn tốt 4) = 4. Đã xếp: 3 chính thức + 1 học bù.",
+      "ms": 45
+    },
+    {
+      "id": "TC-EN-01",
+      "title": "Ghi danh và thu tiền mặt thành công",
+      "status": "PASS",
+      "actual": "Học viên QA EN01: 201 GD-2026-0019/PT-2026-0903; sĩ số 2 → 3; doanh thu +2400000",
+      "ms": 182
+    },
+    {
+      "id": "TC-AU-04",
+      "title": "Cấp tài khoản Học viên và bắt đổi mật khẩu lần đầu",
+      "status": "PASS",
+      "actual": "chưa ghi danh: 400 Chỉ cấp tài khoản cổng học viên sau khi học viên đã ghi danh hiệu lực.; cấp: 201 hv11718@student.harmony.test; cấp lần 2: alreadyExists=true; lần đầu mustChangePassword=true; đổi mật khẩu 200; mật khẩu tạm sau đổi: 401; mật khẩu mới: 200, mustChangePassword=false",
+      "ms": 274
+    },
+    {
+      "id": "TC-EN-06",
+      "title": "Gửi lặp cùng khóa chống trùng chỉ sinh một phiếu thu",
+      "status": "PASS",
+      "actual": "Nguyễn Minh An: 2 lần gửi đồng thời + 1 lần gửi lại → [PT-2026-0904, PT-2026-0904, PT-2026-0904]; số phiếu 21 → 22",
+      "ms": 491
+    },
+    {
+      "id": "TC-EN-07",
+      "title": "Mã giao dịch ngân hàng không dùng lại được",
+      "status": "PASS",
+      "actual": "409 Mã giao dịch ngân hàng QA-VCB-1796910903496 đã được ghi nhận tại phiếu PT-2026-0904.; số phiếu 22 → 22",
+      "ms": 332
+    },
+    {
+      "id": "TC-EN-05",
+      "title": "Hai quầy giành chỗ cuối của lớp",
+      "status": "PASS",
+      "actual": "quầy 1 (Trần Gia Bình): 201 ENROLLED_AND_RECEIPT_ISSUED; quầy 2 (Lê Hà My): 201 MOVED_TO_PENDING_FUND; tiền chờ 2 → 3; chỗ còn 0",
+      "ms": 516
+    },
+    {
+      "id": "TC-EN-08",
+      "title": "Phân bổ tiền chờ sang lớp khác",
+      "status": "PASS",
+      "actual": "Lê Hà My → PN-CB1-K15: 201 Đã phân bổ tiền chờ thành ghi danh hợp lệ mà không tạo trùng phiếu thu.; tiền chờ ALLOCATED, dư 0; phiếu thu 24 → 24; doanh thu đã ghi danh +2400000",
+      "ms": 212
+    },
+    {
+      "id": "TC-AT-01",
+      "title": "Giảng viên chỉ thấy buổi mình dạy",
+      "status": "PASS",
+      "actual": "11 buổi, 0 buổi của người khác, hình thức ONSITE+ONLINE; lọc theo GV khác lộ dữ liệu: false",
+      "ms": 48
+    },
+    {
+      "id": "TC-AT-02",
+      "title": "Vắng thì không nhận đánh giá (gọi thẳng API)",
+      "status": "PASS",
+      "actual": "400 Học viên Vắng mặt tại buổi học không phát sinh đánh giá tiến bộ âm nhạc.; buổi vẫn SCHEDULED",
+      "ms": 39
+    },
+    {
+      "id": "TC-AT-06",
+      "title": "Đã báo nghỉ nhưng đến học: không cấp quyền bù",
+      "status": "PASS",
+      "actual": "Lê Hà My: báo nghỉ 201 Đã lưu báo nghỉ hợp lệ (báo trước 48h ≥ 24h). Quyền học bù sẽ tự cấp khi Giảng viên chốt vắng buổi học.; danh sách điểm danh có nhãn Đã báo nghỉ: true (kết quả cấp quyền kiểm ở TC-AT-03)",
+      "ms": 72
+    },
+    {
+      "id": "TC-AT-03",
+      "title": "Chốt buổi lưu điểm danh và đánh giá 3 mức; không chốt lại",
+      "status": "PASS",
+      "actual": "chốt: 201 Đã chốt điểm danh và lưu đánh giá tiến bộ âm nhạc.; chốt lại: 400 Buổi học đã được chốt trước đó. Vui lòng gửi đề nghị sửa sau chốt cho Quản lý.; hồ sơ tiến bộ có đánh giá mới: true; người báo nghỉ nhưng có mặt không có quyền bù: true; Giáo vụ gọi chốt: 403",
+      "ms": 110
+    },
+    {
+      "id": "TC-AT-04",
+      "title": "Đánh giá ở buổi bù ghi về hồ sơ khóa gốc",
+      "status": "PASS",
+      "actual": "Bùi Thảo Nhi học bù tại PN-CB1-K13: chốt 201 Đã chốt điểm danh và lưu đánh giá tiến bộ âm nhạc.; ghi danh dùng để lưu: 7206148a-8a0b-4e24-b132-5044b1d26e46; quyền USED; hồ sơ khóa gốc có đánh giá: true",
+      "ms": 89
+    },
+    {
+      "id": "TC-AT-07",
+      "title": "Đề nghị sửa sau chốt giữ nguyên dữ liệu gốc",
+      "status": "PASS",
+      "actual": "201 Đã gửi đề nghị sửa sau chốt lên Quản lý phê duyệt.; điểm danh hiện tại PRESENT; hiện ở Phê duyệt: true; GV không phụ trách gửi: 403",
+      "ms": 78
+    },
+    {
+      "id": "TC-AP-01",
+      "title": "Đề nghị có khung Trước/Sau, lý do, người gửi",
+      "status": "PASS",
+      "actual": "4 đề nghị chờ duyệt: POST_LOCK_ATTENDANCE_EDIT, POST_LOCK_ASSESSMENT_EDIT, PENDING_FUND_REFUND, UNDER_MIN_CAPACITY_CLASS",
+      "ms": 8
+    },
+    {
+      "id": "TC-AP-02",
+      "title": "Duyệt Vắng → Có mặt thu hồi quyền bù chưa dùng",
+      "status": "PASS",
+      "actual": "quyền trước PENDING_SLOT; duyệt: 201 \"Đã cập nhật điểm danh Nguyễn Minh An sang Có mặt và thu hồi quyền học bù chưa dùng.\"; quyền sau REVOKED; điểm danh PRESENT; duyệt lần 2: 400 Yêu cầu này đã được xử lý trước đó.",
+      "ms": 121
+    },
+    {
+      "id": "TC-AP-03",
+      "title": "Duyệt hoàn trả tiền chờ",
+      "status": "PASS",
+      "actual": "duyệt: 201 \"Đã duyệt hoàn trả khoản tiền chờ xử lý.\"; tiền chờ REFUNDED, dư 0; doanh thu 56400000 → 56400000",
+      "ms": 93
+    },
+    {
+      "id": "K2-check",
+      "title": "(Bằng chứng K2) Duyệt Có mặt → Vắng sau chốt",
+      "status": "INFO",
+      "actual": "duyệt 201 \"\"; điểm danh ABSENT; đánh giá còn hiệu lực 2 → 2",
+      "ms": 68
+    },
+    {
+      "id": "TC-ST-01",
+      "title": "Học viên xem lịch, giáo trình, tiến bộ, học bù, biên nhận",
+      "status": "PASS",
+      "actual": "{\"/me/schedule\":200,\"/me/progress\":200,\"/me/makeup-rights\":200,\"/me/receipts\":200}; 8 buổi, đều có chủ đề giáo trình: true",
+      "ms": 72
+    },
+    {
+      "id": "TC-ST-02",
+      "title": "Học viên lớp online lấy được link, lịch không chứa link",
+      "status": "PASS",
+      "actual": "lịch chứa link: false; lấy link: 200 https://meet.google.com/harmony-tn-cb1-k02",
+      "ms": 26
+    },
+    {
+      "id": "TC-ST-03",
+      "title": "Người không thuộc lớp không lấy được link",
+      "status": "PASS",
+      "actual": "403 Bạn không có phân công hoặc ghi danh hợp lệ cho buổi học trực tuyến này.",
+      "ms": 10
+    },
+    {
+      "id": "TC-PA-01",
+      "title": "Sửa tham số và khôi phục",
+      "status": "PASS",
+      "actual": "Quản lý sửa: 200 → 15 phút; Giáo vụ sửa: 403; khôi phục 200 → 10 phút; dòng nhật ký liên quan: 2",
+      "ms": 54
+    }
+  ]
+}
