@@ -246,6 +246,8 @@ export function ApprovalsPage({ user }: { user: User }) {
 }
 
 export function TasksPage() {
+  const [searchParams] = useSearchParams();
+  const taskId = searchParams.get('taskId');
   const qc = useQueryClient();
   const toast = useToast();
   const tasksQuery = useQuery({ queryKey: ['tasks'], queryFn: () => api.tasks() });
@@ -290,7 +292,7 @@ export function TasksPage() {
       }),
   });
 
-  const allTasks = tasksQuery.data ?? [];
+  const allTasks = (tasksQuery.data ?? []).filter((task) => !taskId || task.id === taskId);
   const tasks = allTasks.filter((t) => filter === 'ALL' || t.taskType === filter);
 
   return (
@@ -298,6 +300,7 @@ export function TasksPage() {
       <PageHeader
         title="Bảng việc cần xử lý & Nhật ký liên hệ"
         subtitle="Theo dõi nhắc việc vắng liên tiếp, quyền học bù sắp hết hạn, đổi lịch và tiền chờ xử lý."
+        actions={taskId && <Link className="hm-btn-link" to="/app/tasks">Xem tất cả đầu việc</Link>}
       />
 
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}

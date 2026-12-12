@@ -200,6 +200,11 @@ const anRight = mrRes.json.makeupRights.find((r) => r.studentCode === 'HV-01' &&
 const tramRight = mrRes.json.makeupRights.find((r) => r.studentCode === 'HV-10' && r.status === 'PENDING_SLOT');
 assert.ok(anRight && tramRight);
 
+const followupRequests = await Promise.all([1, 2].map(() => api(`/makeup-rights/${tramRight.id}/followup`, {
+  method: 'POST', cookie: staff.cookie, body: {}, expected: [201],
+})));
+assert.equal(followupRequests[0].json.taskId, followupRequests[1].json.taskId);
+assert.equal(followupRequests.filter((result) => result.json.created).length, 1);
 const candRes = await api(`/makeup-rights/${anRight.id}/candidates`, { cookie: staff.cookie });
 const k14Cand = candRes.json.candidates.find((c) => c.classCode === 'PN-CB1-K14');
 const k13FullCand = candRes.json.candidates.find((c) => c.classCode === 'PN-CB1-K13');
@@ -468,21 +473,36 @@ const refundApproval = (await api('/approvals', { cookie: manager.cookie })).jso
 );
 const futureStart = new Date(Date.now() + 48 * 86_400_000);
 futureStart.setUTCHours(11, 0, 0, 0);
+const classDraft = {
+  programId: gt05.programId,
+  classCode: 'QA-FUND-RACE',
+  name: 'Lớp kiểm thử tiền chờ',
+  roomId: gt05.primaryRoom.id,
+  teacherId: gt05.primaryTeacher.id,
+  firstSessionStart: futureStart.toISOString(),
+  sessionsToGenerate: 1,
+  committedTuitionFee: refundFund.remainingBalance,
+};
+const previewed = await api('/classes/preview', {
+  method: 'POST', cookie: staff.cookie, body: classDraft, expected: [201],
+});
+assert.equal(previewed.json.sessions.length, 1);
+assert.equal(previewed.json.sessions[0].issue, null);
+assert.ok(previewed.json.sessions[0].effectiveCapacity >= 2);
+assert.ok(previewed.json.committedSessionsCount > 1);
+assert.equal((await api('/classes', { cookie: staff.cookie })).json.classes.some(
+  (item) => item.classCode === classDraft.classCode,
+), false);
 const refundTargetClass = (await api('/classes', {
-  method: 'POST',
-  cookie: staff.cookie,
-  body: {
-    programId: gt05.programId,
-    classCode: 'QA-FUND-RACE',
-    name: 'Lớp kiểm thử tiền chờ',
-    roomId: gt05.primaryRoom.id,
-    teacherId: gt05.primaryTeacher.id,
-    firstSessionStart: futureStart.toISOString(),
-    sessionsToGenerate: 1,
-    committedTuitionFee: refundFund.remainingBalance,
-  },
-  expected: [201],
+  method: 'POST', cookie: staff.cookie, body: classDraft, expected: [201],
 })).json.courseClass;
+const conflictingDraft = { ...classDraft, classCode: 'QA-STALE-PREVIEW' };
+const conflictPreview = await api('/classes/preview', {
+  method: 'POST', cookie: staff.cookie, body: conflictingDraft, expected: [201],
+});
+assert.ok(conflictPreview.json.sessions[0].issue);
+await api('/classes', { method: 'POST', cookie: staff.cookie, body: conflictingDraft, expected: [400] });
+await api('/classes/preview', { method: 'POST', cookie: teacher.cookie, body: classDraft, expected: [403] });
 const outcomes = await Promise.all([
   api(`/pending-funds/${refundFund.id}/allocate`, {
     method: 'POST',

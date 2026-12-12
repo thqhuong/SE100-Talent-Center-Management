@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type SkillLevel, type User } from '../api';
 import { CheckIcon, PlusIcon, XIcon } from '../components/Icons';
 import { useToast } from '../components/ToastContext';
@@ -529,6 +529,7 @@ const CRITERIA_LABELS = [
 ] as const;
 
 export function MakeupPage() {
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
   const [tab, setTab] = useState<'ASSISTANT' | 'LEAVES'>('ASSISTANT');
@@ -588,6 +589,19 @@ export function MakeupPage() {
     enabled: Boolean(activeRightId),
   });
 
+  const followupMutation = useMutation({
+    mutationFn: (rightId: string) => api.followupMakeup(rightId),
+    onSuccess: (result) => {
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      navigate(`/app/tasks?taskId=${encodeURIComponent(result.taskId)}`);
+    },
+    onError: (err) => setFeedback({
+      tone: 'coral',
+      text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không mở được việc theo dõi học bù.',
+    }),
+  });
+
   const confirmMutation = useMutation({
     mutationFn: (targetSessionId: string) => api.confirmMakeup(activeRightId, targetSessionId),
     onSuccess: (res) => {
@@ -596,6 +610,8 @@ export function MakeupPage() {
       void qc.invalidateQueries({ queryKey: ['makeup-candidates', activeRightId] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
       void qc.invalidateQueries({ queryKey: ['me-schedule'] });
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       toast({
         message: 'Xếp lịch học bù thành công.',
         description: res.message,
@@ -803,7 +819,7 @@ export function MakeupPage() {
                                 setShowRejected(false);
                               }}
                             >
-                              Soi 6 tiêu chí
+                              Tìm ca học bù
                             </button>
                             {st === 'PENDING_SLOT' && r.classType === 'ONE_ON_ONE' && (
                               <button
@@ -869,7 +885,11 @@ export function MakeupPage() {
                       Đối chiếu chủ đề <strong>{String(activeRight.originalTopicCode)}</strong> · {String(activeRight.originalTopicTitle)} · {modeLabel(String(activeRight.deliveryMode))} · Hạn {formatDateVi(String(activeRight.expiresAt))}
                     </div>
                   </div>
-                  <StatusPill tone="brand">Tất cả buổi tương lai được kiểm tra sức chứa & xung đột</StatusPill>
+                  {activeRight.status === 'PENDING_SLOT' && !candidates.some((candidate) => candidate.isEligible) && (
+                    <Button loading={followupMutation.isPending} onClick={() => followupMutation.mutate(activeRightId)}>
+                      Mở việc theo dõi học bù
+                    </Button>
+                  )}
                 </div>
 
                 {candidates.length === 0 ? (
@@ -927,7 +947,9 @@ export function MakeupPage() {
                           )}
                         </div>
 
-                        <div className="hm-criteria-row">
+                        <details>
+                          <summary>Xem điều kiện và lý do</summary>
+                          <div className="hm-criteria-row">
                           {CRITERIA_LABELS.map(([key, label]) => {
                             const ok = Boolean(criteria[key]);
                             return (
@@ -937,11 +959,11 @@ export function MakeupPage() {
                               </span>
                             );
                           })}
-                        </div>
-
-                        <div style={{ fontSize: 13, fontWeight: 600, color: isElig ? 'var(--mint-fg)' : 'var(--coral-fg)' }}>
-                          {String(c.explanationReason)}
-                        </div>
+                          </div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: isElig ? 'var(--mint-fg)' : 'var(--coral-fg)' }}>
+                            {String(c.explanationReason)}
+                          </div>
+                        </details>
                       </div>
                     );
                   };
@@ -950,7 +972,7 @@ export function MakeupPage() {
                     <div style={{ display: 'grid', gap: 10 }}>
                       {eligibleCandidates.length === 0 ? (
                         <NoticeBanner tone="cream">
-                          Chưa có buổi học nhóm nào đạt đủ 6 tiêu chí. Mở danh sách đối chiếu bên dưới để xem lý do hoặc xếp buổi bù 1:1 riêng.
+                          Chưa có ca học bù nhóm phù hợp. Xem lý do hoặc mở việc theo dõi để tìm ca sau.
                         </NoticeBanner>
                       ) : (
                         eligibleCandidates.map(renderCandidateCard)

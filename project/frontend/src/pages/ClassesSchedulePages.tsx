@@ -47,8 +47,8 @@ export function ClassesPage({ user }: { user: User }) {
 
   // Create class form
   const [programId, setProgramId] = useState('');
-  const [classCode, setClassCode] = useState('');
-  const [name, setName] = useState('');
+  const [customCode, setCustomCode] = useState<string | null>(null);
+  const [customName, setCustomName] = useState<string | null>(null);
   const [deliveryMode, setDeliveryMode] = useState<'ONSITE' | 'ONLINE'>('ONSITE');
   const [classType, setClassType] = useState<'GROUP' | 'ONE_ON_ONE'>('GROUP');
   const [committedTuitionFee, setCommittedTuitionFee] = useState<number>(2400000);
@@ -63,7 +63,6 @@ export function ClassesPage({ user }: { user: User }) {
   });
   const [sessionsToGenerate, setSessionsToGenerate] = useState(4);
   const [minCapacity, setMinCapacity] = useState(2);
-  const [suggestNote, setSuggestNote] = useState('');
   const [formError, setFormError] = useState('');
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral' | 'peach'; text: string } | null>(null);
 
@@ -99,7 +98,7 @@ export function ClassesPage({ user }: { user: User }) {
     }
   }, [selectedProg, classType, tuitionTouched]);
 
-  function handleSuggestCodeAndName() {
+  function suggestCodeAndName() {
     const existingCodes = new Set((classesQuery.data ?? []).map((c) => String(c.classCode).toUpperCase()));
     const subjCode = String(selectedProg?.subjectCode ?? 'HM').slice(0, 3).toUpperCase();
     const progName = String(selectedProg?.name ?? 'Lớp Nhạc Harmony');
@@ -128,34 +127,45 @@ export function ClassesPage({ user }: { user: User }) {
     const modelText = classType === 'ONE_ON_ONE' ? 'Kèm 1:1' : 'Nhóm nhỏ';
     const modeText = deliveryMode === 'ONLINE' ? 'Online' : slotText;
 
-    setClassCode(candidateCode || `${subjCode}-K${Date.now() % 100}`);
-    setName(`${progName} · ${modelText}${modeText ? ` ${modeText}` : ''} · K${k}`);
-    setSuggestNote(`Đã gợi ý mã lớp ${candidateCode} và tên hiển thị theo giáo trình.`);
+    return {
+      code: candidateCode,
+      name: `${progName} · ${modelText}${modeText ? ` ${modeText}` : ''} · K${k}`,
+    };
   }
 
+  const suggestion = selectedProg ? suggestCodeAndName() : { code: '', name: '' };
+  const classCode = customCode ?? suggestion.code;
+  const name = customName ?? suggestion.name;
+  const firstStart = new Date(firstSessionStart);
+  const classDraft = {
+    programId, classCode, name, deliveryMode, classType, committedTuitionFee,
+    roomId: deliveryMode === 'ONSITE' ? roomId : null,
+    teacherId,
+    onlineMeetingUrl: deliveryMode === 'ONLINE' ? onlineMeetingUrl : undefined,
+    firstSessionStart: Number.isNaN(firstStart.getTime()) ? '' : firstStart.toISOString(),
+    sessionsToGenerate,
+    minCapacity: classType === 'ONE_ON_ONE' ? 1 : minCapacity,
+  };
+  const draftKey = JSON.stringify(classDraft);
+  const canPreview = Boolean(
+    programId && classCode.trim() && name.trim() && teacherId && classDraft.firstSessionStart &&
+    committedTuitionFee > 0 && (deliveryMode === 'ONSITE' ? roomId : onlineMeetingUrl.trim()),
+  );
+  const preview = useMutation({
+    mutationFn: (draft: typeof classDraft) => api.previewClass(draft),
+    onError: (err) => setFormError(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không xem trước được lịch.'),
+  });
+  const currentPreview = preview.isSuccess && JSON.stringify(preview.variables) === draftKey ? preview.data : null;
+  const canCreate = Boolean(currentPreview?.sessions.length && currentPreview.sessions.every((session) => !session.issue));
   const createMutation = useMutation({
-    mutationFn: () =>
-      api.createClass({
-        programId,
-        classCode,
-        name,
-        deliveryMode,
-        classType,
-        committedTuitionFee,
-        roomId: deliveryMode === 'ONSITE' ? roomId : null,
-        teacherId,
-        onlineMeetingUrl: deliveryMode === 'ONLINE' ? onlineMeetingUrl : undefined,
-        firstSessionStart: new Date(firstSessionStart).toISOString(),
-        sessionsToGenerate,
-        minCapacity: classType === 'ONE_ON_ONE' ? 1 : minCapacity,
-      }),
+    mutationFn: () => api.createClass(classDraft),
     onSuccess: (res) => {
       setFeedback({ tone: 'mint', text: res.message });
       setModalOpen(false);
-      setClassCode('');
-      setName('');
+      setCustomCode(null);
+      setCustomName(null);
       setTuitionTouched(false);
-      setSuggestNote('');
+      preview.reset();
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: ['weekly-schedule'] });
       void qc.invalidateQueries({ queryKey: ['master-calendar'] });
@@ -178,6 +188,7 @@ export function ClassesPage({ user }: { user: User }) {
     },
     onError: (err) => {
       setFormError(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể mở lớp mới.');
+      preview.reset();
     },
   });
 
@@ -374,7 +385,7 @@ export function ClassesPage({ user }: { user: User }) {
                 className="hm-btn hm-btn-primary"
                 onClick={() => {
                   setFormError('');
-                  setSuggestNote('');
+                  preview.reset();
                   setTuitionTouched(false);
                   const initProg = programId ? programs.find((p) => p.id === programId) : programs[0];
                   if (!programId && programs[0]) setProgramId(String(programs[0].id));
@@ -505,6 +516,7 @@ export function ClassesPage({ user }: { user: User }) {
                         <div style={{ fontSize: 12, color: remaining > 0 ? 'var(--mint-fg)' : 'var(--coral-fg)' }}>
                           {remaining > 0 ? `Còn ${remaining} chỗ toàn khóa` : 'Đã kín chỗ'}
                         </div>
+                        {Boolean(c.limitingNote) && <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(c.limitingNote)}</div>}
                       </td>
                       {canManage && (
                         <td className="tabular" data-label="Học phí trọn khóa">
@@ -572,7 +584,7 @@ export function ClassesPage({ user }: { user: User }) {
       {/* Create Class Modal */}
       <Modal
         open={modalOpen}
-        onCancel={() => setModalOpen(false)}
+        onCancel={() => { setModalOpen(false); preview.reset(); }}
         footer={null}
         width={860}
         title="Tạo lớp mới & Sinh lịch tự động"
@@ -602,7 +614,8 @@ export function ClassesPage({ user }: { user: User }) {
                 <button
                   type="button"
                   className="hm-btn-ai-suggest"
-                  onClick={handleSuggestCodeAndName}
+                  onClick={() => { setCustomCode(null); setCustomName(null); }}
+                  disabled={!selectedProg}
                   title="Tự động gợi ý mã lớp và tên lớp không trùng lặp"
                 >
                   <SparklesIcon size={14} />
@@ -615,19 +628,16 @@ export function ClassesPage({ user }: { user: User }) {
                   aria-label="Mã lớp"
                   placeholder="VD: PN-CB1-K18"
                   value={classCode}
-                  onChange={(e) => setClassCode(e.target.value)}
+                  onChange={(e) => setCustomCode(e.target.value)}
                 />
                 <Input
                   id="cls-name"
                   aria-label="Tên lớp hiển thị"
                   placeholder="VD: Piano Cơ bản · K18"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => setCustomName(e.target.value)}
                 />
               </div>
-              {suggestNote && (
-                <div style={{ fontSize: 12, color: 'var(--brand-soft-fg)', marginTop: 4 }}>{suggestNote}</div>
-              )}
             </div>
 
             <div className="hm-grid-2">
@@ -743,8 +753,13 @@ export function ClassesPage({ user }: { user: User }) {
             {formError && <NoticeBanner tone="coral">{formError}</NoticeBanner>}
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
-              <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-              <Button type="primary" loading={createMutation.isPending} onClick={() => { setFormError(''); createMutation.mutate(); }}>
+              <Button onClick={() => { setModalOpen(false); preview.reset(); }}>Hủy</Button>
+              <Button disabled={!canPreview || createMutation.isPending} loading={preview.isPending}
+                onClick={() => { setFormError(''); preview.mutate(classDraft); }}>
+                Xem trước lịch
+              </Button>
+              <Button type="primary" disabled={!canCreate || preview.isPending} loading={createMutation.isPending}
+                onClick={() => { setFormError(''); createMutation.mutate(); }}>
                 Xác nhận mở lớp & Sinh lịch
               </Button>
             </div>
@@ -758,12 +773,24 @@ export function ClassesPage({ user }: { user: User }) {
                 • Học phí khóa này:{' '}
                 <strong className="tabular">{committedTuitionFee > 0 ? formatVnd(committedTuitionFee) : '—'}</strong>
               </div>
-              <div>• Khung giờ hợp lệ: <strong>08:00 – 21:00</strong></div>
-              <div>• Đệm phòng & chuyển ca GV: <strong>10 phút</strong></div>
-              {classType === 'GROUP' && minCapacity < 2 && (
-                <NoticeBanner tone="cream">
-                  Sĩ số tối thiểu {'<'} 2 sẽ tự tạo yêu cầu Quản lý duyệt ngoại lệ.
-                </NoticeBanner>
+              {currentPreview ? (
+                <div aria-live="polite">
+                  <p><strong>{currentPreview.sessions.length} buổi sẽ xếp</strong> · {currentPreview.committedSessionsCount} buổi cam kết của khóa</p>
+                  {currentPreview.needsApproval && (
+                    <NoticeBanner tone="cream">Cần Quản lý duyệt mức sĩ số tối thiểu để bắt đầu tuyển sinh.</NoticeBanner>
+                  )}
+                  <ol style={{ paddingInlineStart: 22, marginBlock: 8 }}>
+                    {currentPreview.sessions.map((item) => (
+                      <li key={item.sessionNumber} style={{ marginBottom: 8 }}>
+                        <strong>{formatDateVi(item.startTime)} · {formatClock(item.startTime)}–{formatClock(item.endTime)}</strong>
+                        <div>{item.topicTitle} · {item.effectiveCapacity} chỗ</div>
+                        {item.issue && <div style={{ color: 'var(--coral-fg)' }}>{item.issue}</div>}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : (
+                <p>Điền thông tin rồi xem trước lịch để kiểm tra phòng, giảng viên và sức chứa từng buổi.</p>
               )}
             </div>
           </aside>

@@ -1,4 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma, Subject } from '@prisma/client';
 import { DbClient, intervalsConflictWithBuffer } from '../../auth/auth.helpers';
 import { DatabaseService } from '../../database.service';
 import { RoomCapacityService, SessionSeatAvailability } from '../catalog/room-capacity.service';
@@ -89,70 +90,89 @@ export class CenterRulesService {
     return this.validateOperatingHours(startTime, endTime, bounds);
   }
 
-  async syncMakeupRightsLifecycle(client: DbClient): Promise<{ expiredCount: number; createdRemindersCount: number }> {
+  lockMakeupRight(tx: Prisma.TransactionClient, rightId: string) {
+    return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'makeup-right:' + rightId}))`;
+  }
+
+  private makeupFollowupWhere(rightId: string, studentId: string, classCode: string, sessionNumber: number): Prisma.ActionTaskWhereInput {
+    return {
+      taskType: 'MAKEUP_EXPIRING_SOON',
+      studentId,
+      referenceCode: { in: [rightId, `${classCode}-B${sessionNumber}`] },
+      status: { in: ['OPEN', 'IN_PROGRESS'] },
+    };
+  }
+
+  async ensureMakeupFollowup(rightId: string, staffId: string) {
+    return this.db.$transaction(async (tx) => {
+      await this.lockMakeupRight(tx, rightId);
+      const right = await tx.makeupRight.findUnique({
+        where: { id: rightId },
+        include: {
+          enrollment: { include: { student: true, courseClass: true } },
+          originalSession: { select: { sessionNumber: true } },
+        },
+      });
+      if (!right || right.status !== 'PENDING_SLOT' || right.expiresAt <= new Date()) return null;
+
+      const { student, courseClass } = right.enrollment;
+      const { sessionNumber } = right.originalSession;
+      const where = this.makeupFollowupWhere(right.id, student.id, courseClass.classCode, sessionNumber);
+      const existing = await tx.actionTask.findFirst({ where, orderBy: { createdAt: 'asc' } });
+      if (existing) return { task: existing, created: false };
+
+      const task = await tx.actionTask.create({
+        data: {
+          taskType: 'MAKEUP_EXPIRING_SOON',
+          studentId: student.id,
+          referenceCode: right.id,
+          title: `Theo dõi ca học bù · ${student.fullName} (${courseClass.classCode})`,
+          description: `Tìm ca phù hợp cho buổi ${sessionNumber} lớp ${courseClass.classCode} trước hạn học bù.`,
+          assignedStaffId: staffId,
+          dueAt: right.expiresAt,
+        },
+      });
+      return { task, created: true };
+    });
+  }
+
+  resolveMakeupFollowup(
+    tx: Prisma.TransactionClient, rightId: string, studentId: string, classCode: string, sessionNumber: number, result: string,
+  ) {
+    return tx.actionTask.updateMany({
+      where: this.makeupFollowupWhere(rightId, studentId, classCode, sessionNumber),
+      data: { status: 'RESOLVED', latestContactResult: result },
+    });
+  }
+
+  async syncMakeupRightsLifecycle(): Promise<{ expiredCount: number; createdRemindersCount: number }> {
     const now = new Date();
-    const expiredRes = await client.makeupRight.updateMany({
+    const expired = await this.db.makeupRight.updateMany({
       where: { status: 'PENDING_SLOT', expiresAt: { lt: now } },
       data: {
         status: 'EXPIRED',
         revocationOrExtensionReason: 'Quá hạn sử dụng quyền học bù theo quy định.',
       },
     });
-
-    const reminderDays = await this.getNumericParam(client, 'MAKEUP_EXPIRY_REMINDER_DAYS', 7);
+    const reminderDays = await this.getNumericParam(this.db, 'MAKEUP_EXPIRY_REMINDER_DAYS', 7);
     const horizon = new Date(now.getTime() + reminderDays * 24 * 3600_000);
-    const expiringSoon = await client.makeupRight.findMany({
-      where: {
-        status: 'PENDING_SLOT',
-        expiresAt: { gte: now, lte: horizon },
-      },
-      include: {
-        enrollment: {
-          include: {
-            student: { select: { id: true, fullName: true } },
-            courseClass: { select: { classCode: true } },
-          },
-        },
-        originalSession: { select: { sessionNumber: true } },
-      },
+    const expiring = await this.db.makeupRight.findMany({
+      where: { status: 'PENDING_SLOT', expiresAt: { gte: now, lte: horizon } },
+      select: { id: true },
     });
+    if (!expiring.length) return { expiredCount: expired.count, createdRemindersCount: 0 };
 
+    const assignee =
+      (await this.db.staffUser.findFirst({ where: { role: 'ACADEMIC_STAFF', isActive: true }, select: { id: true } })) ??
+      (await this.db.staffUser.findFirst({ where: { role: 'MANAGER', isActive: true }, select: { id: true } }));
     let createdRemindersCount = 0;
-    if (expiringSoon.length > 0) {
-      const assignee =
-        (await client.staffUser.findFirst({ where: { role: 'ACADEMIC_STAFF', isActive: true } })) ??
-        (await client.staffUser.findFirst({ where: { role: 'MANAGER', isActive: true } }));
-
-      if (assignee) {
-        for (const mr of expiringSoon) {
-          const legacyRef = `${mr.enrollment.courseClass.classCode}-B${mr.originalSession.sessionNumber}`;
-          const existingTask = await client.actionTask.findFirst({
-            where: {
-              taskType: 'MAKEUP_EXPIRING_SOON',
-              status: { in: ['OPEN', 'IN_PROGRESS'] },
-              studentId: mr.enrollment.studentId,
-              referenceCode: { in: [mr.id, legacyRef] },
-            },
-          });
-          if (!existingTask) {
-            await client.actionTask.create({
-              data: {
-                taskType: 'MAKEUP_EXPIRING_SOON',
-                studentId: mr.enrollment.studentId,
-                referenceCode: mr.id,
-                title: `Quyền bù sắp hết hạn · ${mr.enrollment.student.fullName} (${mr.enrollment.courseClass.classCode})`,
-                description: `Quyền học bù buổi ${mr.originalSession.sessionNumber} lớp ${mr.enrollment.courseClass.classCode} sắp hết hạn trong ≤ ${reminderDays} ngày.`,
-                assignedStaffId: assignee.id,
-                dueAt: mr.expiresAt,
-              },
-            });
-            createdRemindersCount += 1;
-          }
-        }
+    if (assignee) {
+      for (const right of expiring) {
+        const result = await this.ensureMakeupFollowup(right.id, assignee.id);
+        if (result?.created) createdRemindersCount += 1;
       }
     }
-
-    return { expiredCount: expiredRes.count, createdRemindersCount };
+    return { expiredCount: expired.count, createdRemindersCount };
   }
 
   async nextSequentialCode(tx: DbClient, prefix: 'GD' | 'PT', year = new Date().getFullYear()): Promise<string> {
@@ -218,33 +238,41 @@ export class CenterRulesService {
       };
     }
 
-    if (!session.room || !session.room.isActive || session.room.maintenanceStatus !== 'READY') {
-      const occupiedSeats = regularCount + makeupCount;
+    return this.getRoomSeatSummary(
+      session.room, session.courseClass.program.subject, session.courseClass.maxCapacity, regularCount, makeupCount,
+    );
+  }
+
+  getRoomSeatSummary(
+    room: Prisma.RoomGetPayload<{ include: { equipments: true } }> | null,
+    subject: Pick<Subject, 'id' | 'requiresIndividualInstrument'>,
+    classMaxCapacity: number,
+    regularCount = 0,
+    makeupCount = 0,
+  ): SessionSeatAvailability & { isRoomReady: boolean } {
+    if (!room || !room.isActive || room.maintenanceStatus !== 'READY') {
       return {
         effectiveCapacity: 0,
-        occupiedSeats,
+        occupiedSeats: regularCount + makeupCount,
         remainingSeats: 0,
         isEquipmentQualified: false,
         isRoomReady: false,
-        explanation: session.room
-          ? `Phòng ${session.room.roomCode} đang bảo trì hoặc ngưng hoạt động.`
+        explanation: room
+          ? `Phòng ${room.roomCode} đang bảo trì hoặc ngưng hoạt động.`
           : 'Buổi học tại trung tâm chưa được gán phòng.',
       };
     }
 
-    const subject = session.courseClass.program.subject;
-    const eq = session.room.equipments.find((e) => e.subjectId === subject.id);
-    const hasSharedAudio = session.room.equipments.some((e) => !e.isIndividualUnit && e.goodQuantity > 0);
-
+    const equipment = room.equipments.find((item) => item.subjectId === subject.id);
+    const hasSharedAudio = room.equipments.some((item) => !item.isIndividualUnit && item.goodQuantity > 0);
     const summary = this.roomCapacity.calculateSessionAvailability({
-      classMaxCapacity: session.courseClass.maxCapacity,
-      roomMaxHumanCapacity: session.room.maxHumanCapacity,
+      classMaxCapacity,
+      roomMaxHumanCapacity: room.maxHumanCapacity,
       requiresIndividualInstrument: subject.requiresIndividualInstrument,
-      goodInstrumentCount: eq?.goodQuantity ?? 0,
-      hasWorkingSharedAudioAndMics: subject.requiresIndividualInstrument ? true : Boolean(eq ? eq.goodQuantity > 0 : hasSharedAudio),
+      goodInstrumentCount: equipment?.goodQuantity ?? 0,
+      hasWorkingSharedAudioAndMics: subject.requiresIndividualInstrument || (equipment ? equipment.goodQuantity > 0 : hasSharedAudio),
       activeRegularEnrollmentsCount: regularCount,
       confirmedMakeupBookingsCount: makeupCount,
-      notifiedLeaveCount: session.leaveRequests.length,
     });
     return { ...summary, isRoomReady: summary.isEquipmentQualified };
   }
