@@ -156,7 +156,7 @@ export class MakeupAssistantController {
     const actor = await this.auth.actor(req);
     requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER']);
 
-    await this.rules.syncMakeupRightsLifecycle(this.db);
+    await this.rules.syncMakeupRightsLifecycle();
 
     const rights = await this.db.makeupRight.findMany({
       orderBy: [{ status: 'asc' }, { expiresAt: 'asc' }],
@@ -373,6 +373,16 @@ export class MakeupAssistantController {
     };
   }
 
+  @Post('makeup-rights/:id/followup')
+  async followupMakeup(@Param('id') rightId: string, @Req() req: Request) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
+    const result = await this.rules.ensureMakeupFollowup(rightId, actor.staffId!);
+    if (!result) throw new ConflictException('Quyền học bù đã hết hạn hoặc đã được xử lý.');
+    return { taskId: result.task.id, created: result.created };
+  }
+
   @Post('makeup-rights/:id/confirm')
   async confirmMakeup(@Param('id') rightId: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
     requireJsonMutation(req);
@@ -383,11 +393,9 @@ export class MakeupAssistantController {
     if (!targetSessionId) throw new BadRequestException('Cần chọn buổi học bù muốn xác nhận.');
 
     const booking = await this.db.$transaction(async (tx) => {
-      // Lock both makeupRight and targetSession in deterministic order to avoid concurrent double-booking
-      const lockKeys = [`mr:${rightId}`, `sess:${targetSessionId}`].sort();
-      for (const lockKey of lockKeys) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
-      }
+      await this.rules.lockMakeupRight(tx, rightId);
+      // Take the session lock after the right lock to serialize bookings for the last seat.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${targetSessionId}))`;
 
       const right = await tx.makeupRight.findUnique({
         where: { id: rightId },
@@ -468,10 +476,10 @@ export class MakeupAssistantController {
         where: { id: right.id },
         data: { status: 'SCHEDULED' },
       });
-      await tx.actionTask.updateMany({
-        where: { studentId: right.enrollment.studentId, taskType: 'MAKEUP_EXPIRING_SOON', status: { in: ['OPEN', 'IN_PROGRESS'] } },
-        data: { status: 'RESOLVED', latestContactResult: `Đã xếp lịch bù vào ${target.courseClass.classCode} buổi ${target.sessionNumber}.` },
-      });
+      await this.rules.resolveMakeupFollowup(
+        tx, right.id, right.enrollment.studentId, right.enrollment.courseClass.classCode, right.originalSession.sessionNumber,
+        `Đã xếp lịch bù vào ${target.courseClass.classCode} buổi ${target.sessionNumber}.`,
+      );
       await writeAudit(
         tx,
         actor,
@@ -511,7 +519,7 @@ export class MakeupAssistantController {
     }
 
     const created = await this.db.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mr:${rightId}`}))`;
+      await this.rules.lockMakeupRight(tx, rightId);
 
       const right = await tx.makeupRight.findUnique({
         where: { id: rightId },
@@ -614,10 +622,10 @@ export class MakeupAssistantController {
         where: { id: right.id },
         data: { status: 'SCHEDULED' },
       });
-      await tx.actionTask.updateMany({
-        where: { studentId: right.enrollment.studentId, taskType: 'MAKEUP_EXPIRING_SOON', status: { in: ['OPEN', 'IN_PROGRESS'] } },
-        data: { status: 'RESOLVED', latestContactResult: `Đã xếp buổi bù riêng 1:1 cho ${right.enrollment.student.fullName}.` },
-      });
+      await this.rules.resolveMakeupFollowup(
+        tx, right.id, right.enrollment.studentId, right.enrollment.courseClass.classCode, right.originalSession.sessionNumber,
+        'Đã xếp buổi học bù 1:1.',
+      );
       await writeAudit(
         tx,
         actor,

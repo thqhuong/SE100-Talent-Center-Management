@@ -15,7 +15,7 @@ import {
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { requireJsonMutation, requireRoles, toNum, writeAudit } from '../../auth/auth.helpers';
+import { type DbClient, requireJsonMutation, requireRoles, toNum, writeAudit } from '../../auth/auth.helpers';
 import { AuthService, requireSameOrigin } from '../../auth/auth.service';
 import { DatabaseService } from '../../database.service';
 import { CenterRulesService } from '../shared/center-rules.service';
@@ -510,128 +510,37 @@ export class ClassesController {
     };
   }
 
+  @Post('classes/preview')
+  async previewClass(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    requireJsonMutation(req);
+    const actor = await this.auth.actor(req);
+    requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
+    const plan = await this.planClass(this.db, body);
+    return {
+      sessions: plan.candidateSessions,
+      committedSessionsCount: plan.committedSessionsCount,
+      needsApproval: plan.needsApproval,
+    };
+  }
+
   @Post('classes')
   async createClass(@Body() body: Record<string, unknown>, @Req() req: Request) {
     requireJsonMutation(req);
     const actor = await this.auth.actor(req);
     requireRoles(actor, ['MANAGER', 'ACADEMIC_STAFF']);
 
-    const programId = typeof body.programId === 'string' ? body.programId : '';
-    const classCode = typeof body.classCode === 'string' ? body.classCode.trim().toUpperCase() : '';
-    const name = typeof body.name === 'string' ? body.name.trim() : '';
-    const deliveryMode = body.deliveryMode === 'ONLINE' ? 'ONLINE' : 'ONSITE';
-    const classType = body.classType === 'ONE_ON_ONE' ? 'ONE_ON_ONE' : 'GROUP';
-    const roomId = typeof body.roomId === 'string' && body.roomId ? body.roomId : null;
-    const teacherId = typeof body.teacherId === 'string' ? body.teacherId : '';
-    const onlineMeetingUrl = typeof body.onlineMeetingUrl === 'string' ? body.onlineMeetingUrl.trim() : '';
-    const meetingPlatform = typeof body.meetingPlatform === 'string' ? body.meetingPlatform.trim() : 'GOOGLE_MEET';
-    const firstStartRaw = typeof body.firstSessionStart === 'string' ? body.firstSessionStart : '';
-    const intervalDays = Math.max(1, Number(body.intervalDays ?? 7));
-    const sessionsToGenerate = Math.max(1, Math.min(24, Number(body.sessionsToGenerate ?? 4)));
-    const underMinReason = typeof body.underMinReason === 'string' ? body.underMinReason.trim() : '';
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('class-schedule'))`;
+      const plan = await this.planClass(tx, body);
+      const {
+        programId, classCode, name, deliveryMode, classType, roomId, teacherId, onlineMeetingUrl, meetingPlatform,
+        firstStart, sessionsToGenerate, underMinReason, minCapacity, maxCapacity, durationMinutes, committedTuitionFee,
+        committedSessionsCount, requiredMinCapacity, candidateSessions, needsApproval,
+      } = plan;
+      const blocked = candidateSessions.find((session) => session.issue);
+      if (blocked) throw new BadRequestException(`Buổi #${blocked.sessionNumber}: ${blocked.issue}`);
+      const status = needsApproval ? 'PREPARING' : 'ENROLLING';
 
-    if (!programId || !classCode || !name || !teacherId || !firstStartRaw) {
-      throw new BadRequestException('Vui lòng nhập đủ mã lớp, tên lớp, chương trình, giảng viên và thời gian buổi đầu.');
-    }
-    if (deliveryMode === 'ONSITE' && !roomId) {
-      throw new BadRequestException('Lớp học tại trung tâm bắt buộc phải chọn phòng đàn.');
-    }
-    if (deliveryMode === 'ONLINE' && !onlineMeetingUrl) {
-      throw new BadRequestException('Lớp trực tuyến bắt buộc có đường dẫn phòng học Meet/Zoom.');
-    }
-
-    const firstStart = new Date(firstStartRaw);
-    if (Number.isNaN(firstStart.getTime())) {
-      throw new BadRequestException('Thời gian bắt đầu buổi học không hợp lệ.');
-    }
-
-    const existingCode = await this.db.courseClass.findUnique({ where: { classCode } });
-    if (existingCode) throw new BadRequestException(`Mã lớp ${classCode} đã tồn tại.`);
-
-    const program = await this.db.program.findUnique({
-      where: { id: programId },
-      include: {
-        subject: true,
-        topics: { orderBy: { sessionOrder: 'asc' } },
-      },
-    });
-    if (!program) throw new NotFoundException('Không tìm thấy chương trình đào tạo.');
-    if (!program.deliveryModes.includes(deliveryMode)) {
-      throw new BadRequestException(`Chương trình ${program.name} chưa hỗ trợ hình thức ${deliveryMode}.`);
-    }
-    if (program.topics.length === 0) {
-      throw new BadRequestException('Chương trình chưa có chủ đề giáo trình để sinh lịch.');
-    }
-
-    // Check teacher qualification for subject
-    const teacher = await this.db.staffUser.findUnique({
-      where: { id: teacherId },
-      include: { teacherQualifications: true },
-    });
-    if (!teacher || teacher.role !== 'TEACHER') {
-      throw new BadRequestException('Giảng viên được chọn không hợp lệ.');
-    }
-    const qualified = teacher.teacherQualifications.some((q) => q.subjectId === program.subjectId);
-    if (!qualified) {
-      throw new BadRequestException(`Giảng viên ${teacher.fullName} chưa được gán chuyên môn bộ môn ${program.subject.name}.`);
-    }
-
-    const durationMinutes = Number(body.durationMinutes ?? program.defaultDurationMinutes);
-    const bounds = await this.rules.getCapacityBounds(this.db, classType);
-    const defaultMin = bounds.minCapacity;
-    const defaultMax = bounds.maxCapacity;
-    const minCapacity = Math.max(1, Number(body.minCapacity ?? defaultMin));
-    const maxCapacity = Math.max(minCapacity, Math.min(defaultMax, Number(body.maxCapacity ?? defaultMax)));
-    const committedTuitionFee = Number(
-      body.committedTuitionFee ??
-        (classType === 'ONE_ON_ONE' ? toNum(program.defaultOneOnOneTuition) : toNum(program.defaultGroupTuition)),
-    );
-
-    // Room capacity check if ONSITE
-    if (deliveryMode === 'ONSITE' && roomId) {
-      const room = await this.db.room.findUnique({ where: { id: roomId }, include: { equipments: true } });
-      if (!room || room.maintenanceStatus !== 'READY') {
-        throw new BadRequestException('Phòng học đang bảo trì hoặc không tồn tại.');
-      }
-      const eq = room.equipments.find((e) => e.subjectId === program.subjectId);
-      const hasShared = room.equipments.some((e) => !e.isIndividualUnit && e.goodQuantity > 0);
-      if (program.subject.requiresIndividualInstrument && (!eq || eq.goodQuantity < minCapacity)) {
-        throw new BadRequestException(`Phòng ${room.roomCode} không đủ nhạc cụ tốt cho bộ môn ${program.subject.name}.`);
-      }
-      if (!program.subject.requiresIndividualInstrument && !hasShared) {
-        throw new BadRequestException(`Phòng ${room.roomCode} thiếu thiết bị âm thanh/micro cho Thanh nhạc.`);
-      }
-    }
-
-    // Build candidate sessions & validate operating hours + buffer conflicts
-    const candidateSessions: Array<{ sessionNumber: number; topicId: string; startTime: Date; endTime: Date }> = [];
-    for (let i = 0; i < sessionsToGenerate; i++) {
-      const startTime = new Date(firstStart.getTime() + i * intervalDays * 24 * 3600_000);
-      const endTime = new Date(startTime.getTime() + durationMinutes * 60_000);
-      const hourErr = await this.rules.validateOperatingHoursWithRules(this.db, startTime, endTime);
-      if (hourErr) throw new BadRequestException(`Buổi #${i + 1}: ${hourErr}`);
-
-      const conflict = await this.rules.findRoomOrTeacherConflict(this.db, {
-        roomId: deliveryMode === 'ONSITE' ? roomId : null,
-        teacherId,
-        startTime,
-        endTime,
-      });
-      if (conflict) throw new BadRequestException(`Buổi #${i + 1}: ${conflict}`);
-
-      const topic = program.topics[i % program.topics.length];
-      candidateSessions.push({
-        sessionNumber: i + 1,
-        topicId: topic.id,
-        startTime,
-        endTime,
-      });
-    }
-
-    const needsApproval = classType === 'GROUP' && minCapacity < bounds.minCapacity;
-    const status = needsApproval ? 'PREPARING' : 'ENROLLING';
-
-    const created = await this.db.$transaction(async (tx) => {
       const cls = await tx.courseClass.create({
         data: {
           classCode,
@@ -642,7 +551,7 @@ export class ClassesController {
           status,
           minCapacity,
           maxCapacity,
-          committedSessionsCount: program.defaultSessionsCount,
+          committedSessionsCount,
           committedDurationMinutes: durationMinutes,
           committedTuitionFee,
           startDate: firstStart,
@@ -673,7 +582,7 @@ export class ClassesController {
             referenceId: cls.id,
             requestedById: actor.staffId!,
             reason: underMinReason || `Xin duyệt mở lớp ${classCode} dưới sĩ số tối thiểu (${minCapacity} học viên).`,
-            beforeSnapshot: JSON.stringify({ classCode, minCapacity, status: 'PREPARING' }),
+            beforeSnapshot: JSON.stringify({ classCode, minCapacity, requiredMinCapacity, status: 'PREPARING' }),
             proposedSnapshot: JSON.stringify({ classCode, minCapacity, status: 'ENROLLING' }),
           },
         });
@@ -684,17 +593,141 @@ export class ClassesController {
         classType,
         needsApproval,
       });
-      return cls;
+      return {
+        courseClass: cls,
+        generatedSessions: candidateSessions.length,
+        needsApproval,
+        message: needsApproval
+          ? 'Đã tạo lớp ở trạng thái Chuẩn bị và gửi yêu cầu Quản lý duyệt sĩ số tối thiểu.'
+          : `Đã mở lớp ${cls.classCode} và sinh ${candidateSessions.length} buổi học hợp lệ.`,
+      };
     });
+  }
 
+  private async planClass(client: DbClient, body: Record<string, unknown>) {
+    const programId = typeof body.programId === 'string' ? body.programId : '';
+    const classCode = typeof body.classCode === 'string' ? body.classCode.trim().toUpperCase() : '';
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const deliveryMode = body.deliveryMode === 'ONLINE' ? 'ONLINE' : 'ONSITE';
+    const classType = body.classType === 'ONE_ON_ONE' ? 'ONE_ON_ONE' : 'GROUP';
+    const roomId = typeof body.roomId === 'string' && body.roomId ? body.roomId : null;
+    const teacherId = typeof body.teacherId === 'string' ? body.teacherId : '';
+    const onlineMeetingUrl = typeof body.onlineMeetingUrl === 'string' ? body.onlineMeetingUrl.trim() : '';
+    const meetingPlatform = typeof body.meetingPlatform === 'string' ? body.meetingPlatform.trim() : 'GOOGLE_MEET';
+    const firstStartRaw = typeof body.firstSessionStart === 'string' ? body.firstSessionStart : '';
+    const intervalDays = Math.max(1, Number(body.intervalDays ?? 7));
+    const sessionsToGenerate = Math.max(1, Math.min(24, Number(body.sessionsToGenerate ?? 4)));
+    const underMinReason = typeof body.underMinReason === 'string' ? body.underMinReason.trim() : '';
+
+    if (!Number.isInteger(intervalDays) || !Number.isInteger(sessionsToGenerate)) {
+      throw new BadRequestException('Số buổi và khoảng cách giữa các buổi phải là số nguyên.');
+    }
+    if (!programId || !classCode || !name || !teacherId || !firstStartRaw) {
+      throw new BadRequestException('Vui lòng nhập đủ mã lớp, tên lớp, chương trình, giảng viên và thời gian buổi đầu.');
+    }
+    if (deliveryMode === 'ONSITE' && !roomId) {
+      throw new BadRequestException('Lớp học tại trung tâm bắt buộc phải chọn phòng đàn.');
+    }
+    if (deliveryMode === 'ONLINE' && !onlineMeetingUrl) {
+      throw new BadRequestException('Lớp trực tuyến bắt buộc có đường dẫn phòng học Meet/Zoom.');
+    }
+
+    const firstStart = new Date(firstStartRaw);
+    if (Number.isNaN(firstStart.getTime())) {
+      throw new BadRequestException('Thời gian bắt đầu buổi học không hợp lệ.');
+    }
+
+    const existingCode = await client.courseClass.findUnique({ where: { classCode } });
+    if (existingCode) throw new BadRequestException(`Mã lớp ${classCode} đã tồn tại.`);
+
+    const program = await client.program.findUnique({
+      where: { id: programId },
+      include: {
+        subject: true,
+        topics: { orderBy: { sessionOrder: 'asc' } },
+      },
+    });
+    if (!program) throw new NotFoundException('Không tìm thấy chương trình đào tạo.');
+    if (!program.deliveryModes.includes(deliveryMode)) {
+      throw new BadRequestException(`Chương trình ${program.name} chưa hỗ trợ hình thức ${deliveryMode}.`);
+    }
+    if (program.topics.length === 0) {
+      throw new BadRequestException('Chương trình chưa có chủ đề giáo trình để sinh lịch.');
+    }
+
+    // Check teacher qualification for subject
+    const teacher = await client.staffUser.findUnique({
+      where: { id: teacherId },
+      include: { teacherQualifications: true },
+    });
+    if (!teacher || teacher.role !== 'TEACHER') {
+      throw new BadRequestException('Giảng viên được chọn không hợp lệ.');
+    }
+    const qualified = teacher.teacherQualifications.some((q) => q.subjectId === program.subjectId);
+    if (!qualified) {
+      throw new BadRequestException(`Giảng viên ${teacher.fullName} chưa được gán chuyên môn bộ môn ${program.subject.name}.`);
+    }
+
+    const durationMinutes = Number(body.durationMinutes ?? program.defaultDurationMinutes);
+    const bounds = await this.rules.getCapacityBounds(client, classType);
+    const defaultMin = bounds.minCapacity;
+    const defaultMax = bounds.maxCapacity;
+    const minCapacity = Math.max(1, Number(body.minCapacity ?? defaultMin));
+    const maxCapacity = Math.max(minCapacity, Math.min(defaultMax, Number(body.maxCapacity ?? defaultMax)));
+    const committedTuitionFee = Number(
+      body.committedTuitionFee ??
+        (classType === 'ONE_ON_ONE' ? toNum(program.defaultOneOnOneTuition) : toNum(program.defaultGroupTuition)),
+    );
+
+    if (!Number.isInteger(durationMinutes) || durationMinutes <= 0 || !Number.isInteger(minCapacity) ||
+        !Number.isInteger(maxCapacity) || !Number.isFinite(committedTuitionFee) || committedTuitionFee <= 0) {
+      throw new BadRequestException('Kiểm tra lại thời lượng, sĩ số và học phí của lớp.');
+    }
+
+    let effectiveCapacity = maxCapacity;
+    let capacityIssue: string | null = null;
+    if (deliveryMode === 'ONSITE' && roomId) {
+      const room = await client.room.findUnique({ where: { id: roomId }, include: { equipments: true } });
+      const roomSeats = this.rules.getRoomSeatSummary(room, program.subject, maxCapacity);
+      effectiveCapacity = roomSeats.effectiveCapacity;
+      if (!roomSeats.isRoomReady) capacityIssue = roomSeats.explanation;
+      else if (effectiveCapacity < minCapacity) {
+        capacityIssue = `Phòng chỉ có ${effectiveCapacity} chỗ sử dụng được, dưới sĩ số tối thiểu ${minCapacity}.`;
+      }
+    }
+
+    // Build candidate sessions & validate operating hours + buffer conflicts
+    const candidateSessions = [];
+    for (let i = 0; i < sessionsToGenerate; i++) {
+      const startTime = new Date(firstStart.getTime() + i * intervalDays * 24 * 3600_000);
+      const endTime = new Date(startTime.getTime() + durationMinutes * 60_000);
+      const hourErr = await this.rules.validateOperatingHoursWithRules(client, startTime, endTime);
+      const conflict = hourErr ? null : await this.rules.findRoomOrTeacherConflict(client, {
+        roomId: deliveryMode === 'ONSITE' ? roomId : null,
+        teacherId,
+        startTime,
+        endTime,
+      });
+
+      const topic = program.topics[i % program.topics.length];
+      candidateSessions.push({
+        sessionNumber: i + 1,
+        topicId: topic.id,
+        topicTitle: topic.title,
+        effectiveCapacity,
+        issue: hourErr || conflict || capacityIssue,
+        startTime,
+        endTime,
+      });
+    }
+
+    const needsApproval = classType === 'GROUP' && minCapacity < bounds.minCapacity;
     return {
-      courseClass: created,
-      generatedSessions: candidateSessions.length,
-      needsApproval,
-      message: needsApproval
-        ? 'Đã tạo lớp ở trạng thái Chuẩn bị và gửi yêu cầu Quản lý duyệt sĩ số tối thiểu.'
-        : `Đã mở lớp ${created.classCode} và sinh ${candidateSessions.length} buổi học hợp lệ.`,
-    };
+      programId, classCode, name, deliveryMode, classType, roomId, teacherId, onlineMeetingUrl, meetingPlatform,
+      firstStart, sessionsToGenerate, underMinReason, minCapacity, maxCapacity, durationMinutes, committedTuitionFee,
+      committedSessionsCount: program.defaultSessionsCount, requiredMinCapacity: bounds.minCapacity,
+      candidateSessions, needsApproval,
+    } as const;
   }
 
   @Get('schedule/week')

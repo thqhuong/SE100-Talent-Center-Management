@@ -361,6 +361,16 @@ export const api = {
       enrollments: Array<Record<string, unknown>>;
     }>(`/classes/${encodeURIComponent(id)}`);
   },
+  previewClass(payload: Record<string, unknown>) {
+    return request<{
+      sessions: {
+        sessionNumber: number; topicTitle: string; startTime: string; endTime: string;
+        effectiveCapacity: number; issue: string | null;
+      }[];
+      committedSessionsCount: number;
+      needsApproval: boolean;
+    }>('/classes/preview', { method: 'POST', body: JSON.stringify(payload) });
+  },
   createClass(payload: Record<string, unknown>) {
     return request<{ courseClass: Record<string, unknown>; generatedSessions: number; needsApproval: boolean; message: string }>(
       '/classes',
@@ -473,7 +483,11 @@ export const api = {
     return request(`/consultations/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
   },
   previewEnrollment(studentId: string, classId: string) {
-    return request<Record<string, unknown>>(
+    return request<{
+      student: { id: string; studentCode: string; fullName: string; payerSuggestion: string };
+      courseClass: { id: string; name: string; startDate: string | null; committedTuitionFee: number };
+      checks: { key: string; label: string; passed: boolean; detail: string }[];
+    }>(
       `/enrollments/preview?studentId=${encodeURIComponent(studentId)}&classId=${encodeURIComponent(classId)}`,
     );
   },
@@ -543,6 +557,11 @@ export const api = {
   },
   makeupRights() {
     return request<{ makeupRights: Array<Record<string, unknown>> }>('/makeup-rights').then((r) => r.makeupRights);
+  },
+  followupMakeup(rightId: string) {
+    return request<{ taskId: string; created: boolean }>(`/makeup-rights/${encodeURIComponent(rightId)}/followup`, {
+      method: 'POST', body: JSON.stringify({}),
+    });
   },
   makeupCandidates(rightId: string) {
     return request<{ makeupRight: Record<string, unknown>; candidates: Array<Record<string, unknown>> }>(

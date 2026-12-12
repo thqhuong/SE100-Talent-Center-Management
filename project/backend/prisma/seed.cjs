@@ -990,7 +990,7 @@ async function seed() {
           recordedByStaffId: 'demo-staff-staff',
         },
       });
-      await tx.makeupRight.create({
+      const anRight = await tx.makeupRight.create({
         data: {
           enrollmentId: enrollments['an-k12'].id,
           originalSessionId: sessions['k12-s2'].id,
@@ -1579,7 +1579,7 @@ async function seed() {
           {
             taskType: 'MAKEUP_EXPIRING_SOON',
             studentId: students['an'].id,
-            referenceCode: 'BU-K12-02',
+            referenceCode: anRight.id,
             title: 'Xếp lịch học bù cho Nguyễn Minh An (K12)',
             description: 'An có 1 quyền học bù bài T02 (đủ điều kiện báo nghỉ trước 30h), đề xuất ghép lớp PN-CB1-K14.',
             assignedStaffId: 'demo-staff-staff',

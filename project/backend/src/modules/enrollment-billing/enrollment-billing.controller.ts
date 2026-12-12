@@ -19,6 +19,7 @@ import type { Request } from 'express';
 import { requireJsonMutation, requireRoles, toNum, writeAudit } from '../../auth/auth.helpers';
 import { AuthService, requireSameOrigin } from '../../auth/auth.service';
 import { DatabaseService } from '../../database.service';
+import { lockPendingFund, resolvePendingFundTasks } from './pending-fund-workflow';
 import { CenterRulesService } from '../shared/center-rules.service';
 import { EnrollmentBillingService } from './enrollment-billing.service';
 
@@ -651,6 +652,7 @@ export class EnrollmentBillingController {
         status: courseClass.status,
         committedTuitionFee: tuition,
         committedSessionsCount: courseClass.committedSessionsCount,
+        startDate: courseClass.startDate,
       },
       seatSummary,
       checks,
@@ -935,6 +937,7 @@ export class EnrollmentBillingController {
     if (!targetClassId) throw new BadRequestException('Cần chọn lớp để phân bổ khoản tiền chờ.');
 
     const result = await this.db.$transaction(async (tx) => {
+      await lockPendingFund(tx, id);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${targetClassId}))`;
 
       const [pf, courseClass, minNoticeHours, expiryDays] = await Promise.all([
@@ -1001,10 +1004,10 @@ export class EnrollmentBillingController {
         },
       });
       if (remainingAfter === 0) {
-        await tx.actionTask.updateMany({
-          where: { referenceCode: pf.receipt.receiptCode, taskType: 'PENDING_FUND_FOLLOWUP', status: { in: ['OPEN', 'IN_PROGRESS'] } },
-          data: { status: 'RESOLVED', latestContactResult: `Đã phân bổ sang lớp ${courseClass.classCode} (${enrollmentCode}).` },
-        });
+        await resolvePendingFundTasks(
+          tx, pf.receipt.receiptCode, pf.studentId,
+          `Đã phân bổ sang lớp ${courseClass.classCode} (${enrollmentCode}).`,
+        );
       }
       await writeAudit(
         tx,

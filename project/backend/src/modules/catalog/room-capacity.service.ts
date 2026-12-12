@@ -58,7 +58,7 @@ export class RoomCapacityService {
       remainingSeats,
       isEquipmentQualified: effectiveCapacity > 0,
       explanation: input.requiresIndividualInstrument
-        ? `Sức chứa hiệu dụng = min(Trần lớp ${input.classMaxCapacity}, Phòng ${input.roomMaxHumanCapacity}, Đàn tốt ${input.goodInstrumentCount}) = ${effectiveCapacity}. Đã xếp: ${input.activeRegularEnrollmentsCount} chính thức + ${input.confirmedMakeupBookingsCount} học bù.`
+        ? `Có ${input.goodInstrumentCount} nhạc cụ dùng được, tối đa ${effectiveCapacity} học viên. Đã xếp ${input.activeRegularEnrollmentsCount} học viên chính thức và ${input.confirmedMakeupBookingsCount} học viên học bù.`
         : `Phòng Thanh nhạc tính theo sức chứa người (${effectiveCapacity}), đủ thiết bị âm thanh; còn ${remainingSeats} chỗ.`,
     };
   }

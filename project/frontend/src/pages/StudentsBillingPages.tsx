@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -24,7 +24,7 @@ import {
   waitlistStatusMeta,
 } from '../components/UiPrimitives';
 
-export function StudentsPage({ user }: { user: User }) {
+export function StudentsPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -58,8 +58,8 @@ export function StudentsPage({ user }: { user: User }) {
   const [payerName, setPayerName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK_TRANSFER'>('CASH');
   const [bankReference, setBankReference] = useState('');
-  const [receivedAmount, setReceivedAmount] = useState(2400000);
-  const [idempotencyKey, setIdempotencyKey] = useState(() => `enr-${Date.now()}`);
+  const [receivedAmount, setReceivedAmount] = useState<number | null>(null);
+  const enrollmentKeys = useRef(new Map<string, string>());
   const [enrollErr, setEnrollErr] = useState('');
   const [enrollResult, setEnrollResult] = useState<Record<string, unknown> | null>(null);
 
@@ -80,15 +80,6 @@ export function StudentsPage({ user }: { user: User }) {
     queryFn: () => api.previewEnrollment(selStudentId, selClassId),
     enabled: enrollOpen && Boolean(selStudentId) && Boolean(selClassId),
   });
-
-  useEffect(() => {
-    if (previewQuery.data) {
-      const stu = previewQuery.data.student as Record<string, unknown>;
-      const cls = previewQuery.data.courseClass as Record<string, unknown>;
-      if (!payerName && stu?.payerSuggestion) setPayerName(String(stu.payerSuggestion));
-      if (cls?.committedTuitionFee) setReceivedAmount(Number(cls.committedTuitionFee));
-    }
-  }, [previewQuery.data, payerName]);
 
   const addStudentMutation = useMutation({
     mutationFn: () => api.createStudent({ fullName, contactName, phoneNumber, relationship }),
@@ -146,16 +137,15 @@ export function StudentsPage({ user }: { user: User }) {
   }
 
   const confirmEnrollMutation = useMutation({
-    mutationFn: () =>
-      api.confirmEnrollment({
-        studentId: selStudentId,
-        classId: selClassId,
-        payerName,
-        receivedAmount,
-        paymentMethod,
-        bankReference: paymentMethod === 'BANK_TRANSFER' ? bankReference : undefined,
-        idempotencyKey,
-      }),
+    mutationFn: (payload: {
+      studentId: string; classId: string; payerName: string; receivedAmount: number;
+      paymentMethod: 'CASH' | 'BANK_TRANSFER'; bankReference?: string;
+    }) => {
+      const key = JSON.stringify(payload);
+      const idempotencyKey = enrollmentKeys.current.get(key) ?? crypto.randomUUID();
+      enrollmentKeys.current.set(key, idempotencyKey);
+      return api.confirmEnrollment({ ...payload, idempotencyKey });
+    },
     onSuccess: (res) => {
       setEnrollResult(res);
       void qc.invalidateQueries({ queryKey: ['students'] });
@@ -163,8 +153,9 @@ export function StudentsPage({ user }: { user: User }) {
       void qc.invalidateQueries({ queryKey: ['receipts'] });
       void qc.invalidateQueries({ queryKey: ['pending-funds'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
       toast({
-        message: 'Xác nhận ghi danh & phát hành phiếu thu thành công.',
+        message: res.pendingFund ? 'Đã ghi nhận khoản tiền chờ xử lý.' : 'Đã lưu kết quả ghi danh và thu phí.',
       });
     },
     onError: (err) => {
@@ -207,21 +198,31 @@ export function StudentsPage({ user }: { user: User }) {
   const enrollingClasses = (classesQuery.data ?? []).filter((c) => c.status === 'ENROLLING');
   const previewChecks = (previewQuery.data?.checks as Array<{ key: string; label: string; passed: boolean; detail: string }>) ?? [];
 
-  useEffect(() => {
-    if (!enrollOpen) return;
-    if (!selStudentId && students.length > 0) setSelStudentId(String(students[0].id));
-    if (!selClassId && enrollingClasses.length > 0) setSelClassId(String(enrollingClasses[0].id));
-  }, [enrollOpen, selStudentId, selClassId, students, enrollingClasses]);
+  const previewStudent = previewQuery.data?.student;
+  const previewClass = previewQuery.data?.courseClass;
+  const canConfirm = Boolean(
+    previewClass && previewStudent && !previewQuery.isError && payerName.trim() &&
+    receivedAmount !== null && receivedAmount > 0 &&
+    (paymentMethod !== 'BANK_TRANSFER' || bankReference.trim()) &&
+    !previewChecks.some((check) => !check.passed && ['duplicateEnrollment', 'scheduleConflict'].includes(check.key)),
+  );
+  const goesToPendingFunds = Boolean(
+    previewClass && receivedAmount !== null &&
+    (receivedAmount !== Number(previewClass.committedTuitionFee) || previewChecks.some(
+      (check) => !check.passed && ['classStatus', 'remainingSeats'].includes(check.key),
+    )),
+  );
 
   function openEnrollModal(preStudentId = '') {
     setEnrollResult(null);
     setEnrollErr('');
+    setSelStudentId(preStudentId);
+    setSelClassId('');
     setPayerName('');
     setBankReference('');
-    setIdempotencyKey(`enr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
-    if (preStudentId) setSelStudentId(preStudentId);
-    else if (!selStudentId && students[0]) setSelStudentId(String(students[0].id));
-    if (!selClassId && enrollingClasses[0]) setSelClassId(String(enrollingClasses[0].id));
+    setPaymentMethod('CASH');
+    setReceivedAmount(null);
+    enrollmentKeys.current.clear();
     setEnrollOpen(true);
   }
 
@@ -614,7 +615,8 @@ export function StudentsPage({ user }: { user: User }) {
                   optionFilterProp="label"
                   style={{ width: '100%' }}
                   value={selStudentId || undefined}
-                  onChange={(v) => { setSelStudentId(v); setPayerName(''); }}
+                  placeholder="Chọn học viên"
+                  onChange={(v) => { setSelStudentId(v); setPayerName(''); setReceivedAmount(null); setEnrollErr(''); }}
                   options={students.map((s) => ({
                     value: String(s.id),
                     label: `${String(s.fullName)} (${String(s.studentCode)})`,
@@ -628,7 +630,8 @@ export function StudentsPage({ user }: { user: User }) {
                   id="enr-class"
                   style={{ width: '100%' }}
                   value={selClassId || undefined}
-                  onChange={setSelClassId}
+                  placeholder="Chọn lớp"
+                  onChange={(v) => { setSelClassId(v); setReceivedAmount(null); setEnrollErr(''); }}
                   options={enrollingClasses.map((c) => ({
                     value: String(c.id),
                     label: `${String(c.classCode)} · ${String(c.name)} (còn ${Number(c.minRemainingSeats)} chỗ)`,
@@ -639,6 +642,11 @@ export function StudentsPage({ user }: { user: User }) {
               <div>
                 <label htmlFor="enr-payer" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Người nộp tiền *</label>
                 <Input id="enr-payer" value={payerName} onChange={(e) => setPayerName(e.target.value)} />
+                {previewStudent?.payerSuggestion && !payerName && (
+                  <Button type="link" onClick={() => setPayerName(String(previewStudent.payerSuggestion))}>
+                    Dùng tên người liên hệ · {String(previewStudent.payerSuggestion)}
+                  </Button>
+                )}
               </div>
 
               <div className="hm-grid-2">
@@ -663,7 +671,8 @@ export function StudentsPage({ user }: { user: User }) {
                     min={0}
                     step={100000}
                     value={receivedAmount}
-                    onChange={(v) => setReceivedAmount(Number(v ?? 0))}
+                    placeholder="Nhập số tiền đã nhận"
+                    onChange={setReceivedAmount}
                   />
                 </div>
               </div>
@@ -687,26 +696,41 @@ export function StudentsPage({ user }: { user: User }) {
                 <Button
                   type="primary"
                   loading={confirmEnrollMutation.isPending}
+                  disabled={!canConfirm}
                   onClick={() => {
+                    if (!canConfirm || !previewClass || !previewStudent || receivedAmount === null) return;
+                    const payload = {
+                      studentId: selStudentId,
+                      classId: selClassId,
+                      payerName: payerName.trim(),
+                      receivedAmount,
+                      paymentMethod,
+                      bankReference: paymentMethod === 'BANK_TRANSFER' ? bankReference.trim().toUpperCase() : undefined,
+                    };
+                    const start = previewClass.startDate ? formatDateVi(String(previewClass.startDate)) : 'Chưa có lịch';
+                    const details = `${String(previewStudent.fullName)} · ${String(previewClass.name)} · Khai giảng ${start} · Người nộp ${payload.payerName} · Thực nhận ${formatVnd(receivedAmount)} (${paymentMethod === 'CASH' ? 'tiền mặt' : 'chuyển khoản'}).`;
                     setEnrollErr('');
                     confirmAction({
-                      title: 'Xác nhận ghi danh & thu học phí trọn khóa?',
-                      description: `Xác nhận ghi danh và lập phiếu thu ${formatVnd(receivedAmount)} (${paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'
-                        }) cho học viên đã chọn.`,
-                      confirmText: 'Xác nhận thu phí & ghi danh',
-                      onConfirm: () => confirmEnrollMutation.mutateAsync(),
+                      title: goesToPendingFunds ? 'Ghi nhận tiền chờ xử lý?' : 'Xác nhận ghi danh và thu học phí?',
+                      description: details + (goesToPendingFunds ? ' Khoản đã nhận sẽ vào Tiền chờ xử lý và học viên chưa được ghi danh.' : ''),
+                      confirmText: goesToPendingFunds ? 'Ghi nhận tiền chờ' : 'Xác nhận thu phí và ghi danh',
+                      onConfirm: () => confirmEnrollMutation.mutateAsync(payload),
                     });
                   }}
                 >
-                  Xác nhận Ghi danh & Thu phí
+                  {goesToPendingFunds ? 'Ghi nhận tiền chờ' : 'Xác nhận Ghi danh & Thu phí'}
                 </Button>
               </div>
             </div>
 
             <aside className="hm-context-panel">
               <strong style={{ fontSize: 15 }}>Kiểm tra 5 điều kiện giữ chỗ</strong>
-              {previewQuery.isPending ? (
+              {!selStudentId || !selClassId ? (
+                <p>Chọn học viên và lớp để xem học phí và kiểm tra chỗ học.</p>
+              ) : previewQuery.isPending ? (
                 <InlineSkeleton height={64} />
+              ) : previewQuery.isError ? (
+                <NoticeBanner tone="coral" onRetry={() => void previewQuery.refetch()}>Chưa kiểm tra được điều kiện ghi danh.</NoticeBanner>
               ) : (
                 previewChecks.map((ck) => (
                   <div key={ck.key} className="hm-check-item">
@@ -720,10 +744,9 @@ export function StudentsPage({ user }: { user: User }) {
                   </div>
                 ))
               )}
-              <div style={{ borderTop: '1px solid var(--border-frame)', paddingTop: 10, fontSize: 12, color: 'var(--ink-3)' }}>
-                Khóa chống thu trùng (Idempotency): <code>{idempotencyKey}</code>
-              </div>
-              {user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF' ? null : null}
+              {goesToPendingFunds && (
+                <NoticeBanner tone="peach">Khoản đã nhận sẽ vào Tiền chờ xử lý. Học viên chưa được ghi danh.</NoticeBanner>
+              )}
             </aside>
           </div>
         )}
@@ -938,6 +961,8 @@ export function BillingPage({ user }: { user: User }) {
 }
 
 export function PendingFundsPage() {
+  const [searchParams] = useSearchParams();
+  const receiptCode = searchParams.get('receipt');
   const qc = useQueryClient();
   const confirmAction = useConfirmAction();
   const toast = useToast();
@@ -946,6 +971,13 @@ export function PendingFundsPage() {
 
   const [allocTarget, setAllocTarget] = useState<Record<string, unknown> | null>(null);
   const [targetClassId, setTargetClassId] = useState('');
+  const [subjectFilter, setSubjectFilter] = useState('');
+  const [allocationError, setAllocationError] = useState('');
+  const waitlistQuery = useQuery({
+    queryKey: ['waitlist'],
+    queryFn: () => api.waitlistAndConsultations(),
+    enabled: Boolean(allocTarget),
+  });
   const [refundTarget, setRefundTarget] = useState<Record<string, unknown> | null>(null);
   const [refundReason, setRefundReason] = useState('');
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
@@ -955,6 +987,7 @@ export function PendingFundsPage() {
     onSuccess: (res) => {
       setFeedback({ tone: 'mint', text: res.message });
       setAllocTarget(null);
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
       void qc.invalidateQueries({ queryKey: ['pending-funds'] });
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: ['receipts'] });
@@ -964,7 +997,7 @@ export function PendingFundsPage() {
         description: res.message,
       });
     },
-    onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể phân bổ.' }),
+    onError: (err) => setAllocationError(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể phân bổ.'),
   });
 
   const refundMutation = useMutation({
@@ -983,14 +1016,25 @@ export function PendingFundsPage() {
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không thể gửi trình duyệt.' }),
   });
 
-  const funds = fundsQuery.data ?? [];
+  const funds = (fundsQuery.data ?? []).filter((fund) => !receiptCode || fund.receiptCode === receiptCode);
   const enrollingClasses = (classesQuery.data ?? []).filter((c) => c.status === 'ENROLLING' && Number(c.minRemainingSeats) > 0);
+  const preferredClassIds = new Set((waitlistQuery.data?.waitlist ?? [])
+    .filter((entry) => entry.studentId === allocTarget?.studentId && ['WAITING', 'CONTACTED'].includes(String(entry.status)))
+    .map((entry) => String(entry.classId)));
+  const subjects = new Map(enrollingClasses.map((item) => [String(item.subjectCode), String(item.subjectName)]));
+  const choices = enrollingClasses
+    .filter((item) => !subjectFilter || item.subjectCode === subjectFilter)
+    .sort((a, b) => Number(preferredClassIds.has(String(b.id))) - Number(preferredClassIds.has(String(a.id))));
+  const selectedClass = choices.find((item) => item.id === targetClassId);
+  const tuition = selectedClass ? Number(selectedClass.committedTuitionFee) : 0;
+  const balance = allocTarget ? Number(allocTarget.remainingBalance) : 0;
 
   return (
     <>
       <PageHeader
         title="Tiền chờ xử lý & Phân bổ / Hoàn trả"
         subtitle="Quản lý khoản tiền đã nhận khi lớp vừa hết chỗ cuối hoặc chuyển khoản lệch mức học phí, tránh tính trùng doanh thu."
+        actions={receiptCode && <Link className="hm-btn-link" to="/app/pending-funds">Xem tất cả khoản tiền</Link>}
       />
 
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
@@ -1041,7 +1085,9 @@ export function PendingFundsPage() {
                             className="hm-btn hm-btn-primary hm-btn-sm"
                             onClick={() => {
                               setAllocTarget(f);
-                              if (enrollingClasses[0]) setTargetClassId(String(enrollingClasses[0].id));
+                              setTargetClassId('');
+                              setSubjectFilter('');
+                              setAllocationError('');
                             }}
                           >
                             Phân bổ sang lớp
@@ -1076,6 +1122,13 @@ export function PendingFundsPage() {
               Học viên: <strong>{String(allocTarget.studentName)}</strong> · Số dư:{' '}
               <strong>{formatVnd(Number(allocTarget.remainingBalance))}</strong>
             </p>
+            <label htmlFor="pf-subject">Bộ môn</label>
+            <Select
+              id="pf-subject"
+              value={subjectFilter}
+              onChange={(value) => { setSubjectFilter(value); setTargetClassId(''); setAllocationError(''); }}
+              options={[{ value: '', label: 'Tất cả bộ môn' }, ...Array.from(subjects, ([value, label]) => ({ value, label }))]}
+            />
             <label htmlFor="pf-target-class" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
               Chọn lớp còn chỗ để phân bổ
             </label>
@@ -1083,27 +1136,35 @@ export function PendingFundsPage() {
               id="pf-target-class"
               style={{ width: '100%' }}
               value={targetClassId || undefined}
-              onChange={setTargetClassId}
-              options={enrollingClasses.map((c) => ({
+              placeholder="Chọn lớp đích"
+              onChange={(value) => { setTargetClassId(value); setAllocationError(''); }}
+              options={choices.map((c) => ({
                 value: String(c.id),
-                label: `${String(c.classCode)} · ${String(c.name)} (${formatVnd(Number(c.committedTuitionFee))} · còn ${Number(c.minRemainingSeats)} chỗ)`,
+                label: `${String(c.classCode)} · ${String(c.name)} (${formatVnd(Number(c.committedTuitionFee))} · còn ${Number(c.minRemainingSeats)} chỗ)${preferredClassIds.has(String(c.id)) ? ' · Trong danh sách chờ' : ''}`,
               }))}
             />
+            {selectedClass && (
+              <div className="hm-context-panel">
+                <div>Khai giảng {formatDateVi(String(selectedClass.startDate))} · Học phí {formatVnd(tuition)}</div>
+                <div>{balance >= tuition ? `Còn lại sau phân bổ ${formatVnd(balance - tuition)}` : 'Số dư chưa đủ học phí lớp này.'}</div>
+              </div>
+            )}
+            {allocationError && <NoticeBanner tone="coral">{allocationError}</NoticeBanner>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button onClick={() => setAllocTarget(null)}>Hủy</Button>
               <Button
                 type="primary"
                 loading={allocMutation.isPending}
-                onClick={() =>
+                disabled={!selectedClass || balance < tuition}
+                onClick={() => {
+                  if (!selectedClass || balance < tuition) return;
                   confirmAction({
                     title: 'Xác nhận phân bổ tiền chờ sang lớp?',
-                    description: `Chuyển khoản tiền chờ ${formatVnd(Number(allocTarget.remainingBalance))} của ${String(
-                      allocTarget.studentName,
-                    )} để hoàn tất ghi danh lớp đã chọn.`,
+                    description: `${String(allocTarget.studentName)} · ${String(selectedClass.name)} · Khai giảng ${formatDateVi(String(selectedClass.startDate))} · Phân bổ ${formatVnd(tuition)} · Số dư còn ${formatVnd(balance - tuition)}.`,
                     confirmText: 'Phân bổ & Ghi danh',
                     onConfirm: () => allocMutation.mutateAsync(),
-                  })
-                }
+                  });
+                }}
               >
                 Xác nhận phân bổ
               </Button>
