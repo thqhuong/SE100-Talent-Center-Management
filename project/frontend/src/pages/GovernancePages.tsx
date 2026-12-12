@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Input, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type User } from '../api';
 import { PlusIcon } from '../components/Icons';
 import { useToast } from '../components/ToastContext';
@@ -12,6 +12,7 @@ import {
   EmptyState,
   formatDateTimeVi,
   formatDateVi,
+  formatVnd,
   NoticeBanner,
   PageHeader,
   roleNames,
@@ -20,6 +21,46 @@ import {
   TableCardSkeleton,
   useConfirmAction,
 } from '../components/UiPrimitives';
+
+const snapshotLabels: Record<string, string> = {
+  studentName: 'Học viên', classCode: 'Mã lớp', sessionNumber: 'Buổi học',
+  enrolledCount: 'Đã ghi danh', minCapacity: 'Sĩ số tối thiểu', requiredMinCapacity: 'Ngưỡng theo quy định',
+  status: 'Trạng thái', note: 'Ghi chú', skillName: 'Kỹ năng', level: 'Mức đánh giá', comment: 'Nhận xét',
+  receiptCode: 'Số phiếu', remainingBalance: 'Số dư', refundAmount: 'Số tiền hoàn trả',
+  hoursBeforeSession: 'Báo trước (giờ)', requiredNoticeHours: 'Yêu cầu báo trước (giờ)',
+  appliedMakeupExpiryDays: 'Thời hạn học bù (ngày)', extensionDays: 'Số ngày gia hạn', expiresAt: 'Hạn học bù',
+};
+
+const snapshotStates: Record<string, string> = {
+  PREPARING: 'Chuẩn bị', ENROLLING: 'Đang tuyển sinh', ONGOING: 'Đang học',
+  PRESENT: 'Có mặt', ABSENT: 'Vắng', NOT_ASSESSED: 'Chưa đánh giá', PRACTICING: 'Đang luyện', ACHIEVED: 'Đạt',
+  PENDING: 'Chờ xử lý', REFUNDED: 'Đã hoàn trả', NO_MAKEUP_RIGHT: 'Chưa có quyền học bù',
+  PENDING_SLOT: 'Chờ xếp lịch', EXPIRED: 'Hết hạn',
+};
+
+function snapshotValue(key: string, value: unknown) {
+  if (value == null || value === '') return '—';
+  if (key === 'refundAmount' || key === 'remainingBalance') return formatVnd(Number(value));
+  if (key === 'expiresAt') return formatDateTimeVi(String(value));
+  if (key === 'status' || key === 'level') return snapshotStates[String(value)] ?? 'Chưa xác định';
+  return String(value);
+}
+
+function approvalEffect(kind: string, before: Record<string, unknown> | null, proposed: Record<string, unknown> | null) {
+  switch (kind) {
+    case 'POST_LOCK_ATTENDANCE_EDIT':
+      return before?.status === 'ABSENT' && proposed?.status === 'PRESENT'
+        ? 'Cập nhật thành Có mặt và thu hồi quyền học bù còn hiệu lực của buổi này nếu có.'
+        : 'Cập nhật điểm danh đã chốt.';
+    case 'POST_LOCK_ASSESSMENT_EDIT': return 'Cập nhật mức đánh giá hoặc nhận xét và ghi lịch sử.';
+    case 'UNDER_MIN_CAPACITY_CLASS':
+      return proposed?.status === 'ONGOING' ? 'Chuyển lớp sang Đang học.' : 'Cho phép lớp bắt đầu tuyển sinh với sĩ số tối thiểu đã đề nghị.';
+    case 'PENDING_FUND_REFUND': return 'Ghi nhận hoàn trả trong sổ, đưa số dư về 0 và đóng việc đối soát.';
+    case 'LATE_LEAVE_MAKEUP_EXCEPTION': return 'Cấp quyền học bù cho buổi đã báo nghỉ muộn.';
+    case 'MAKEUP_EXPIRY_EXTENSION': return 'Gia hạn quyền học bù theo số ngày đã đề nghị.';
+    default: return '';
+  }
+}
 
 function parseSnap(raw: unknown): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'string') return null;
@@ -35,6 +76,7 @@ export function ApprovalsPage({ user }: { user: User }) {
   const confirmAction = useConfirmAction();
   const toast = useToast();
   const isManager = user.role === 'MANAGER';
+  const [searchParams, setSearchParams] = useSearchParams();
   const approvalsQuery = useQuery({ queryKey: ['approvals'], queryFn: () => api.approvals() });
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ tone: 'mint' | 'coral'; text: string } | null>(null);
@@ -47,6 +89,11 @@ export function ApprovalsPage({ user }: { user: User }) {
       void qc.invalidateQueries({ queryKey: ['approvals'] });
       void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       void qc.invalidateQueries({ queryKey: ['pending-funds'] });
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
+      void qc.invalidateQueries({ queryKey: ['receipts'] });
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['class-detail'] });
+      void qc.invalidateQueries({ queryKey: ['master-calendar'] });
       void qc.invalidateQueries({ queryKey: ['makeup-rights'] });
       toast({
         message: 'Đã lưu quyết định phê duyệt.',
@@ -56,17 +103,32 @@ export function ApprovalsPage({ user }: { user: User }) {
     onError: (err) => setFeedback({ tone: 'coral', text: err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không xử lý được yêu cầu.' }),
   });
 
-  const list = approvalsQuery.data ?? [];
+  const approvals = approvalsQuery.data ?? [];
+  const requested = approvals.find((item) => item.id === searchParams.get('approvalId'));
+  const showHistory = requested ? requested.status !== 'PENDING' : searchParams.get('approval') === 'history';
+  const list = approvals.filter((item) => (item.status !== 'PENDING') === showHistory);
+  if (requested) list.sort((left, right) => Number(right.id === requested.id) - Number(left.id === requested.id));
 
   return (
     <>
       <PageHeader
-        title="Trung tâm Phê duyệt ngoại lệ & Sửa sau chốt"
-        subtitle="Đối chiếu dữ liệu Trước / Sau và tự động áp dụng hệ quả vào hệ thống (thu hồi quyền bù, hoàn tiền chờ, mở lớp)."
+        title="Phê duyệt"
+        subtitle="Xem lý do và hệ quả trước khi quyết định."
       />
 
       {feedback && <NoticeBanner tone={feedback.tone}>{feedback.text}</NoticeBanner>}
 
+      <SegmentedFilter
+        ariaLabel="Trạng thái yêu cầu phê duyệt"
+        value={showHistory ? 'history' : 'pending'}
+        options={[{ value: 'pending', label: 'Chờ duyệt' }, { value: 'history', label: 'Lịch sử' }]}
+        onChange={(value) => {
+          const next = new URLSearchParams(searchParams);
+          next.delete('approvalId');
+          next.set('approval', value);
+          setSearchParams(next);
+        }}
+      />
       <div style={{ display: 'grid', gap: 16 }}>
         {approvalsQuery.isPending ? (
           <CardGridSkeleton count={3} />
@@ -83,6 +145,11 @@ export function ApprovalsPage({ user }: { user: User }) {
             const before = parseSnap(a.beforeSnapshot);
             const proposed = parseSnap(a.proposedSnapshot);
             const st = String(a.status);
+            const kind = String(a.approvalType);
+            const title = kind === 'UNDER_MIN_CAPACITY_CLASS'
+              ? (proposed?.status === 'ONGOING' ? 'Đề nghị khai giảng sớm' : 'Đề nghị đặt sĩ số tối thiểu dưới ngưỡng')
+              : approvalTypeLabel(kind);
+            const effect = approvalEffect(kind, before, proposed);
             return (
               <section key={String(a.id)} className="hm-card" style={{ display: 'grid', gap: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -91,7 +158,7 @@ export function ApprovalsPage({ user }: { user: User }) {
                       <StatusPill tone={st === 'PENDING' ? 'peach' : st === 'APPROVED' ? 'mint' : 'coral'}>
                         {st === 'PENDING' ? 'Chờ duyệt' : st === 'APPROVED' ? 'Đã duyệt' : 'Từ chối'}
                       </StatusPill>
-                      <strong>{approvalTypeLabel(String(a.approvalType))}</strong>
+                      <strong>{title}</strong>
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 4 }}>
                       Người đề nghị: {String(a.requestedByName)} · {formatDateTimeVi(String(a.createdAt))}
@@ -109,23 +176,20 @@ export function ApprovalsPage({ user }: { user: User }) {
                       <strong style={{ display: 'block', marginBottom: 6, color: 'var(--ink-label)' }}>TRƯỚC KHI SỬA</strong>
                       {before &&
                         Object.entries(before).map(([k, v]) => (
-                          <div key={k}>
-                            {k}: <strong>{String(v ?? '—')}</strong>
-                          </div>
+                          snapshotLabels[k] ? <div key={k}>{snapshotLabels[k]} · <strong>{snapshotValue(k, v)}</strong></div> : null
                         ))}
                     </div>
                     <div className="hm-diff-box proposed">
                       <strong style={{ display: 'block', marginBottom: 6, color: 'var(--brand-soft-fg)' }}>ĐỀ NGHỊ THAY ĐỔI</strong>
                       {proposed &&
                         Object.entries(proposed).map(([k, v]) => (
-                          <div key={k}>
-                            {k}: <strong>{String(v ?? '—')}</strong>
-                          </div>
+                          snapshotLabels[k] ? <div key={k}>{snapshotLabels[k]} · <strong>{snapshotValue(k, v)}</strong></div> : null
                         ))}
                     </div>
                   </div>
                 )}
 
+                {st === 'PENDING' && effect && <NoticeBanner tone="brand">{effect}</NoticeBanner>}
                 {st === 'PENDING' && isManager ? (
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                     <Input
@@ -141,7 +205,7 @@ export function ApprovalsPage({ user }: { user: User }) {
                       onClick={() =>
                         confirmAction({
                           title: 'Từ chối yêu cầu phê duyệt?',
-                          description: `Yêu cầu "${approvalTypeLabel(String(a.approvalType))}" từ ${String(a.requestedByName)} sẽ bị từ chối và không áp dụng thay đổi.`,
+                          description: `Yêu cầu "${title}" từ ${String(a.requestedByName)} sẽ bị từ chối và không áp dụng thay đổi.`,
                           confirmText: 'Từ chối yêu cầu',
                           danger: true,
                           onConfirm: () => decideMut.mutateAsync({ id: String(a.id), decision: 'REJECTED' }),
@@ -156,7 +220,7 @@ export function ApprovalsPage({ user }: { user: User }) {
                       onClick={() =>
                         confirmAction({
                           title: 'Phê duyệt & áp dụng thay đổi?',
-                          description: `Hệ thống sẽ duyệt yêu cầu "${approvalTypeLabel(String(a.approvalType))}" của ${String(a.requestedByName)} và cập nhật dữ liệu liên quan ngay lập tức.`,
+                          description: effect || `Áp dụng yêu cầu "${title}" của ${String(a.requestedByName)}.`,
                           confirmText: 'Phê duyệt & Áp dụng',
                           onConfirm: () => decideMut.mutateAsync({ id: String(a.id), decision: 'APPROVED' }),
                         })
@@ -293,6 +357,11 @@ export function TasksPage() {
                     <td data-label="Đầu việc">
                       <strong>{String(t.title)}</strong>
                       <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{String(t.description)}</div>
+                      {t.taskType === 'PENDING_FUND_FOLLOWUP' && (
+                        <Link className="hm-btn-link" to={`/app/pending-funds?receipt=${encodeURIComponent(String(t.referenceCode))}`}>
+                          Mở khoản tiền · {String(t.referenceCode)}
+                        </Link>
+                      )}
                     </td>
                     <td data-label="Học viên / SĐT">
                       <div>{String(t.studentName ?? 'Hệ thống')}</div>

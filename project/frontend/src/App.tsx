@@ -223,7 +223,7 @@ export default function App() {
       />
       <Route
         path="/app/students"
-        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF']}><StudentsPage user={user} /></RoleGate>)}
+        element={protectedShell(user && <RoleGate user={user} allowed={['MANAGER', 'ACADEMIC_STAFF']}><StudentsPage /></RoleGate>)}
       />
       <Route
         path="/app/makeup"

@@ -460,4 +460,55 @@ const [resA, resB] = await Promise.all([
 ]);
 assert.notEqual(resA.json.receipt.receiptCode, resB.json.receipt.receiptCode, 'Concurrent receipts must have distinct codes');
 
+console.log('Checking concurrent fund allocation and refund approval...');
+const fundsBefore = (await api('/pending-funds', { cookie: staff.cookie })).json.pendingFunds;
+const refundFund = fundsBefore.find((fund) => fund.receiptCode === 'PT-2026-901');
+const refundApproval = (await api('/approvals', { cookie: manager.cookie })).json.approvals.find(
+  (approval) => approval.referenceId === refundFund.id && approval.approvalType === 'PENDING_FUND_REFUND',
+);
+const futureStart = new Date(Date.now() + 48 * 86_400_000);
+futureStart.setUTCHours(11, 0, 0, 0);
+const refundTargetClass = (await api('/classes', {
+  method: 'POST',
+  cookie: staff.cookie,
+  body: {
+    programId: gt05.programId,
+    classCode: 'QA-FUND-RACE',
+    name: 'Lớp kiểm thử tiền chờ',
+    roomId: gt05.primaryRoom.id,
+    teacherId: gt05.primaryTeacher.id,
+    firstSessionStart: futureStart.toISOString(),
+    sessionsToGenerate: 1,
+    committedTuitionFee: refundFund.remainingBalance,
+  },
+  expected: [201],
+})).json.courseClass;
+const outcomes = await Promise.all([
+  api(`/pending-funds/${refundFund.id}/allocate`, {
+    method: 'POST',
+    cookie: staff.cookie,
+    body: { classId: refundTargetClass.id },
+    expected: [201, 400, 409],
+  }),
+  api(`/approvals/${refundApproval.id}/decision`, {
+    method: 'POST',
+    cookie: manager.cookie,
+    body: { decision: 'APPROVED' },
+    expected: [201, 409],
+  }),
+]);
+assert.equal(outcomes.filter((outcome) => outcome.status === 201).length, 1);
+const settledFund = (await api('/pending-funds', { cookie: staff.cookie })).json.pendingFunds.find(
+  (fund) => fund.id === refundFund.id,
+);
+assert.equal(settledFund.status, outcomes[0].status === 201 ? 'ALLOCATED' : 'REFUNDED');
+assert.equal(settledFund.remainingBalance, 0);
+const followup = (await api('/tasks', { cookie: staff.cookie })).json.tasks.find(
+  (task) => task.referenceCode === refundFund.receiptCode && task.taskType === 'PENDING_FUND_FOLLOWUP',
+);
+assert.equal(followup.status, 'RESOLVED');
+assert.equal((await api('/receipts', { cookie: staff.cookie })).json.receipts.filter(
+  (receipt) => receipt.receiptCode === refundFund.receiptCode,
+).length, 1);
+
 console.log('ALL FULL-PRODUCT E2E CHECKS PASSED!');

@@ -473,7 +473,11 @@ export const api = {
     return request(`/consultations/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
   },
   previewEnrollment(studentId: string, classId: string) {
-    return request<Record<string, unknown>>(
+    return request<{
+      student: { id: string; studentCode: string; fullName: string; payerSuggestion: string };
+      courseClass: { id: string; name: string; startDate: string | null; committedTuitionFee: number };
+      checks: { key: string; label: string; passed: boolean; detail: string }[];
+    }>(
       `/enrollments/preview?studentId=${encodeURIComponent(studentId)}&classId=${encodeURIComponent(classId)}`,
     );
   },

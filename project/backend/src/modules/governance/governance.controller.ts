@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Get,
   Inject,
@@ -11,10 +12,11 @@ import {
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { requireJsonMutation, requireRoles, writeAudit } from '../../auth/auth.helpers';
+import { requireJsonMutation, requireRoles, toNum, writeAudit } from '../../auth/auth.helpers';
 import { AuthService } from '../../auth/auth.service';
 import { encodePassword } from '../../auth/password';
 import { DatabaseService } from '../../database.service';
+import { lockPendingFund, resolvePendingFundTasks } from '../enrollment-billing/pending-fund-workflow';
 
 @Controller()
 export class GovernanceController {
@@ -172,6 +174,7 @@ export class GovernanceController {
     if (!decision) throw new BadRequestException('Cần chọn Phê duyệt (APPROVED) hoặc Từ chối (REJECTED).');
 
     const result = await this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'approval:' + id}))`;
       const approval = await tx.approvalRequest.findUnique({ where: { id } });
       if (!approval) throw new NotFoundException('Không tìm thấy yêu cầu phê duyệt.');
       if (approval.status !== 'PENDING') {
@@ -180,6 +183,9 @@ export class GovernanceController {
 
       let effectSummary = '';
       if (decision === 'APPROVED') {
+        const targetKey = `approval-target:${approval.approvalType}:${approval.referenceId}`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${targetKey}))`;
+        const before = approval.beforeSnapshot ? (JSON.parse(approval.beforeSnapshot) as Record<string, unknown>) : {};
         const proposed = approval.proposedSnapshot ? (JSON.parse(approval.proposedSnapshot) as Record<string, unknown>) : {};
 
         if (approval.approvalType === 'POST_LOCK_ATTENDANCE_EDIT') {
@@ -187,86 +193,102 @@ export class GovernanceController {
             where: { id: approval.referenceId },
             include: { student: true },
           });
-          if (att) {
-            const nextStatus = proposed.status === 'PRESENT' ? 'PRESENT' : 'ABSENT';
-            await tx.attendance.update({
-              where: { id: att.id },
-              data: {
-                status: nextStatus,
-                note: typeof proposed.note === 'string' ? proposed.note : att.note,
+          if (!att || (before.status !== undefined && before.status !== att.status) ||
+              (before.note !== undefined && before.note !== att.note)) {
+            throw new ConflictException('Điểm danh đã thay đổi. Hãy kiểm tra lại đề nghị.');
+          }
+          const nextStatus = proposed.status === 'PRESENT' ? 'PRESENT' : 'ABSENT';
+          await tx.attendance.update({
+            where: { id: att.id },
+            data: {
+              status: nextStatus,
+              note: typeof proposed.note === 'string' ? proposed.note : att.note,
+            },
+          });
+          // Revoke unused makeup right when ABSENT -> PRESENT!
+          if (att.status === 'ABSENT' && nextStatus === 'PRESENT') {
+            const mr = await tx.makeupRight.findUnique({
+              where: {
+                enrollmentId_originalSessionId: {
+                  enrollmentId: att.enrollmentId,
+                  originalSessionId: att.sessionId,
+                },
               },
             });
-            // Revoke unused makeup right when ABSENT -> PRESENT!
-            if (att.status === 'ABSENT' && nextStatus === 'PRESENT') {
-              const mr = await tx.makeupRight.findUnique({
-                where: {
-                  enrollmentId_originalSessionId: {
-                    enrollmentId: att.enrollmentId,
-                    originalSessionId: att.sessionId,
-                  },
+            if (mr && (mr.status === 'PENDING_SLOT' || mr.status === 'SCHEDULED')) {
+              await tx.makeupBooking.updateMany({
+                where: { makeupRightId: mr.id, status: 'CONFIRMED' },
+                data: { status: 'RELEASED' },
+              });
+              await tx.makeupRight.update({
+                where: { id: mr.id },
+                data: {
+                  status: 'REVOKED',
+                  revocationOrExtensionReason: `Thu hồi tự động do Quản lý duyệt sửa điểm danh từ Vắng sang Có mặt (${reviewerNote || 'đã kiểm tra lại'}).`,
                 },
               });
-              if (mr && (mr.status === 'PENDING_SLOT' || mr.status === 'SCHEDULED')) {
-                await tx.makeupBooking.updateMany({
-                  where: { makeupRightId: mr.id, status: 'CONFIRMED' },
-                  data: { status: 'RELEASED' },
-                });
-                await tx.makeupRight.update({
-                  where: { id: mr.id },
-                  data: {
-                    status: 'REVOKED',
-                    revocationOrExtensionReason: `Thu hồi tự động do Quản lý duyệt sửa điểm danh từ Vắng sang Có mặt (${reviewerNote || 'đã kiểm tra lại'}).`,
-                  },
-                });
-                effectSummary = `Đã cập nhật điểm danh ${att.student.fullName} sang Có mặt và thu hồi quyền học bù chưa dùng.`;
-              } else {
-                effectSummary = `Đã cập nhật điểm danh ${att.student.fullName} sang Có mặt.`;
-              }
+              effectSummary = `Đã cập nhật điểm danh ${att.student.fullName} sang Có mặt và thu hồi quyền học bù chưa dùng.`;
+            } else {
+              effectSummary = `Đã cập nhật điểm danh ${att.student.fullName} sang Có mặt.`;
             }
           }
         } else if (approval.approvalType === 'POST_LOCK_ASSESSMENT_EDIT') {
           const sa = await tx.skillAssessment.findUnique({ where: { id: approval.referenceId } });
-          if (sa) {
-            await tx.skillAssessment.update({
-              where: { id: sa.id },
-              data: {
-                level: (typeof proposed.level === 'string' ? proposed.level : sa.level) as 'NOT_ASSESSED' | 'PRACTICING' | 'ACHIEVED',
-                comment: typeof proposed.comment === 'string' ? proposed.comment : sa.comment,
-                assessedAt: new Date(),
-              },
-            });
-            effectSummary = 'Đã cập nhật đánh giá kỹ năng sau chốt và lưu lịch sử.';
+          if (!sa || (before.level !== undefined && before.level !== sa.level) ||
+              (before.comment !== undefined && before.comment !== sa.comment)) {
+            throw new ConflictException('Đánh giá kỹ năng đã thay đổi. Hãy kiểm tra lại đề nghị.');
           }
-        } else if (approval.approvalType === 'PENDING_FUND_REFUND') {
-          const pf = await tx.pendingFund.findUnique({ where: { id: approval.referenceId } });
-          if (pf) {
-            await tx.pendingFund.update({
-              where: { id: pf.id },
-              data: { status: 'REFUNDED', remainingBalance: 0, approvedByManagerId: actor.staffId! },
-            });
-            effectSummary = 'Đã duyệt hoàn trả khoản tiền chờ xử lý.';
-          }
-        } else if (approval.approvalType === 'UNDER_MIN_CAPACITY_CLASS') {
-          await tx.courseClass.updateMany({
-            where: { id: approval.referenceId },
-            data: { status: proposed.status === 'ONGOING' ? 'ONGOING' : 'ENROLLING' },
+          await tx.skillAssessment.update({
+            where: { id: sa.id },
+            data: {
+              level: (typeof proposed.level === 'string' ? proposed.level : sa.level) as 'NOT_ASSESSED' | 'PRACTICING' | 'ACHIEVED',
+              comment: typeof proposed.comment === 'string' ? proposed.comment : sa.comment,
+              assessedAt: new Date(),
+            },
           });
-          effectSummary = 'Đã duyệt mở lớp ngoại lệ.';
+          effectSummary = 'Đã cập nhật đánh giá kỹ năng sau chốt và lưu lịch sử.';
+        } else if (approval.approvalType === 'PENDING_FUND_REFUND') {
+          await lockPendingFund(tx, approval.referenceId);
+          const pf = await tx.pendingFund.findUnique({
+            where: { id: approval.referenceId },
+            include: { receipt: { select: { receiptCode: true } } },
+          });
+          if (!pf || pf.status !== 'PENDING' || toNum(pf.remainingBalance) !== Number(proposed.refundAmount)) {
+            throw new ConflictException('Khoản tiền hoặc số dư đã thay đổi. Hãy từ chối yêu cầu này và kiểm tra lại khoản tiền.');
+          }
+          await tx.pendingFund.update({
+            where: { id: pf.id },
+            data: { status: 'REFUNDED', remainingBalance: 0, approvedByManagerId: actor.staffId! },
+          });
+          effectSummary = 'Đã ghi nhận hoàn trả khoản tiền chờ xử lý.';
+          await resolvePendingFundTasks(tx, pf.receipt.receiptCode, pf.studentId, effectSummary);
+        } else if (approval.approvalType === 'UNDER_MIN_CAPACITY_CLASS') {
+          const isEarlyStart = proposed.status === 'ONGOING';
+          const updatedClass = await tx.courseClass.updateMany({
+            where: { id: approval.referenceId, status: isEarlyStart ? 'ENROLLING' : 'PREPARING' },
+            data: { status: isEarlyStart ? 'ONGOING' : 'ENROLLING' },
+          });
+          if (!updatedClass.count) {
+            throw new ConflictException('Trạng thái lớp đã thay đổi. Hãy kiểm tra lại đề nghị.');
+          }
+          effectSummary = isEarlyStart ? 'Đã duyệt khai giảng sớm.' : 'Đã duyệt cho lớp bắt đầu tuyển sinh.';
         } else if (approval.approvalType === 'MAKEUP_EXPIRY_EXTENSION') {
           const mr = await tx.makeupRight.findUnique({ where: { id: approval.referenceId } });
-          if (mr) {
-            const days = Math.max(1, Math.min(30, Number(proposed.extensionDays ?? 7) || 7));
-            const nextExpiry = new Date(Math.max(mr.expiresAt.getTime(), Date.now()) + days * 24 * 3600_000);
-            await tx.makeupRight.update({
-              where: { id: mr.id },
-              data: {
-                expiresAt: nextExpiry,
-                ...(mr.status === 'EXPIRED' ? { status: 'PENDING_SLOT' } : {}),
-                revocationOrExtensionReason: reviewerNote || `Quản lý duyệt gia hạn thêm ${days} ngày.`,
-              },
-            });
-            effectSummary = `Đã gia hạn quyền học bù thêm ${days} ngày.`;
+          if (!mr || (mr.status !== 'PENDING_SLOT' && mr.status !== 'EXPIRED') ||
+              (before.expiresAt && before.expiresAt !== mr.expiresAt.toISOString())) {
+            throw new ConflictException('Quyền học bù hoặc hạn sử dụng đã thay đổi. Hãy kiểm tra lại đề nghị.');
           }
+          const days = Math.max(1, Math.min(30, Number(proposed.extensionDays ?? 7) || 7));
+          const nextExpiry = new Date(Math.max(mr.expiresAt.getTime(), Date.now()) + days * 24 * 3600_000);
+          await tx.makeupRight.update({
+            where: { id: mr.id },
+            data: {
+              expiresAt: nextExpiry,
+              ...(mr.status === 'EXPIRED' ? { status: 'PENDING_SLOT' } : {}),
+              revocationOrExtensionReason: reviewerNote || `Quản lý duyệt gia hạn thêm ${days} ngày.`,
+            },
+          });
+          effectSummary = `Đã gia hạn quyền học bù thêm ${days} ngày.`;
         } else if (approval.approvalType === 'LATE_LEAVE_MAKEUP_EXCEPTION') {
           const leave = await tx.leaveRequest.findUnique({
             where: { id: approval.referenceId },
@@ -276,23 +298,22 @@ export class GovernanceController {
               makeupRight: true,
             },
           });
-          if (leave) {
-            if (!leave.makeupRight) {
-              const baseTime = Math.max(leave.originalSession.endTime.getTime(), Date.now());
-              const expiresAt = new Date(baseTime + leave.enrollment.appliedMakeupExpiryDays * 24 * 3600_000);
-              await tx.makeupRight.create({
-                data: {
-                  enrollmentId: leave.enrollmentId,
-                  originalSessionId: leave.originalSessionId,
-                  leaveRequestId: leave.id,
-                  expiresAt,
-                  status: 'PENDING_SLOT',
-                  revocationOrExtensionReason: `Cấp ngoại lệ báo nghỉ muộn theo phê duyệt của Quản lý (${reviewerNote || 'ngoại lệ hợp lệ'}).`,
-                },
-              });
-            }
-            effectSummary = `Đã duyệt ngoại lệ báo nghỉ muộn và cấp quyền học bù cho ${leave.enrollment.student.fullName}.`;
+          if (!leave || leave.makeupRight) {
+            throw new ConflictException('Đơn báo nghỉ đã thay đổi hoặc đã có quyền học bù.');
           }
+          const baseTime = Math.max(leave.originalSession.endTime.getTime(), Date.now());
+          const expiresAt = new Date(baseTime + leave.enrollment.appliedMakeupExpiryDays * 24 * 3600_000);
+          await tx.makeupRight.create({
+            data: {
+              enrollmentId: leave.enrollmentId,
+              originalSessionId: leave.originalSessionId,
+              leaveRequestId: leave.id,
+              expiresAt,
+              status: 'PENDING_SLOT',
+              revocationOrExtensionReason: `Cấp ngoại lệ báo nghỉ muộn theo phê duyệt của Quản lý (${reviewerNote || 'ngoại lệ hợp lệ'}).`,
+            },
+          });
+          effectSummary = `Đã duyệt ngoại lệ báo nghỉ muộn và cấp quyền học bù cho ${leave.enrollment.student.fullName}.`;
         }
       }
 
