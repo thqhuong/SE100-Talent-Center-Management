@@ -2825,6 +2825,15 @@ textarea {
   color: var(--brand-soft-fg);
 }
 
+@media (min-width: 901px) {
+  .hm-unified-navigation .hm-floating-dock {
+    display: none;
+  }
+  .hm-shell.hm-unified-navigation .hm-content {
+    padding-bottom: 28px;
+  }
+}
+
 @media (max-width: 900px) {
   .hm-shell.rail-mode,
   .hm-shell.sidebar-pinned {
@@ -2835,7 +2844,10 @@ textarea {
   }
   .hm-floating-dock {
     max-width: calc(100vw - 24px);
-    bottom: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .hm-shell.hm-unified-navigation .hm-content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   }
 }
 

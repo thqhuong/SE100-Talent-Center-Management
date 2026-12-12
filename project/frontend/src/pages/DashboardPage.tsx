@@ -47,6 +47,12 @@ export default function DashboardPage({ user }: { user: User }) {
   });
 
   const data = summaryQuery.data;
+  const isManager = user.role === 'MANAGER';
+  const tasksQuery = useQuery({ queryKey: ['tasks'], queryFn: () => api.tasks(), enabled: isManager });
+  const urgentTasks = (tasksQuery.data ?? [])
+    .filter((task) => task.status === 'OPEN' || task.status === 'IN_PROGRESS')
+    .sort((a, b) => String(a.dueAt ?? '9999').localeCompare(String(b.dueAt ?? '9999')))
+    .slice(0, 3);
 
   const filteredTodaySessions = useMemo(() => {
     const list = data?.todaySessions ?? [];
@@ -267,11 +273,6 @@ export default function DashboardPage({ user }: { user: User }) {
   const collectedMillions = data.kpis.totalTuitionCollected
     ? (data.kpis.totalTuitionCollected / 1_000_000).toFixed(1).replace('.', ',')
     : '0';
-  const targetPct =
-    data.kpis.totalTuitionCollected && data.kpis.monthlyTuitionTarget
-      ? Math.round((data.kpis.totalTuitionCollected / data.kpis.monthlyTuitionTarget) * 100)
-      : 0;
-
   const sessionsList = filteredTodaySessions;
   const rooms = data.roomsStatus ?? [];
   const teachingCount = rooms.filter((r) => r.state === 'TEACHING').length;
@@ -304,8 +305,39 @@ export default function DashboardPage({ user }: { user: User }) {
         }
       />
 
-      {/* Tier 2: 4 Vibrant Solid KPI Cards */}
-      <div className="hm-kpi-grid">
+      {isManager && (
+        <section className="hm-card hm-card-tinted tone-peach">
+          <div className="hm-card-head">
+            <div>
+              <h2>Cần xử lý</h2>
+              <p>{data.actionQueue?.openTasksCount ?? 0} đầu việc đang mở</p>
+            </div>
+            <Link className="hm-btn-link" to="/app/tasks">Xem tất cả <ArrowRightIcon size={14} /></Link>
+          </div>
+          <div className="hm-action-list">
+            {(data.actionQueue?.pendingApprovalsCount ?? 0) > 0 && (
+              <Link className="hm-btn-link" to="/app/tasks?tab=approvals">
+                {data.actionQueue?.pendingApprovalsCount} yêu cầu chờ duyệt <ArrowRightIcon size={14} />
+              </Link>
+            )}
+            {(data.actionQueue?.pendingFundsCount ?? 0) > 0 && (
+              <Link className="hm-btn-link" to="/app/pending-funds">
+                {data.actionQueue?.pendingFundsCount} khoản tiền chờ · {formatVnd(data.actionQueue?.pendingFundTotal ?? 0)}
+              </Link>
+            )}
+            {tasksQuery.isError && (
+              <NoticeBanner tone="coral" onRetry={() => void tasksQuery.refetch()}>Chưa tải được đầu việc.</NoticeBanner>
+            )}
+            {urgentTasks.map((task) => (
+              <Link className="hm-btn-link" key={String(task.id)} to={`/app/tasks?taskId=${encodeURIComponent(String(task.id))}`}>
+                {String(task.title)}{task.dueAt ? ` · Hạn ${formatDateVi(String(task.dueAt))}` : ''}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className={isManager ? 'hm-kpi-grid-3' : 'hm-kpi-grid'}>
         <KpiCard
           variant="solid"
           solidTone="brand"
@@ -331,7 +363,7 @@ export default function DashboardPage({ user }: { user: User }) {
             label="Học phí đã ghi danh"
             value={collectedMillions}
             unit="triệu ₫"
-            hint={`Đạt ${targetPct}% mục tiêu đối soát`}
+            hint="Tổng lũy kế"
             icon={<ReceiptIcon size={18} />}
           />
         ) : (
@@ -345,6 +377,7 @@ export default function DashboardPage({ user }: { user: User }) {
             icon={<CalendarIcon size={18} />}
           />
         )}
+        {!isManager && (
         <KpiCard
           variant="solid"
           solidTone="indigo"
@@ -354,17 +387,18 @@ export default function DashboardPage({ user }: { user: User }) {
           hint={`${data.kpis.pendingApprovalsCount ?? 0} yêu cầu cần duyệt`}
           icon={<AlertCircleIcon size={18} />}
         />
+        )}
       </div>
 
       {/* Tier 3: 65/35 Asymmetric Split — Today's Schedule + Action Queue */}
-      <div className="hm-split-main">
+      <div className={isManager ? undefined : 'hm-split-main'}>
         <section className="hm-card hm-card-col hm-card-tinted tone-brand">
           <div className="hm-card-head">
             <div>
               <h2>Lịch dạy hôm nay</h2>
               <p>{data.dateLabel}</p>
             </div>
-            <SegmentedFilter
+            {Boolean(data.todaySessions?.length) && <SegmentedFilter
               ariaLabel="Lọc lịch dạy hôm nay"
               value={scheduleFilter}
               options={[
@@ -375,14 +409,11 @@ export default function DashboardPage({ user }: { user: User }) {
                 },
               ]}
               onChange={setScheduleFilter}
-            />
+            />}
           </div>
 
           {sessionsList.length === 0 ? (
-            <EmptyState
-              title="Không còn buổi học nào trong bộ lọc này"
-              description="Chuyển sang 'Cả ngày' hoặc xem lịch tuần đầy đủ để kiểm tra các ca tiếp theo."
-            />
+            <p>{data.todaySessions?.length ? 'Không còn buổi học nào sắp diễn ra.' : 'Hôm nay không có buổi học.'}</p>
           ) : (
             <>
               <div className="hm-session-table-head">
@@ -455,14 +486,14 @@ export default function DashboardPage({ user }: { user: User }) {
 
           <div className="hm-card-foot hm-mt-auto">
             <span />
-            <Link to="/app/schedule" className="hm-btn-link">
-              Xem toàn bộ lịch học
+            <Link to={isFinancialVisible ? '/app/master-calendar' : '/app/schedule'} className="hm-btn-link">
+              Xem lịch tuần
               <ArrowRightIcon />
             </Link>
           </div>
         </section>
 
-        <section className="hm-card hm-card-col hm-card-tinted tone-peach">
+        {!isManager && <section className="hm-card hm-card-col hm-card-tinted tone-peach">
           <div className="hm-card-head">
             <div>
               <h2>Cần bạn xử lý</h2>
@@ -483,12 +514,10 @@ export default function DashboardPage({ user }: { user: User }) {
                     : `${data.actionQueue?.pendingApprovalsCount ?? 0} yêu cầu chờ duyệt`}
                 </strong>
                 <p>
-                  {user.role === 'MANAGER'
-                    ? 'Sửa điểm danh/nhận xét sau chốt, mở lớp, hoàn trả'
-                    : 'Đề xuất chỉnh sửa sau chốt & theo dõi trạng thái'}
+                  {'Đề xuất chỉnh sửa sau chốt & theo dõi trạng thái'}
                 </p>
                 <Link to="/app/approvals" className="hm-btn-link hm-link-mt">
-                  {user.role === 'MANAGER' ? 'Duyệt ngay' : 'Xem yêu cầu'} <ArrowRightIcon size={13} />
+                  Xem yêu cầu <ArrowRightIcon size={13} />
                 </Link>
               </div>
             </div>
@@ -551,7 +580,7 @@ export default function DashboardPage({ user }: { user: User }) {
               Làm mới
             </button>
           </div>
-        </section>
+        </section>}
       </div>
 
       {/* Tier 4: Live Room Capacity Strip */}

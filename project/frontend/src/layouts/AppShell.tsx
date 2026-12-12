@@ -95,9 +95,9 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Học vụ',
     items: [
-      { to: '/app/master-calendar', label: 'Lịch tổng', mobileLabel: 'Lịch tổng', icon: <CalendarGridIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'] },
+      { to: '/app/master-calendar', label: 'Lịch trung tâm', mobileLabel: 'Lịch', icon: <CalendarGridIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'] },
       { to: '/app/classes', label: 'Lớp học', mobileLabel: 'Lớp học', icon: <BookIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'] },
-      { to: '/app/schedule', label: 'Lịch học', mobileLabel: 'Lịch học', icon: <CalendarIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'] },
+      { to: '/app/schedule', label: 'Lịch học', mobileLabel: 'Lịch học', icon: <CalendarIcon />, roles: ['TEACHER'] },
       { to: '/app/attendance', label: 'Điểm danh buổi học', mobileLabel: 'Điểm danh', icon: <CheckSquareIcon />, roles: ['MANAGER', 'TEACHER'] },
       { to: '/app/progress', label: 'Hồ sơ tiến bộ', mobileLabel: 'Tiến bộ', icon: <MusicNoteIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'] },
       { to: '/app/students', label: 'Học viên & Ghi danh', mobileLabel: 'Học viên', icon: <UsersIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF'] },
@@ -121,8 +121,8 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Hệ thống',
     items: [
-      { to: '/app/tasks', label: 'Bảng việc cần xử lý', mobileLabel: 'Bảng việc', icon: <BellIcon size={18} />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'], badgeKey: 'tasks' },
-      { to: '/app/approvals', label: 'Phê duyệt', mobileLabel: 'Phê duyệt', icon: <CheckSquareIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'], badgeKey: 'approvals' },
+      { to: '/app/tasks', label: 'Việc cần xử lý', mobileLabel: 'Việc', icon: <BellIcon size={18} />, roles: ['MANAGER', 'ACADEMIC_STAFF', 'TEACHER'], badgeKey: 'tasks' },
+      { to: '/app/approvals', label: 'Phê duyệt', mobileLabel: 'Phê duyệt', icon: <CheckSquareIcon />, roles: ['TEACHER'], badgeKey: 'approvals' },
       { to: '/app/accounts', label: 'Tài khoản', mobileLabel: 'Tài khoản', icon: <UserShieldIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF'] },
       { to: '/app/parameters', label: 'Tham số', mobileLabel: 'Tham số', icon: <SlidersIcon />, roles: ['MANAGER', 'ACADEMIC_STAFF'] },
       { to: '/app/audit', label: 'Nhật ký', mobileLabel: 'Nhật ký', icon: <HistoryIcon />, roles: ['MANAGER'] },
@@ -132,14 +132,14 @@ const NAV_GROUPS: NavGroup[] = [
 
 const DOCK_CONFIG: Record<Role, DockItem[]> = {
   MANAGER: [
-    { to: '/app/master-calendar', label: 'Lịch tổng', icon: <CalendarGridIcon size={17} /> },
+    { to: '/app/master-calendar', label: 'Lịch trung tâm', icon: <CalendarGridIcon size={17} /> },
     { to: '/app/classes', label: 'Lớp học', icon: <BookIcon size={17} />, matchPrefixes: ['/app/classes'] },
     { to: '/app/overview', label: 'Trang chủ', icon: <GridIcon size={17} />, isHome: true, matchPrefixes: ['/app/overview', '/tai-khoan'] },
     { to: '/app/students', label: 'Học viên', icon: <UsersIcon size={17} />, matchPrefixes: ['/app/students'] },
-    { to: '/app/approvals', label: 'Phê duyệt', icon: <CheckSquareIcon size={17} /> },
+    { to: '/app/tasks', label: 'Việc cần xử lý', icon: <BellIcon /> },
   ],
   ACADEMIC_STAFF: [
-    { to: '/app/master-calendar', label: 'Lịch tổng', icon: <CalendarGridIcon size={17} /> },
+    { to: '/app/master-calendar', label: 'Lịch trung tâm', icon: <CalendarGridIcon size={17} /> },
     { to: '/app/classes', label: 'Lớp học', icon: <BookIcon size={17} />, matchPrefixes: ['/app/classes'] },
     { to: '/app/overview', label: 'Trang chủ', icon: <GridIcon size={17} />, isHome: true, matchPrefixes: ['/app/overview', '/tai-khoan'] },
     { to: '/app/students', label: 'Học viên', icon: <UsersIcon size={17} />, matchPrefixes: ['/app/students'] },
@@ -232,7 +232,10 @@ export default function AppShell({
     pwMutation.mutate();
   }
 
-  const isSidebarExpanded = sidebarPinned || sidebarHovered || sidebarFocused;
+  const usesUnifiedNav = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
+  const sidebarFixed = usesUnifiedNav || sidebarPinned;
+  const isSidebarExpanded = sidebarFixed || sidebarHovered || sidebarFocused;
+  const dockHidden = (!usesUnifiedNav && isSidebarExpanded) || drawerOpen;
 
   const summary = useQuery({
     queryKey: ['dashboard-summary', user.id],
@@ -318,7 +321,7 @@ export default function AppShell({
 
   const mobileTabs = useMemo(() => {
     const mobileTabRoutes: Record<Role, string[]> = {
-      MANAGER: ['/app/master-calendar', '/app/classes', '/app/overview', '/app/students', '/app/approvals'],
+      MANAGER: ['/app/master-calendar', '/app/classes', '/app/overview', '/app/students', '/app/tasks'],
       ACADEMIC_STAFF: ['/app/master-calendar', '/app/classes', '/app/overview', '/app/students', '/app/makeup'],
       TEACHER: ['/app/schedule', '/app/classes', '/app/overview', '/app/attendance', '/app/progress'],
       STUDENT: ['/app/my-schedule', '/app/overview', '/app/my-progress', '/app/my-billing'],
@@ -358,7 +361,9 @@ export default function AppShell({
     if (!key || !summary.data?.kpis) return 0;
     if (key === 'pendingFunds') return summary.data.kpis.pendingFundsCount ?? 0;
     if (key === 'approvals') return user.role === 'TEACHER' ? 0 : (summary.data.kpis.pendingApprovalsCount ?? 0);
-    if (key === 'tasks') return summary.data.kpis.openTasksCount ?? 0;
+    if (key === 'tasks') {
+      return (summary.data.kpis.openTasksCount ?? 0) + (usesUnifiedNav ? summary.data.kpis.pendingApprovalsCount ?? 0 : 0);
+    }
     return 0;
   };
 
@@ -399,7 +404,7 @@ export default function AppShell({
             >
               <XIcon size={18} />
             </button>
-          ) : (
+          ) : !usesUnifiedNav && (
             <button
               type="button"
               className={`hm-pin-btn ${sidebarPinned ? 'active' : ''}`}
@@ -461,7 +466,7 @@ export default function AppShell({
   };
 
   return (
-    <div className={`hm-shell ${sidebarPinned ? 'sidebar-pinned' : 'rail-mode'}`}>
+    <div className={`hm-shell ${sidebarFixed ? 'sidebar-pinned' : 'rail-mode'}${usesUnifiedNav ? ' hm-unified-navigation' : ''}`}>
       <a href="#main" className="hm-skip-link">
         Bỏ qua tới nội dung chính
       </a>
@@ -480,7 +485,7 @@ export default function AppShell({
         <aside
           aria-label="Thanh điều hướng trái"
           className={`hm-sidebar ${isSidebarExpanded ? 'is-expanded' : 'is-collapsed'} ${
-            !sidebarPinned && isSidebarExpanded ? 'is-hover-overlay' : ''
+            !sidebarFixed && isSidebarExpanded ? 'is-hover-overlay' : ''
           }`}
         >
           {renderNavContent(false)}
@@ -726,9 +731,9 @@ export default function AppShell({
 
       {/* Floating Bottom Center Dock (shown when left rail is collapsed) */}
       <nav
-        className={`hm-floating-dock ${isSidebarExpanded || drawerOpen ? 'is-hidden' : ''}`}
+        className={`hm-floating-dock ${dockHidden ? 'is-hidden' : ''}`}
         aria-label="Thanh truy cập nhanh phía dưới"
-        aria-hidden={isSidebarExpanded || drawerOpen}
+        aria-hidden={dockHidden}
       >
         {dockItems.map((item) => {
           const isActive = item.matchPrefixes
@@ -738,7 +743,7 @@ export default function AppShell({
             <Link
               key={item.to}
               to={item.to}
-              tabIndex={isSidebarExpanded || drawerOpen ? -1 : undefined}
+              tabIndex={dockHidden ? -1 : undefined}
               aria-current={isActive ? 'page' : undefined}
               className={`hm-dock-item ${item.isHome ? 'is-home' : ''} ${isActive ? 'active' : ''}`}
             >

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Modal, Select } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
-import { api, type User } from '../api';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { api, ApiError, type User } from '../api';
+import { ScheduleAdjustmentDialog } from './ClassesSchedulePages';
 import HarmonyCalendar, { getCalendarRange, type HarmonyCalEvent } from '../components/HarmonyCalendar';
 import { ArrowRightIcon, FilterIcon } from '../components/Icons';
 import {
@@ -28,23 +29,34 @@ const CATEGORY_META: Array<{
   tone: Tone;
   accent: string;
 }> = [
-  { key: 'CLASS_SESSION', label: 'Lịch học / Lịch dạy', tone: 'brand', accent: 'var(--brand)' },
-  { key: 'MAKEUP_SESSION', label: 'Lịch học bù', tone: 'mint', accent: 'var(--mint-accent)' },
-  { key: 'FACILITY_MAINTENANCE', label: 'Bảo trì & CSVC', tone: 'coral', accent: 'var(--coral-accent)' },
+  { key: 'CLASS_SESSION', label: 'Lịch dạy', tone: 'brand', accent: 'var(--brand)' },
+  { key: 'MAKEUP_SESSION', label: 'Học bù', tone: 'mint', accent: 'var(--mint-accent)' },
+  { key: 'FACILITY_MAINTENANCE', label: 'Bảo trì', tone: 'coral', accent: 'var(--coral-accent)' },
   { key: 'ACTION_TASK', label: 'Nhắc việc & Đổi lịch', tone: 'peach', accent: 'var(--peach-accent)' },
 ];
 
 export default function MasterCalendarPage({ user }: { user: User }) {
   const navigate = useNavigate();
-  const [calView, setCalView] = useState<'week' | 'month' | 'list'>('week');
-  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [calView, setCalView] = useState<'week' | 'month' | 'list'>(() => {
+    const view = searchParams.get('view');
+    return view === 'month' || view === 'list' ? view : 'week';
+  });
+  const [anchorDate, setAnchorDate] = useState(() => {
+    const supplied = new Date(searchParams.get('date') ?? searchParams.get('from') ?? '');
+    return Number.isNaN(supplied.getTime()) ? new Date() : supplied;
+  });
+  const canAdjust = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
+  const [adjustment, setAdjustment] = useState<Record<string, unknown> | null>(null);
+  const [meeting, setMeeting] = useState<{ className: string; onlineMeetingUrl: string } | null>(null);
+  const [meetingError, setMeetingError] = useState('');
   const [selectedCategories, setSelectedCategories] = useState<Set<MasterCategory>>(
     () => new Set(['CLASS_SESSION', 'MAKEUP_SESSION', 'FACILITY_MAINTENANCE', 'ACTION_TASK']),
   );
-  const [roomId, setRoomId] = useState('');
-  const [teacherId, setTeacherId] = useState('');
-  const [subjectCode, setSubjectCode] = useState('');
-  const [activeEvent, setActiveEvent] = useState<{
+  const [roomId, setRoomId] = useState(() => searchParams.get('roomId') ?? '');
+  const [teacherId, setTeacherId] = useState(() => searchParams.get('teacherId') ?? '');
+  const [subjectCode, setSubjectCode] = useState(() => searchParams.get('subjectCode') ?? '');
+  const [selectedEvent, setActiveEvent] = useState<{
     id: string;
     category: MasterCategory;
     title: string;
@@ -53,6 +65,11 @@ export default function MasterCalendarPage({ user }: { user: User }) {
     endTime: string;
     allDay: boolean;
     status: string;
+    sessionId?: string;
+    sessionNumber?: number;
+    classCode?: string | null;
+    roomId?: string | null;
+    teacherId?: string | null;
     subjectCode?: string | null;
     roomName?: string | null;
     teacherName?: string | null;
@@ -88,6 +105,16 @@ export default function MasterCalendarPage({ user }: { user: User }) {
   }
 
   const allEvents = query.data?.events ?? [];
+  const linkedSession = searchParams.get('sessionId');
+  const activeEvent = selectedEvent ?? (linkedSession ? allEvents.find((event) => event.sessionId === linkedSession) : null);
+  function closeEvent() {
+    setActiveEvent(null);
+    if (linkedSession) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('sessionId');
+      setSearchParams(next, { replace: true });
+    }
+  }
   const filteredEvents = useMemo(
     () => allEvents.filter((ev) => selectedCategories.has(ev.category)),
     [allEvents, selectedCategories],
@@ -138,7 +165,7 @@ export default function MasterCalendarPage({ user }: { user: User }) {
   return (
     <>
       <PageHeader
-        title="Lịch tổng trung tâm"
+        title="Lịch trung tâm"
         subtitle="Theo dõi đồng bộ lịch học chính khóa, lịch học bù, lịch bảo trì cơ sở vật chất và nhắc việc vận hành theo bộ lọc."
         actions={
           <SegmentedFilter
@@ -289,7 +316,7 @@ export default function MasterCalendarPage({ user }: { user: User }) {
             view={calView}
             anchorDate={anchorDate}
             onAnchorDateChange={setAnchorDate}
-            onEventClick={(calEv) => setActiveEvent(calEv.raw as typeof activeEvent)}
+            onEventClick={(calEv) => { setMeetingError(''); setActiveEvent(calEv.raw as typeof selectedEvent); }}
             emptyText="Không có lịch học, học bù, bảo trì hoặc nhắc việc nào khớp bộ lọc trong khung thời gian này."
           />
         )}
@@ -297,7 +324,7 @@ export default function MasterCalendarPage({ user }: { user: User }) {
 
       <Modal
         open={Boolean(activeEvent)}
-        onCancel={() => setActiveEvent(null)}
+        onCancel={closeEvent}
         footer={null}
         title={activeEvent?.title ?? ''}
       >
@@ -328,13 +355,36 @@ export default function MasterCalendarPage({ user }: { user: User }) {
               )}
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            {meetingError && <NoticeBanner tone="coral">{meetingError}</NoticeBanner>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
+              {activeEvent.sessionId && user.role !== 'ACADEMIC_STAFF' && (
+                <Link className="hm-btn hm-btn-secondary" to={`/app/attendance?sessionId=${encodeURIComponent(activeEvent.sessionId)}`}>
+                  Điểm danh
+                </Link>
+              )}
+              {activeEvent.sessionId && activeEvent.deliveryMode === 'ONLINE' && (
+                <button type="button" className="hm-btn hm-btn-secondary" onClick={async () => {
+                  if (!activeEvent.sessionId) return;
+                  try {
+                    setMeeting(await api.meetingLink(activeEvent.sessionId));
+                    closeEvent();
+                  } catch (err) {
+                    setMeetingError(err instanceof ApiError && err.serverMessage ? err.serverMessage : 'Không mở được link học.');
+                  }
+                }}>Link học</button>
+              )}
+              {canAdjust && activeEvent.sessionId && activeEvent.status === 'SCHEDULED' && (
+                <button type="button" className="hm-btn hm-btn-secondary" onClick={() => {
+                  setAdjustment({ ...activeEvent, id: activeEvent.sessionId });
+                  closeEvent();
+                }}>Điều chỉnh buổi</button>
+              )}
               <button
                 type="button"
                 className="hm-btn hm-btn-primary"
                 onClick={() => {
                   const dest = activeEvent.route;
-                  setActiveEvent(null);
+                  closeEvent();
                   navigate(dest);
                 }}
               >
@@ -344,6 +394,10 @@ export default function MasterCalendarPage({ user }: { user: User }) {
             </div>
           </div>
         )}
+      </Modal>
+      {adjustment && <ScheduleAdjustmentDialog session={adjustment} onClose={() => setAdjustment(null)} />}
+      <Modal open={Boolean(meeting)} onCancel={() => setMeeting(null)} footer={null} title={meeting?.className}>
+        {meeting && <a href={meeting.onlineMeetingUrl} target="_blank" rel="noreferrer">Mở link học trực tuyến</a>}
       </Modal>
     </>
   );
