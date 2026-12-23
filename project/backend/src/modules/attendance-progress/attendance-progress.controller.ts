@@ -17,6 +17,8 @@ import { DatabaseService } from '../../database.service';
 import { CenterRulesService } from '../shared/center-rules.service';
 import { MusicProgressService, SkillLevel } from './music-progress.service';
 
+const VALID_SKILL_LEVELS = new Set<SkillLevel>(['NOT_ASSESSED', 'PRACTICING', 'ACHIEVED']);
+
 @Controller()
 export class AttendanceProgressController {
   constructor(
@@ -189,7 +191,11 @@ export class AttendanceProgressController {
       const session = await tx.classSession.findUnique({
         where: { id: sessionId },
         include: {
-          courseClass: { include: { program: true } },
+          courseClass: {
+            include: {
+              program: { include: { skillReferences: { where: { isActive: true }, select: { id: true } } } },
+            },
+          },
           leaveRequests: true,
         },
       });
@@ -197,17 +203,25 @@ export class AttendanceProgressController {
       if (session.status === 'LOCKED') {
         throw new BadRequestException('Buổi học đã được chốt trước đó. Vui lòng gửi đề nghị sửa sau chốt cho Quản lý.');
       }
+      if (session.status !== 'SCHEDULED') {
+        throw new BadRequestException('Buổi học không ở trạng thái mở để điểm danh.');
+      }
       if (actor.role === 'TEACHER' && session.assignedTeacherId !== actor.staffId) {
         throw new ForbiddenException('Chỉ giảng viên được phân công buổi học này mới có quyền chốt điểm danh.');
       }
 
+      const validSkillIds = new Set(session.courseClass.program.skillReferences.map((sk) => sk.id));
+      const seenStudents = new Set<string>();
       const absenceThreshold = await this.rules.getNumericParam(tx, 'CONSECUTIVE_ABSENCE_THRESHOLD', 3);
       let grantedMakeupCount = 0;
 
       for (const rawEntry of entries) {
         const studentId = typeof rawEntry.studentId === 'string' ? rawEntry.studentId : '';
         const enrollmentId = typeof rawEntry.enrollmentId === 'string' ? rawEntry.enrollmentId : '';
-        const status = rawEntry.status === 'ABSENT' ? 'ABSENT' : 'PRESENT';
+        if (rawEntry.status !== 'PRESENT' && rawEntry.status !== 'ABSENT') {
+          throw new BadRequestException('Trạng thái điểm danh chỉ được là PRESENT hoặc ABSENT.');
+        }
+        const status = rawEntry.status;
         const note = typeof rawEntry.note === 'string' ? rawEntry.note.trim() : '';
         const makeupBookingId = typeof rawEntry.makeupBookingId === 'string' && rawEntry.makeupBookingId ? rawEntry.makeupBookingId : null;
         const assessments = Array.isArray(rawEntry.assessments) ? (rawEntry.assessments as Array<Record<string, unknown>>) : [];
@@ -215,13 +229,44 @@ export class AttendanceProgressController {
         if (!studentId || !enrollmentId) {
           throw new BadRequestException('Thiếu thông tin học viên hoặc ghi danh.');
         }
+        if (seenStudents.has(studentId)) {
+          throw new BadRequestException('Danh sách điểm danh bị trùng học viên.');
+        }
+        seenStudents.add(studentId);
 
         const enrollment = await tx.enrollment.findUnique({ where: { id: enrollmentId }, include: { student: true } });
         if (!enrollment) throw new NotFoundException('Không tìm thấy ghi danh.');
+        if (enrollment.studentId !== studentId) {
+          throw new BadRequestException('Hồ sơ ghi danh không khớp với học viên được điểm danh.');
+        }
+        if (makeupBookingId) {
+          const mbCheck = await tx.makeupBooking.findUnique({
+            where: { id: makeupBookingId },
+            include: { makeupRight: { select: { enrollmentId: true } } },
+          });
+          if (
+            !mbCheck ||
+            mbCheck.targetSessionId !== sessionId ||
+            mbCheck.status !== 'CONFIRMED' ||
+            mbCheck.makeupRight.enrollmentId !== enrollmentId
+          ) {
+            throw new BadRequestException('Lượt học bù không khớp buổi học hoặc không còn hiệu lực.');
+          }
+        } else if (session.isPrivateMakeupSession || enrollment.classId !== session.classId || enrollment.status !== 'ACTIVE') {
+          throw new BadRequestException('Học viên không thuộc danh sách ghi danh hiệu lực của buổi học này.');
+        }
 
         // Enforce MusicProgressService rule: ABSENT students cannot receive skill assessments
         for (const a of assessments) {
-          const level = (typeof a.level === 'string' ? a.level : 'NOT_ASSESSED') as SkillLevel;
+          const skillReferenceId = typeof a.skillReferenceId === 'string' ? a.skillReferenceId : '';
+          const levelRaw = typeof a.level === 'string' ? a.level : 'NOT_ASSESSED';
+          if (!VALID_SKILL_LEVELS.has(levelRaw as SkillLevel)) {
+            throw new BadRequestException('Mức đánh giá kỹ năng không hợp lệ.');
+          }
+          if (skillReferenceId && !validSkillIds.has(skillReferenceId)) {
+            throw new BadRequestException('Kỹ năng tham chiếu không thuộc chương trình của buổi học.');
+          }
+          const level = levelRaw as SkillLevel;
           if (status === 'ABSENT' && level !== 'NOT_ASSESSED') {
             const check = this.progress.validateCanAssessStudent({
               actorRole: actor.role as 'MANAGER' | 'ACADEMIC_STAFF' | 'TEACHER',
@@ -545,6 +590,9 @@ export class AttendanceProgressController {
       throw new ForbiddenException('Chỉ giảng viên phụ trách buổi này mới được gửi đề nghị sửa.');
     }
 
+    if (body.editKind !== 'ATTENDANCE' && body.editKind !== 'ASSESSMENT') {
+      throw new BadRequestException('Loại đề nghị sửa sau chốt không hợp lệ (ATTENDANCE hoặc ASSESSMENT).');
+    }
     const editKind = body.editKind === 'ATTENDANCE' ? 'POST_LOCK_ATTENDANCE_EDIT' : 'POST_LOCK_ASSESSMENT_EDIT';
     const studentId = typeof body.studentId === 'string' ? body.studentId : '';
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
@@ -562,7 +610,10 @@ export class AttendanceProgressController {
         where: { sessionId_studentId: { sessionId, studentId } },
       });
       if (!att) throw new NotFoundException('Không tìm thấy bản ghi điểm danh của học viên này.');
-      const proposedStatus = body.proposedStatus === 'PRESENT' ? 'PRESENT' : 'ABSENT';
+      if (body.proposedStatus !== 'PRESENT' && body.proposedStatus !== 'ABSENT') {
+        throw new BadRequestException('Trạng thái điểm danh đề nghị chỉ được là PRESENT hoặc ABSENT.');
+      }
+      const proposedStatus = body.proposedStatus;
       referenceId = att.id;
       beforeSnapshot = {
         studentName: student.fullName,
@@ -585,6 +636,10 @@ export class AttendanceProgressController {
         include: { skillReference: true },
       });
       if (!sa) throw new NotFoundException('Không tìm thấy bản ghi đánh giá kỹ năng cần đề nghị sửa.');
+      const proposedLevel = typeof body.proposedLevel === 'string' ? body.proposedLevel : sa.level;
+      if (!VALID_SKILL_LEVELS.has(proposedLevel as SkillLevel)) {
+        throw new BadRequestException('Mức đánh giá đề nghị không hợp lệ.');
+      }
       referenceId = sa.id;
       beforeSnapshot = {
         studentName: student.fullName,
@@ -595,9 +650,16 @@ export class AttendanceProgressController {
       proposedSnapshot = {
         studentName: student.fullName,
         skillName: sa.skillReference.skillName,
-        level: typeof body.proposedLevel === 'string' ? body.proposedLevel : sa.level,
+        level: proposedLevel,
         comment: typeof body.proposedComment === 'string' ? body.proposedComment.trim() : sa.comment,
       };
+    }
+
+    const existingPending = await this.db.approvalRequest.findFirst({
+      where: { approvalType: editKind, referenceId, status: 'PENDING' },
+    });
+    if (existingPending) {
+      throw new BadRequestException('Bản ghi này đã có đề nghị sửa sau chốt đang chờ Quản lý phê duyệt.');
     }
 
     const approval = await this.db.approvalRequest.create({

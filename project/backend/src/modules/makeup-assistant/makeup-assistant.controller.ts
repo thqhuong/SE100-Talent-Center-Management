@@ -105,8 +105,14 @@ export class MakeupAssistantController {
     ]);
 
     if (!enrollment || !session) throw new NotFoundException('Không tìm thấy ghi danh hoặc buổi học.');
+    if (enrollment.status !== 'ACTIVE') {
+      throw new BadRequestException('Chỉ có thể báo nghỉ cho hồ sơ ghi danh đang hiệu lực.');
+    }
     if (enrollment.classId !== session.classId) {
       throw new BadRequestException('Buổi học không thuộc lớp đã ghi danh.');
+    }
+    if (session.status !== 'SCHEDULED' || session.isPrivateMakeupSession) {
+      throw new BadRequestException('Chỉ có thể tiếp nhận báo nghỉ cho buổi học chính khóa đang mở lịch.');
     }
     if (existing) {
       throw new BadRequestException('Buổi học này đã có đơn báo nghỉ được ghi nhận.');
@@ -388,7 +394,7 @@ export class MakeupAssistantController {
 
     const booking = await this.db.$transaction(async (tx) => {
       await this.rules.lockMakeupRight(tx, rightId);
-      // Lock target session to avoid double-booking the last seat at save time
+      // Take the session lock after the right lock to serialize bookings for the last seat.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${targetSessionId}))`;
 
       const right = await tx.makeupRight.findUnique({
@@ -508,55 +514,86 @@ export class MakeupAssistantController {
     }
 
     const startTime = new Date(startRaw);
-    const right = await this.db.makeupRight.findUnique({
-      where: { id: rightId },
-      include: {
-        enrollment: { include: { student: true, courseClass: { include: { program: { include: { subject: true } } } } } },
-        originalSession: true,
-      },
-    });
-    if (!right || right.status !== 'PENDING_SLOT') {
-      throw new BadRequestException('Quyền học bù không ở trạng thái Chờ xếp lịch.');
+    if (Number.isNaN(startTime.getTime())) {
+      throw new BadRequestException('Thời gian buổi bù riêng không hợp lệ.');
     }
-
-    const duration = right.enrollment.courseClass.committedDurationMinutes;
-    const endTime = new Date(startTime.getTime() + duration * 60_000);
-    if (startTime <= new Date()) {
-      throw new BadRequestException('Thời gian buổi bù riêng phải ở tương lai.');
-    }
-    if (endTime > right.expiresAt) {
-      throw new BadRequestException('Buổi bù riêng vượt quá thời hạn sử dụng quyền học bù.');
-    }
-
-    const hourErr = await this.rules.validateOperatingHoursWithRules(this.db, startTime, endTime);
-    if (hourErr) throw new BadRequestException(hourErr);
-
-    const deliveryMode = right.enrollment.courseClass.deliveryMode;
-    if (deliveryMode === 'ONSITE' && !roomId) {
-      throw new BadRequestException('Buổi bù tại trung tâm phải chọn phòng học.');
-    }
-    if (deliveryMode === 'ONLINE' && !onlineMeetingUrl) {
-      throw new BadRequestException('Buổi bù trực tuyến cần có đường dẫn Meet/Zoom.');
-    }
-
-    const [rtConflict, stConflict] = await Promise.all([
-      this.rules.findRoomOrTeacherConflict(this.db, {
-        roomId: deliveryMode === 'ONSITE' ? roomId : null,
-        teacherId,
-        startTime,
-        endTime,
-      }),
-      this.rules.findStudentScheduleConflict(this.db, right.enrollment.studentId, startTime, endTime),
-    ]);
-    if (rtConflict) throw new BadRequestException(rtConflict);
-    if (stConflict) throw new BadRequestException(stConflict);
 
     const created = await this.db.$transaction(async (tx) => {
       await this.rules.lockMakeupRight(tx, rightId);
-      const current = await tx.makeupRight.findUnique({ where: { id: rightId } });
-      if (!current || current.status !== 'PENDING_SLOT' || endTime > current.expiresAt) {
-        throw new ConflictException('Quyền học bù đã hết hạn hoặc đã được xử lý.');
+
+      const right = await tx.makeupRight.findUnique({
+        where: { id: rightId },
+        include: {
+          enrollment: { include: { student: true, courseClass: { include: { program: { include: { subject: true } } } } } },
+          originalSession: true,
+        },
+      });
+      if (!right || right.status !== 'PENDING_SLOT') {
+        throw new BadRequestException('Quyền học bù không ở trạng thái Chờ xếp lịch.');
       }
+
+      const duration = right.enrollment.courseClass.committedDurationMinutes;
+      const endTime = new Date(startTime.getTime() + duration * 60_000);
+      if (startTime <= new Date()) {
+        throw new BadRequestException('Thời gian buổi bù riêng phải ở tương lai.');
+      }
+      if (endTime > right.expiresAt) {
+        throw new BadRequestException('Buổi bù riêng vượt quá thời hạn sử dụng quyền học bù.');
+      }
+
+      const hourErr = await this.rules.validateOperatingHoursWithRules(tx, startTime, endTime);
+      if (hourErr) throw new BadRequestException(hourErr);
+
+      const teacher = await tx.staffUser.findUnique({ where: { id: teacherId } });
+      if (!teacher || !teacher.isActive || teacher.role !== 'TEACHER') {
+        throw new BadRequestException('Giảng viên được chọn không tồn tại hoặc đã ngưng hoạt động.');
+      }
+
+      const deliveryMode = right.enrollment.courseClass.deliveryMode;
+      const subject = right.enrollment.courseClass.program.subject;
+      if (deliveryMode === 'ONSITE') {
+        if (!roomId) {
+          throw new BadRequestException('Buổi bù tại trung tâm phải chọn phòng học.');
+        }
+        const room = await tx.room.findUnique({ where: { id: roomId }, include: { equipments: true } });
+        if (!room || !room.isActive || room.maintenanceStatus !== 'READY') {
+          throw new BadRequestException('Phòng học được chọn không tồn tại hoặc đang bảo trì.');
+        }
+        const eq = room.equipments.find((e) => e.subjectId === subject.id);
+        const hasSharedAudio = room.equipments.some((e) => !e.isIndividualUnit && e.goodQuantity > 0);
+        const isQualified = subject.requiresIndividualInstrument
+          ? (eq?.goodQuantity ?? 0) > 0
+          : Boolean(eq ? eq.goodQuantity > 0 : hasSharedAudio);
+        if (!isQualified) {
+          throw new BadRequestException('Phòng học được chọn chưa đủ nhạc cụ hoặc thiết bị hoạt động cho môn học này.');
+        }
+      }
+      if (deliveryMode === 'ONLINE') {
+        if (!onlineMeetingUrl) {
+          throw new BadRequestException('Buổi bù trực tuyến cần có đường dẫn Meet/Zoom.');
+        }
+        try {
+          const parsed = new URL(onlineMeetingUrl);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            throw new Error('invalid');
+          }
+        } catch {
+          throw new BadRequestException('Đường dẫn lớp trực tuyến phải là URL http/https hợp lệ.');
+        }
+      }
+
+      const [rtConflict, stConflict] = await Promise.all([
+        this.rules.findRoomOrTeacherConflict(tx, {
+          roomId: deliveryMode === 'ONSITE' ? roomId : null,
+          teacherId,
+          startTime,
+          endTime,
+        }),
+        this.rules.findStudentScheduleConflict(tx, right.enrollment.studentId, startTime, endTime),
+      ]);
+      if (rtConflict) throw new BadRequestException(rtConflict);
+      if (stConflict) throw new BadRequestException(stConflict);
+
       const privateSess = await tx.classSession.create({
         data: {
           classId: right.enrollment.classId,
@@ -625,6 +662,14 @@ export class MakeupAssistantController {
     if (!leave) throw new NotFoundException('Không tìm thấy đơn báo nghỉ.');
     if (leave.makeupRight) {
       throw new BadRequestException('Đơn báo nghỉ này đã được cấp quyền học bù.');
+    }
+    if (leave.originalSession.status === 'LOCKED') {
+      const att = await this.db.attendance.findUnique({
+        where: { sessionId_studentId: { sessionId: leave.originalSessionId, studentId: leave.enrollment.studentId } },
+      });
+      if (att?.status === 'PRESENT') {
+        throw new BadRequestException('Học viên đã được điểm danh Có mặt tại buổi học này nên không thể trình cấp quyền học bù.');
+      }
     }
 
     const hoursBefore = (leave.originalSession.startTime.getTime() - leave.reportedAt.getTime()) / 3600_000;
