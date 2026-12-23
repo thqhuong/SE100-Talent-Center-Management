@@ -23,6 +23,13 @@ import { lockPendingFund, resolvePendingFundTasks } from './pending-fund-workflo
 import { CenterRulesService } from '../shared/center-rules.service';
 import { EnrollmentBillingService } from './enrollment-billing.service';
 
+function parseOptionalDate(raw: string | null): Date | null {
+  if (!raw) return null;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) throw new BadRequestException('Ngày sinh không hợp lệ.');
+  return d;
+}
+
 @Controller()
 export class EnrollmentBillingController {
   constructor(
@@ -297,14 +304,21 @@ export class EnrollmentBillingController {
       throw new BadRequestException('Vui lòng nhập họ tên học viên và số điện thoại liên hệ hợp lệ.');
     }
 
+    const dateOfBirth = parseOptionalDate(dobRaw);
+
     const created = await this.db.$transaction(async (tx) => {
-      const count = await tx.student.count();
-      const studentCode = `HV-${String(count + 1).padStart(2, '0')}-${String(Date.now()).slice(-3)}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('code:HV'))`;
+      const codes = await tx.student.findMany({ where: { studentCode: { startsWith: 'HV-' } }, select: { studentCode: true } });
+      const maxSeq = codes.reduce((max, r) => {
+        const n = Number(/^HV-(\d+)/.exec(r.studentCode)?.[1] ?? 0);
+        return n > max ? n : max;
+      }, 0);
+      const studentCode = `HV-${String(maxSeq + 1).padStart(2, '0')}`;
       const student = await tx.student.create({
         data: {
           studentCode,
           fullName,
-          dateOfBirth: dobRaw ? new Date(dobRaw) : null,
+          dateOfBirth,
           learningNotes: learningNotes || null,
         },
       });
@@ -364,6 +378,7 @@ export class EnrollmentBillingController {
     if (fullName.length < 2) {
       throw new BadRequestException('Họ tên học viên cần tối thiểu 2 ký tự.');
     }
+    const dateOfBirth = dobRaw === undefined ? undefined : parseOptionalDate(dobRaw);
     if (phoneNumber && phoneNumber.length < 8) {
       throw new BadRequestException('Số điện thoại liên hệ không hợp lệ.');
     }
@@ -374,7 +389,7 @@ export class EnrollmentBillingController {
         data: {
           fullName,
           learningNotes,
-          ...(dobRaw !== undefined ? { dateOfBirth: dobRaw ? new Date(dobRaw) : null } : {}),
+          ...(dateOfBirth !== undefined ? { dateOfBirth } : {}),
         },
       });
       const primaryLink = existing.contacts[0];
@@ -958,6 +973,13 @@ export class EnrollmentBillingController {
         throw new BadRequestException(`Số dư tiền chờ (${balanceBefore.toLocaleString('vi-VN')} ₫) nhỏ hơn học phí lớp (${tuition.toLocaleString('vi-VN')} ₫).`);
       }
 
+      const existing = await tx.enrollment.findUnique({
+        where: { studentId_classId: { studentId: pf.studentId, classId: targetClassId } },
+      });
+      if (existing && existing.status === 'ACTIVE') {
+        throw new BadRequestException('Học viên đã ghi danh lớp đích này.');
+      }
+
       for (const s of courseClass.sessions) {
         const hit = await this.rules.findStudentScheduleConflict(tx, pf.studentId, s.startTime, s.endTime);
         if (hit) {
@@ -968,13 +990,6 @@ export class EnrollmentBillingController {
       const seat = await this.rules.getClassSeatSummary(tx, targetClassId);
       if (seat.minRemainingSeats <= 0) {
         throw new ConflictException('Lớp đích vừa hết chỗ trống, vui lòng chọn lớp khác.');
-      }
-
-      const existing = await tx.enrollment.findUnique({
-        where: { studentId_classId: { studentId: pf.studentId, classId: targetClassId } },
-      });
-      if (existing && existing.status === 'ACTIVE') {
-        throw new BadRequestException('Học viên đã ghi danh lớp đích này.');
       }
 
       const enrollmentCode = await this.rules.nextSequentialCode(tx, 'GD');
