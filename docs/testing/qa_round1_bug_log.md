@@ -3,21 +3,22 @@
 > Người ghi: Dương Nguyễn Phú Quý · Ngày: 10/12/2026 · Môi trường: Docker local, `develop@1fbf7cf`, dữ liệu seed sạch. Chi tiết từng ca ở [nhật ký thực thi](./qa_round1_execution_log.md).
 > Mức độ: **Major** = sai quy tắc nghiệp vụ đã chốt; **Minor** = sai hiển thị, không sai dữ liệu; **Trivial** = chỉ ảnh hưởng thẩm mỹ.
 > Người xử lý ghi theo phân công ngày 04/11. Mục chưa rõ người nhận để trưởng nhóm phân.
+> Trạng thái cập nhật theo [kiểm thử hồi quy vòng 2](./qa_round2_regression_log.md).
 
 ## Tổng hợp
 
-| Mã | Tóm tắt | Mức độ | Ca liên quan | Đề xuất người xử lý | Trạng thái |
+| Mã | Tóm tắt | Mức độ | Ca liên quan | Đề xuất người xử lý | Trạng thái (20/12, `develop@f1c43d8`) |
 | --- | --- | --- | --- | --- | --- |
-| BUG-01 | Lịch bù đã xác nhận vẫn hủy được (K1) | Major | TC-MK-08 | Huy (#7) | Mở |
-| BUG-02 | Duyệt sửa Có mặt → Vắng không xử lý hệ quả (K2) | Major | TC-AT-07, K2 | Huy (#7) | Mở |
-| BUG-03 | Phê duyệt không kiểm tra dữ liệu gốc đã đổi, nhận đề nghị trùng (K3) | Major | K3 | Trưởng nhóm phân | Mở |
-| BUG-04 | Lý do loại buổi bù không nằm cạnh tên buổi | Minor | TC-MK-05 | Huy (#7) | Mở |
-| BUG-05 | Khung Trước/Sau hiện tên trường tiếng Anh | Minor | TC-AP-04 | Trưởng nhóm phân | Mở |
-| BUG-06 | Phiếu thu in thiếu lịch cam kết | Minor | TC-EN-09 | Khang (#6) | Mở |
-| BUG-07 | Bản in hồ sơ tiến bộ hiện "ACTIVE" | Trivial | TC-AT-08 | Huy (#7) | Mở |
-| BUG-08 | Danh sách quyền bù hiện "NO_SHOW" | Minor | TC-MK-08 | Huy (#7) | Mở |
-| BUG-09 | Đường dẫn `/app` báo "Không tìm thấy trang" | Trivial | — | Hướng | Mở |
-| ENV-01 | Bản Live chạy build cũ hơn `develop` | Chặn kiểm thử trên Live | Toàn bộ | Hướng (#11) | Mở |
+| BUG-01 | Lịch bù đã xác nhận vẫn hủy được (K1) | Major | TC-MK-08 | Huy (#7) | Còn lỗi |
+| BUG-02 | Duyệt sửa Có mặt → Vắng không xử lý hệ quả (K2) | Major | TC-AT-07, K2 | Huy (#7) | Còn lỗi |
+| BUG-03 | Phê duyệt không kiểm tra dữ liệu gốc đã đổi, nhận đề nghị trùng (K3) | Major | K3 | Trưởng nhóm phân | Sửa một phần: chặn dữ liệu cũ, còn nhận đề nghị trùng |
+| BUG-04 | Lý do loại buổi bù không nằm cạnh tên buổi | Minor | TC-MK-05 | Huy (#7) | Còn lỗi |
+| BUG-05 | Khung Trước/Sau hiện tên trường tiếng Anh | Minor | TC-AP-04 | Trưởng nhóm phân | Đã sửa (PR #20) |
+| BUG-06 | Phiếu thu in thiếu lịch cam kết | Minor | TC-EN-09 | Khang (#6) | Còn lỗi |
+| BUG-07 | Bản in hồ sơ tiến bộ hiện "ACTIVE" | Trivial | TC-AT-08 | Huy (#7) | Còn lỗi |
+| BUG-08 | Danh sách quyền bù hiện "NO_SHOW" | Minor | TC-MK-08 | Huy (#7) | Còn lỗi |
+| BUG-09 | Đường dẫn `/app` báo "Không tìm thấy trang" | Trivial | — | Hướng | Còn lỗi |
+| ENV-01 | Bản Live chạy build cũ hơn `develop` | Chặn kiểm thử trên Live | Toàn bộ | Hướng (#11) | Còn lỗi |
 
 ## Chi tiết
 
