@@ -181,6 +181,12 @@ const LEVEL_TEXT: Record<string, string> = {
   ACHIEVED: 'Đạt',
 };
 
+const ENROLLMENT_STATUS_TEXT: Record<string, string> = {
+  ACTIVE: 'Đang học',
+  COMPLETED: 'Hoàn thành',
+  CANCELLED: 'Đã hủy',
+};
+
 export function printProgressDocument(
   enrollment: Record<string, unknown>,
   summary: Array<Record<string, unknown>>,
@@ -221,7 +227,7 @@ export function printProgressDocument(
       <div><strong>Chương trình:</strong> ${escapeHtml(enrollment.programName)}</div>
       <div><strong>Lớp học:</strong> ${escapeHtml(enrollment.classCode)} · ${escapeHtml(enrollment.className)}</div>
       <div><strong>Bộ môn:</strong> ${escapeHtml(enrollment.subjectName)}</div>
-      <div><strong>Trạng thái ghi danh:</strong> ${escapeHtml(enrollment.status)}</div>
+      <div><strong>Trạng thái ghi danh:</strong> ${escapeHtml(ENROLLMENT_STATUS_TEXT[String(enrollment.status)] ?? enrollment.status)}</div>
     </div>
     <table>
       <thead>
