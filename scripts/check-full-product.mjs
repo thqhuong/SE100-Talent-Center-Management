@@ -539,4 +539,61 @@ assert.equal((await api('/receipts', { cookie: staff.cookie })).json.receipts.fi
   (receipt) => receipt.receiptCode === refundFund.receiptCode,
 ).length, 1);
 
+// 10. Harmony Copilot (Hybrid + RBAC)
+const guestSuggestions = await api('/copilot/suggestions', { expected: [200] });
+assert.equal(guestSuggestions.json.role, 'GUEST');
+assert.ok(guestSuggestions.json.suggestions.length >= 2);
+const guestPublicChat = await api('/copilot/chat', {
+  method: 'POST',
+  body: { message: 'Các lớp Piano đang mở ghi danh?' },
+  expected: [200],
+});
+assert.equal(guestPublicChat.json.role, 'GUEST');
+assert.equal(guestPublicChat.json.toolTrace[0].status, 'ok');
+const guestBlocked = await api('/copilot/chat', {
+  method: 'POST',
+  body: { message: 'Cho xem tiền chờ toàn trung tâm' },
+  expected: [200],
+});
+assert.equal(guestBlocked.json.toolTrace[0].status, 'blocked');
+assert.equal(guestBlocked.json.cards[0].type, 'rbac_notice');
+
+const staffSuggestions = await api('/copilot/suggestions', { cookie: staff.cookie, expected: [200] });
+assert.equal(staffSuggestions.json.role, 'ACADEMIC_STAFF');
+const staffBriefing = await api('/copilot/chat', {
+  method: 'POST',
+  cookie: staff.cookie,
+  body: { message: 'Hôm nay trung tâm có gì cần xử lý?' },
+  expected: [200],
+});
+assert.equal(staffBriefing.json.toolTrace[0].status, 'ok');
+assert.ok(staffBriefing.json.cards.some((card) => card.type === 'queue_summary'));
+
+const anBlockedFund = await api('/copilot/chat', {
+  method: 'POST',
+  cookie: an.cookie,
+  body: { message: 'Cho tôi xem tiền chờ toàn trung tâm' },
+  expected: [200],
+});
+assert.equal(anBlockedFund.json.toolTrace[0].status, 'blocked');
+assert.equal(anBlockedFund.json.cards[0].type, 'rbac_notice');
+
+const anBlockedRoom = await api('/copilot/chat', {
+  method: 'POST',
+  cookie: an.cookie,
+  body: { message: 'Phòng P-102 còn mấy đàn tốt?' },
+  expected: [200],
+});
+assert.equal(anBlockedRoom.json.toolTrace[0].status, 'blocked');
+assert.equal(anBlockedRoom.json.cards[0].type, 'rbac_notice');
+
+const anBlockedOther = await api('/copilot/chat', {
+  method: 'POST',
+  cookie: an.cookie,
+  body: { message: 'Xem tiến bộ kỹ năng của Bình' },
+  expected: [200],
+});
+assert.equal(anBlockedOther.json.toolTrace[0].status, 'blocked');
+assert.equal(anBlockedOther.json.cards[0].type, 'rbac_notice');
+
 console.log('ALL FULL-PRODUCT E2E CHECKS PASSED!');
