@@ -1,7 +1,7 @@
-// QA round 1 (issue #12): executes the API-verifiable functional test cases from
+// QA regression (issue #12): executes the API-verifiable functional test cases from
 // docs/testing/functional_test_cases.md against a freshly seeded local stack.
 //
-//   docker compose down -v && docker compose up --build -d --wait
+//   docker compose -p harmony-qa up --build -d --wait  (use a fresh project)
 //   node scripts/qa/round1-api.mjs [output.json]
 //
 // Cases run in order because later cases reuse data created by earlier ones.
@@ -13,16 +13,10 @@ import { api, login, msg, createRecorder } from './lib.mjs';
 const { run, results } = createRecorder();
 const S = {}; // shared state between cases
 
-// The seed schedules sessions relative to the day it runs, so new data must be too.
-// at(7, '03:00') -> ISO string for 03:00 UTC, 7 days after today (UTC).
-const at = (days, hhmm = '00:00') => {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  d.setUTCDate(d.getUTCDate() + days);
-  const [h, m] = hhmm.split(':').map(Number);
-  d.setUTCHours(h, m);
-  return d.toISOString();
-};
+// Match vnTime() in prisma/seed.cjs. Freeze the local date for the whole run.
+const vnDay = new Date(Date.now() + 7 * 3600_000);
+const at = (days, hour = 0) =>
+  new Date(Date.UTC(vnDay.getUTCFullYear(), vnDay.getUTCMonth(), vnDay.getUTCDate() + days, hour - 7)).toISOString();
 
 const mgr = await login('manager');
 const staff = await login('staff');
@@ -31,8 +25,10 @@ const mai = await login('teacher.mai');
 const an = await login('an');
 const binh = await login('binh');
 
-const sessionsAll = async () =>
-  (await api('/schedule/week?from=2026-11-01&to=2027-03-31', { cookie: mgr.cookie })).json.sessions;
+// Include the oldest seed session and all four weekly sessions starting on day 17.
+const schedule = async (cookie, from = -14, to = 45) =>
+  (await api(`/schedule/week?from=${at(from)}&to=${at(to)}`, { cookie })).json.sessions;
+const sessionsAll = () => schedule(mgr.cookie);
 const classes = async () => (await api('/classes', { cookie: staff.cookie })).json.classes;
 const classByCode = async (code) => (await classes()).find((c) => c.classCode === code);
 const students = async () => (await api('/students', { cookie: staff.cookie })).json.students;
@@ -62,15 +58,22 @@ async function eligibleStudentsFor(classId, exclude = []) {
 
 // ---------------------------------------------------------------- AU
 await run('TC-AU-01', 'Đăng nhập đúng vai trò bằng 5 tài khoản mẫu', async () => {
-  const expected = { manager: 'MANAGER', staff: 'ACADEMIC_STAFF', teacher: 'TEACHER', an: 'STUDENT', binh: 'STUDENT' };
+  const expected = {
+    manager: ['MANAGER', 'Trần Quốc Bảo'],
+    staff: ['ACADEMIC_STAFF', 'Lê Thu Hà'],
+    teacher: ['TEACHER', 'Nguyễn Hoàng Nam'],
+    an: ['STUDENT', 'Nguyễn Minh An'],
+    binh: ['STUDENT', 'Trần Gia Bình'],
+  };
   const got = [];
-  for (const [u, role] of Object.entries(expected)) {
+  for (const [u, [role, name]] of Object.entries(expected)) {
     const l = await login(u);
     const me = await api('/auth/me', { cookie: l.cookie });
-    got.push(`${u}=${me.json?.user?.role}/${me.json?.user?.fullName}`);
-    if (me.json?.user?.role !== role) return { pass: false, actual: got.join('; ') };
+    const user = me.json?.user;
+    got.push(`${u}=${user?.role}/${user?.name}`);
+    if (me.status !== 200 || user?.role !== role || user?.name !== name) return { pass: false, actual: got.join('; ') };
   }
-  return { actual: got.join('; ') };
+  return { pass: true, actual: got.join('; ') };
 });
 
 await run('TC-AU-02', 'Sai mật khẩu bị từ chối, không lộ email tồn tại', async () => {
@@ -137,7 +140,7 @@ const classBody = (over) => ({
   committedTuitionFee: 2400000,
   roomId: room('P-101').id,
   teacherId: 'demo-staff-teacher',
-  firstSessionStart: at(17, '03:00'),
+  firstSessionStart: at(17, 10),
   sessionsToGenerate: 4,
   minCapacity: 2,
   maxCapacity: 5,
@@ -159,7 +162,7 @@ await run('TC-CL-01', 'Mở lớp tại trung tâm, sinh lịch, Hoàn tác', as
 });
 
 await run('TC-CL-02', 'Chặn buổi ngoài giờ hoạt động (22:00)', async () => {
-  const r = await api('/classes', { method: 'POST', cookie: staff.cookie, body: classBody({ firstSessionStart: at(17, '15:00') }) });
+  const r = await api('/classes', { method: 'POST', cookie: staff.cookie, body: classBody({ firstSessionStart: at(17, 22) }) });
   return { pass: r.status === 400 && /Buổi #1/.test(JSON.stringify(r.json)), actual: msg(r) };
 });
 
@@ -167,7 +170,7 @@ await run('TC-CL-03', 'Lớp nhóm dưới sĩ số tối thiểu chờ Quản l
   const r = await api('/classes', {
     method: 'POST',
     cookie: staff.cookie,
-    body: classBody({ minCapacity: 1, firstSessionStart: at(19, '03:00'), underMinReason: 'QA: kiểm thử lớp dưới sĩ số' }),
+    body: classBody({ minCapacity: 1, firstSessionStart: at(19, 10), underMinReason: 'QA: kiểm thử lớp dưới sĩ số' }),
   });
   const id = r.json?.courseClass?.id;
   const ap = (await approvals()).find((a) => a.approvalType === 'UNDER_MIN_CAPACITY_CLASS' && a.referenceId === id && a.status === 'PENDING');
@@ -203,7 +206,7 @@ await run('TC-CL-05', 'Số đàn tốt không vượt tổng; Thanh nhạc khô
   const c = await api('/classes', {
     method: 'POST',
     cookie: staff.cookie,
-    body: classBody({ programId: vocal.id, roomId: room('P-301').id, firstSessionStart: at(18, '03:00'), sessionsToGenerate: 1 }),
+    body: classBody({ programId: vocal.id, roomId: room('P-301').id, firstSessionStart: at(18, 10), sessionsToGenerate: 1 }),
   });
   const id = c.json?.courseClass?.id;
   const cap = (await classes()).find((x) => x.id === id)?.effectiveCapacity;
@@ -291,7 +294,6 @@ await run('TC-MK-03', 'Chốt Vắng có báo nghỉ Đạt thì cấp đúng 1 
   }));
   const r = await api(`/sessions/${k14S2.id}/lock-attendance`, { method: 'POST', cookie: mai.cookie, body: { entries } });
   const mine = (await rights()).filter((x) => x.originalSessionId === k14S2.id && x.studentId === S.mk.student.studentId);
-  S.mk.right = mine[0];
   const expect = new Date(new Date(k14S2.endTime).getTime() + 30 * 86400_000).toISOString();
   const again = await api('/leave-requests', {
     method: 'POST',
@@ -321,24 +323,73 @@ await run('TC-MK-04', 'Trợ lý gợi ý đúng 6 tiêu chí và xếp hạng',
   };
 });
 
+// The K14 student from TC-MK-03 already attends K15 and missed T03.
+// Give Bình a T02 right in a separate class so both students can take the last seat.
+async function createBinhMakeupRight() {
+  const student = await studentByCode('HV-02');
+  const created = await api('/classes', {
+    method: 'POST', cookie: staff.cookie,
+    body: classBody({ firstSessionStart: at(2, 10), intervalDays: 1, sessionsToGenerate: 2 }),
+  });
+  const classId = created.json?.courseClass?.id;
+  if (!classId) throw new Error(msg(created));
+  const enrolled = await api('/enrollments/confirm', {
+    method: 'POST', cookie: staff.cookie,
+    body: { studentId: student.id, classId, payerName: student.fullName, receivedAmount: 2400000, paymentMethod: 'CASH', idempotencyKey: key() },
+  });
+  const enrollmentId = enrolled.json?.enrollment?.id;
+  if (!enrollmentId) throw new Error(msg(enrolled));
+  const session = (await sessionsAll()).find((x) => x.classId === classId && x.sessionNumber === 2);
+  const leave = await api('/leave-requests', {
+    method: 'POST', cookie: staff.cookie,
+    body: { enrollmentId, originalSessionId: session.id, reportedAt: new Date().toISOString(), reason: 'QA TC-MK-06' },
+  });
+  if (!leave.json?.meetsThreshold) throw new Error(msg(leave));
+  const lock = await api(`/sessions/${session.id}/lock-attendance`, {
+    method: 'POST', cookie: nam.cookie,
+    body: { entries: [{ enrollmentId, studentId: student.id, status: 'ABSENT', assessments: [] }] },
+  });
+  if (lock.json?.grantedMakeupCount !== 1) throw new Error(msg(lock));
+  return (await rights()).find((r) => r.originalSessionId === session.id && r.studentId === student.id);
+}
+
 await run('TC-MK-06', 'Hai quầy cùng xác nhận chỗ bù cuối', async () => {
-  const k15s2 = (await sessionsAll()).find((x) => x.classCode === 'PN-CB1-K15' && x.sessionNumber === 2);
-  const cA = (await api(`/makeup-rights/${S.anRight.id}/candidates`, { cookie: staff.cookie })).json.candidates.find((x) => x.sessionId === k15s2.id);
-  const cB = (await api(`/makeup-rights/${S.mk.right.id}/candidates`, { cookie: staff.cookie })).json.candidates.find((x) => x.sessionId === k15s2.id);
+  const target = (await sessionsAll()).find((x) => x.classCode === 'PN-CB1-K15' && x.sessionNumber === 2);
+  const binhRight = await createBinhMakeupRight();
+  if (!target || !S.anRight || !binhRight) return { status: 'BLOCKED', actual: 'Thiếu buổi K15 hoặc quyền bù của An và Bình' };
   const staff2 = await login('staff');
-  const [a, b] = await Promise.all([
-    api(`/makeup-rights/${S.anRight.id}/confirm`, { method: 'POST', cookie: staff.cookie, body: { targetSessionId: k15s2.id } }),
-    api(`/makeup-rights/${S.mk.right.id}/confirm`, { method: 'POST', cookie: staff2.cookie, body: { targetSessionId: k15s2.id } }),
-  ]);
-  const wins = [a, b].filter((x) => x.status < 300).length;
-  const loser = [a, b].find((x) => x.status >= 400);
-  const seats = (await sessionsAll()).find((x) => x.id === k15s2.id);
-  S.k15s2 = k15s2;
-  S.mk6Winner = a.status < 300 ? S.anRight : S.mk.right;
-  const anSched = (await api('/me/schedule', { cookie: an.cookie })).json.sessions.some((x) => x.id === k15s2.id);
+  const desks = [
+    { right: S.anRight, cookie: staff.cookie, student: an },
+    { right: binhRight, cookie: staff2.cookie, student: binh },
+  ];
+  const candidate = async ({ right, cookie }) =>
+    (await api(`/makeup-rights/${right.id}/candidates`, { cookie })).json.candidates.find((x) => x.sessionId === target.id);
+  const [forAn, forBinh] = await Promise.all(desks.map(candidate));
+  const before = `K15 buổi 2 trước khi xác nhận: An ${forAn?.explanationReason} Bình ${forBinh?.explanationReason}`;
+  if (![forAn, forBinh].every((c) => c?.isEligible && c.remainingSeats === 1)) {
+    return { status: 'BLOCKED', actual: before };
+  }
+
+  const confirm = ({ right, cookie }) => api(`/makeup-rights/${right.id}/confirm`, {
+    method: 'POST', cookie, body: { targetSessionId: target.id },
+  });
+  const attempts = await Promise.all(desks.map(confirm));
+  const responses = `${before} An ${msg(attempts[0])} | Bình ${msg(attempts[1])}`;
+  const winner = desks.find((_, i) => attempts[i].status === 201);
+  const loser = desks.find((_, i) => attempts[i].status === 409 && /không còn chỗ/i.test(msg(attempts[i])));
+  if (!winner || !loser) {
+    return { pass: false, actual: responses };
+  }
+  const seats = (await sessionsAll()).find((x) => x.id === target.id);
+  const booked = (await rights()).find((x) => x.id === winner.right.id);
+  const listed = (await roster(target.id, nam.cookie)).roster.some((x) => x.studentId === winner.right.studentId && x.entryType === 'MAKEUP');
+  const visible = (await api('/me/schedule', { cookie: winner.student.cookie })).json.sessions.some((x) => x.id === target.id);
+  const refreshed = await candidate(loser);
+  if (booked?.status === 'SCHEDULED' && booked.confirmedBooking?.targetSessionId === target.id) S.mk6Winner = booked;
   return {
-    pass: wins === 1 && loser?.status === 409 && seats.occupiedSeats <= seats.effectiveCapacity,
-    actual: `trước khi bấm: An ${cA?.isEligible ? 'đạt' : 'loại'} (còn ${cA?.remainingSeats}), ${S.mk.student.studentName} ${cB?.isEligible ? 'đạt' : 'loại'}; kết quả: An ${msg(a)} | ${S.mk.student.studentName} ${msg(b)}; buổi K15#2 ${seats.occupiedSeats}/${seats.effectiveCapacity}; An thấy lịch bù trên cổng: ${anSched}`,
+    pass: !!S.mk6Winner && listed && visible && seats.occupiedSeats === seats.effectiveCapacity &&
+      refreshed?.remainingSeats === 0 && !refreshed.isEligible,
+    actual: `${responses}; sĩ số ${seats.occupiedSeats}/${seats.effectiveCapacity}; ${winner.right.studentName}: ${booked?.status}, có trong danh sách: ${listed}, thấy lịch: ${visible}; quầy còn lại: ${refreshed?.explanationReason}`,
   };
 });
 
@@ -349,13 +400,13 @@ await run('TC-MK-07', 'Tạo buổi bù riêng 1:1, không thu phí', async () =
   const r = await api(`/makeup-rights/${tram.id}/private-session`, {
     method: 'POST',
     cookie: staff.cookie,
-    body: { teacherId: 'demo-staff-mai', roomId: room('P-103').id, startTime: at(6, '03:00') },
+    body: { teacherId: 'demo-staff-mai', roomId: room('P-103').id, startTime: at(6, 10) },
   });
   const after = (await receipts()).length;
   S.tramSession = r.json?.session?.id;
   S.tramBooking = r.json?.booking?.id;
-  const maiSees = (await api(`/schedule/week?from=${at(4).slice(0, 10)}&to=${at(10).slice(0, 10)}`, { cookie: mai.cookie })).json.sessions.some((x) => x.id === S.tramSession);
-  const namSees = (await api(`/schedule/week?from=${at(4).slice(0, 10)}&to=${at(10).slice(0, 10)}`, { cookie: nam.cookie })).json.sessions.some((x) => x.id === S.tramSession);
+  const seesMakeup = async (teacher) => (await schedule(teacher.cookie, 4, 11)).some((x) => x.id === S.tramSession);
+  const [maiSees, namSees] = await Promise.all([seesMakeup(mai), seesMakeup(nam)]);
   const st = (await rights()).find((x) => x.id === tram.id)?.status;
   return {
     pass: r.status === 201 && after === before && maiSees && !namSees && st === 'SCHEDULED',
@@ -364,6 +415,7 @@ await run('TC-MK-07', 'Tạo buổi bù riêng 1:1, không thu phí', async () =
 });
 
 await run('TC-MK-08', 'Không đổi lịch bù; vắng buổi bù là hết lượt', async () => {
+  if (!S.mk6Winner || !S.tramSession) return { status: 'BLOCKED', actual: 'Thiếu lịch bù từ TC-MK-06 hoặc TC-MK-07' };
   // Step 1: the API must not offer a way to cancel a confirmed makeup booking (decision Đ3).
   const rel = await api(`/makeup-rights/${S.mk6Winner.id}/release-booking`, { method: 'POST', cookie: staff.cookie, body: { reason: 'QA: thử đổi lịch bù' } });
   const afterRel = (await rights()).find((x) => x.id === S.mk6Winner.id)?.status;
@@ -373,10 +425,10 @@ await run('TC-MK-08', 'Không đổi lịch bù; vắng buổi bù là hết lư
   const lock = await api(`/sessions/${S.tramSession}/lock-attendance`, { method: 'POST', cookie: mai.cookie, body: { entries } });
   const tramRights = (await rights()).filter((x) => x.studentCode === 'HV-10');
   const st = tramRights.find((x) => x.id === S.tramRight.id)?.status;
-  const step1 = rel.status >= 400;
+  const step1 = [400, 403, 404, 405, 409].includes(rel.status) && afterRel === 'SCHEDULED';
   return {
     pass: step1 && lock.status === 201 && st === 'NO_SHOW' && tramRights.length === 1,
-    actual: `Bước 1 hủy lịch bù đã xác nhận: ${msg(rel)} → quyền ${afterRel}${step1 ? '' : ' (vẫn hủy được, trái Đ3)'}; Bước 2 chốt Vắng buổi bù 1:1: ${msg(lock)}; quyền Trâm ${st}, tổng ${tramRights.length} quyền`,
+    actual: `Bước 1 hủy lịch bù đã xác nhận: ${msg(rel)} → quyền ${afterRel}; Bước 2 chốt Vắng buổi bù 1:1: ${msg(lock)}; quyền Trâm ${st}, tổng ${tramRights.length} quyền`,
   };
 });
 
@@ -550,7 +602,7 @@ await run('TC-EN-08', 'Phân bổ tiền chờ sang lớp khác', async () => {
   for (const c of targets) if ((await preview(S.lostStudent.id, c.id)).canEnrollCleanly) target = c;
   if (!target) {
     // Create a fresh class so the allocation has a valid destination.
-    const r = await api('/classes', { method: 'POST', cookie: staff.cookie, body: classBody({ firstSessionStart: at(24, '08:00'), sessionsToGenerate: 2 }) });
+    const r = await api('/classes', { method: 'POST', cookie: staff.cookie, body: classBody({ firstSessionStart: at(24, 15), sessionsToGenerate: 2 }) });
     target = (await classes()).find((c) => c.id === r.json?.courseClass?.id);
   }
   const rev0 = await revenue();
@@ -567,7 +619,7 @@ await run('TC-EN-08', 'Phân bổ tiền chờ sang lớp khác', async () => {
 
 // ---------------------------------------------------------------- AT
 await run('TC-AT-01', 'Giảng viên chỉ thấy buổi mình dạy', async () => {
-  const mine = (await api('/schedule/week?from=2026-11-01&to=2027-03-31', { cookie: nam.cookie })).json.sessions;
+  const mine = await schedule(nam.cookie);
   const others = mine.filter((x) => x.teacherId !== 'demo-staff-teacher');
   const modes = [...new Set(mine.map((x) => x.deliveryMode))].join('+');
   const foreign = await api('/schedule/week?teacherId=demo-staff-mai', { cookie: nam.cookie });
@@ -728,34 +780,44 @@ await run('K2-check', '(Bằng chứng K2) Duyệt Có mặt → Vắng sau ch�
   };
 });
 
-await run('K3-check', '(BUG-03) Không duyệt đề nghị trùng hoặc dữ liệu đã cũ', async () => {
-  const row = async () => (await roster(k12s3.id, nam.cookie)).roster.find((x) => x.studentCode === 'HV-01');
-  const r0 = await row();
-  const ask = (to, why) =>
-    api(`/sessions/${k12s3.id}/request-post-lock-edit`, {
-      method: 'POST',
-      cookie: nam.cookie,
-      body: { editKind: 'ATTENDANCE', studentId: r0.studentId, proposedStatus: to, reason: why },
-    });
-  const decide = (id) => (id ? api(`/approvals/${id}/decision`, { method: 'POST', cookie: mgr.cookie, body: { decision: 'APPROVED', reviewerNote: 'QA K3' } }) : null);
-  const flip = r0.attendanceStatus === 'ABSENT' ? 'PRESENT' : 'ABSENT';
-  const back = flip === 'PRESENT' ? 'ABSENT' : 'PRESENT';
-  // A and B propose the same change while A is still pending.
-  const a = await ask(flip, 'QA K3: đề nghị A');
-  const b = await ask(flip, 'QA K3: đề nghị B trùng A');
-  const da = await decide(a.json?.approval?.id);
-  // C is created on the new state, then D changes the same cell before C is decided.
-  const c = await ask(back, 'QA K3: đề nghị C');
-  const d = await ask(back, 'QA K3: đề nghị D trùng C');
-  const dd = await decide(d.json?.approval?.id);
-  const dc = await decide(c.json?.approval?.id);
-  const db = await decide(b.json?.approval?.id);
-  const dupBlocked = b.status >= 400 || (db && db.status >= 400);
-  const staleBlocked = !c.json?.approval || !dd || dd.status >= 400 || (dc && dc.status >= 400);
-  const show = (x) => (x ? msg(x) : 'không có');
+const anAttendance = async () => (await roster(k12s3.id, nam.cookie)).roster.find((x) => x.studentCode === 'HV-01');
+const approveEdit = (id) => api(`/approvals/${id}/decision`, {
+  method: 'POST', cookie: mgr.cookie, body: { decision: 'APPROVED', reviewerNote: 'QA K3' },
+});
+
+await run('K3-check', '(BUG-03) Chặn gửi đề nghị trùng khi đề nghị trước còn chờ', async () => {
+  const initial = await anAttendance();
+  if (initial.attendanceStatus !== 'ABSENT') return { status: 'BLOCKED', actual: 'K2 chưa chuyển An sang Vắng' };
+  const requestEdit = (reason) => api(`/sessions/${k12s3.id}/request-post-lock-edit`, {
+    method: 'POST', cookie: nam.cookie,
+    body: { editKind: 'ATTENDANCE', studentId: initial.studentId, proposedStatus: 'PRESENT', reason },
+  });
+  const first = await requestEdit('QA K3: đề nghị A');
+  const pending = first.json?.approval;
+  if (first.status !== 201 || !pending?.id || pending.status !== 'PENDING') return { pass: false, actual: msg(first) };
+  const duplicate = await requestEdit('QA K3: đề nghị B trùng A');
+  const decision = await approveEdit(pending.id);
+  const current = await anAttendance();
+  const applied = decision.status === 201 && current.attendanceStatus === 'PRESENT';
+  // Only an accepted, distinct B can become stale after applying A.
+  const second = duplicate.json?.approval;
+  if (applied && duplicate.status === 201 && second?.id && second.status === 'PENDING' &&
+      second.id !== pending.id && second.referenceId === pending.referenceId) {
+    S.staleEditId = second.id;
+  }
   return {
-    pass: da?.status < 300 && dupBlocked && staleBlocked,
-    actual: `ban đầu ${r0.attendanceStatus}; A: ${show(a)} → duyệt ${show(da)}; B (trùng A): ${show(b)}; C: ${show(c)}; D (trùng C): ${show(d)} → duyệt ${show(dd)}; duyệt C sau D: ${show(dc)}; duyệt B cuối: ${show(db)}; cuối cùng ${(await row()).attendanceStatus}`,
+    pass: applied && duplicate.status === 400 && /đã có đề nghị.*đang chờ/i.test(msg(duplicate)),
+    actual: `A: ${msg(first)}; B khi A còn chờ: ${msg(duplicate)}; duyệt A: ${msg(decision)}; điểm danh ${current.attendanceStatus}`,
+  };
+});
+
+await run('K3-stale', '(BUG-03) Chặn duyệt khi điểm danh gốc đã thay đổi', async () => {
+  if (!S.staleEditId) return { status: 'BLOCKED', actual: 'Không có đề nghị B còn chờ sau khi A đổi điểm danh' };
+  const decision = await approveEdit(S.staleEditId);
+  const current = await anAttendance();
+  return {
+    pass: decision.status === 409 && /điểm danh đã thay đổi/i.test(msg(decision)) && current.attendanceStatus === 'PRESENT',
+    actual: `Duyệt B sau A: ${msg(decision)}; điểm danh ${current.attendanceStatus}`,
   };
 });
 

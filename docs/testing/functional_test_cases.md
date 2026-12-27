@@ -1,8 +1,8 @@
 # Bộ ca kiểm thử chức năng — Harmony (đợt 2)
 
 > **Người phụ trách:** Dương Nguyễn Phú Quý (24521489) · Issue #9 (mẫu và bộ ca), #12 (thực thi)
-> **Phiên bản:** 1.1 · 05/12/2026 · **Trạng thái:** Đã viết 48 ca, **chưa chạy**. Cột Thực tế/Trạng thái điền khi thực hiện #12.
-> **Đối tượng kiểm thử:** `https://harmony-music-center.vercel.app` (bản Live) hoặc Docker local theo `README.md`, mã nguồn `develop` commit `1fbf7cf`.
+> Bộ 48 ca phiên bản 1.1 ngày 05/12/2026. [Kết quả kiểm tra ngày 27/12/2026](#5-nhật-ký-thực-thi-issue-12) trên Docker local ghi nhận 45 ca đạt và 3 ca còn lỗi.
+> Bộ ca ban đầu dựa trên `develop@1fbf7cf`. Mục 5 ghi kết quả trên `develop@4ea5906` bằng Docker local. [Bản Live](https://harmony-music-center.vercel.app) cần được kiểm tra riêng.
 > **Đặc tả liên quan:** [Chương 2](../report/dot2/chuong2/README.md)
 
 ## 1. Phạm vi và cách chạy
@@ -145,55 +145,59 @@
 
 ## 5. Nhật ký thực thi (Issue #12)
 
-Điền khi chạy. Mỗi lỗi mở một issue nhãn `bug`, tiêu đề dạng `[TC-EN-05] …`, kèm bước tái hiện, ảnh chụp, kết quả mong đợi và thực tế.
+Khi rà soát [PR #25](https://github.com/thqhuong/SE100-Talent-Center-Management/pull/25), Codex chạy kiểm thử tự động trên `develop@4ea5906` với PostgreSQL 16 và dữ liệu mẫu riêng. [Kịch bản API](../../scripts/qa/round1-api.mjs) kiểm tra 43 ca. Chromium 151 kiểm tra 5 ca giao diện và đối chiếu thêm họ tên, vai trò của TC-AU-01. Mỗi mã ca chỉ tính một lần.
 
-| Mã | Ngày chạy | Môi trường | Người chạy | Thực tế | Trạng thái | Issue lỗi |
+Trạng thái áp dụng cho phần đã quan sát ở cột Thực tế. Các dòng API chỉ phản ánh hành vi máy chủ. Bản Live chưa được kiểm tra trong lượt này. Xem [vòng 1](./qa_round1_execution_log.md), [vòng 2](./qa_round2_regression_log.md) và [chi tiết các lỗi](./qa_round1_bug_log.md) để đối chiếu từng phiên bản.
+
+Mỗi lỗi mở một issue nhãn `bug`, tiêu đề dạng `[TC-EN-05] …`, kèm bước tái hiện, ảnh chụp, kết quả mong đợi và thực tế.
+
+| Mã | Ngày chạy | Cách kiểm | Người chạy | Thực tế | Trạng thái | Mã lỗi |
 | --- | --- | --- | --- | --- | --- | --- |
-| TC-AU-01 | | | | | Chưa chạy | |
-| TC-AU-02 | | | | | Chưa chạy | |
-| TC-AU-03 | | | | | Chưa chạy | |
-| TC-AU-04 | | | | | Chưa chạy | |
-| TC-RB-01 | | | | | Chưa chạy | |
-| TC-RB-02 | | | | | Chưa chạy | |
-| TC-RB-03 | | | | | Chưa chạy | |
-| TC-RB-04 | | | | | Chưa chạy | |
-| TC-CL-01 | | | | | Chưa chạy | |
-| TC-CL-02 | | | | | Chưa chạy | |
-| TC-CL-03 | | | | | Chưa chạy | |
-| TC-CL-04 | | | | | Chưa chạy | |
-| TC-CL-05 | | | | | Chưa chạy | |
-| TC-CL-06 | | | | | Chưa chạy | |
-| TC-EN-01 | | | | | Chưa chạy | |
-| TC-EN-02 | | | | | Chưa chạy | |
-| TC-EN-03 | | | | | Chưa chạy | |
-| TC-EN-04 | | | | | Chưa chạy | |
-| TC-EN-05 | | | | | Chưa chạy | |
-| TC-EN-06 | | | | | Chưa chạy | |
-| TC-EN-07 | | | | | Chưa chạy | |
-| TC-EN-08 | | | | | Chưa chạy | |
-| TC-EN-09 | | | | | Chưa chạy | |
-| TC-AT-01 | | | | | Chưa chạy | |
-| TC-AT-02 | | | | | Chưa chạy | |
-| TC-AT-03 | | | | | Chưa chạy | |
-| TC-AT-04 | | | | | Chưa chạy | |
-| TC-AT-05 | | | | | Chưa chạy | |
-| TC-AT-06 | | | | | Chưa chạy | |
-| TC-AT-07 | | | | | Chưa chạy | |
-| TC-AT-08 | | | | | Chưa chạy | |
-| TC-MK-01 | | | | | Chưa chạy | |
-| TC-MK-02 | | | | | Chưa chạy | |
-| TC-MK-03 | | | | | Chưa chạy | |
-| TC-MK-04 | | | | | Chưa chạy | |
-| TC-MK-05 | | | | | Chưa chạy | |
-| TC-MK-06 | | | | | Chưa chạy | |
-| TC-MK-07 | | | | | Chưa chạy | |
-| TC-MK-08 | | | | | Chưa chạy | |
-| TC-MK-09 | | | | | Chưa chạy | |
-| TC-AP-01 | | | | | Chưa chạy | |
-| TC-AP-02 | | | | | Chưa chạy | |
-| TC-AP-03 | | | | | Chưa chạy | |
-| TC-AP-04 | | | | | Chưa chạy | |
-| TC-ST-01 | | | | | Chưa chạy | |
-| TC-ST-02 | | | | | Chưa chạy | |
-| TC-ST-03 | | | | | Chưa chạy | |
-| TC-PA-01 | | | | | Chưa chạy | |
+| TC-AU-01 | 27/12/2026 | API + UI | Codex | Cả 5 tài khoản hiện đúng họ tên và vai trò ở thanh trên cùng. | PASS | — |
+| TC-AU-02 | 27/12/2026 | API | Codex | Sai mật khẩu và email không tồn tại đều trả 401 cùng thông báo. | PASS | — |
+| TC-AU-03 | 27/12/2026 | API | Codex | Khóa tài khoản Giáo vụ làm phiên cũ mất hiệu lực (401). Mở lại đăng nhập được (200), có 2 dòng nhật ký. | PASS | — |
+| TC-AU-04 | 27/12/2026 | API | Codex | Chưa ghi danh nhận 400. Cấp lại không tạo tài khoản mới. Đổi mật khẩu xong, mật khẩu tạm nhận 401 và mật khẩu mới nhận 200. | PASS | — |
+| TC-RB-01 | 27/12/2026 | UI | Codex | Menu của Nam có 9 mục, gồm Trang chủ, Lịch trung tâm, Lớp học, Lịch học, Điểm danh buổi học, Hồ sơ tiến bộ, Chương trình & Giáo trình, Việc cần xử lý và Phê duyệt. Không có 6 mục bị cấm. | PASS | — |
+| TC-RB-02 | 27/12/2026 | API | Codex | Giảng viên gọi phiếu thu và tiền chờ đều nhận 403. Tổng quan ẩn doanh thu. | PASS | — |
+| TC-RB-03 | 27/12/2026 | API | Codex | An bị từ chối ở 5 API nội bộ (403) và xem được 1 phiếu của mình. | PASS | — |
+| TC-RB-04 | 27/12/2026 | API | Codex | Giáo vụ nhận 403. Quản lý đọc được 4 dòng nhật ký. | PASS | — |
+| TC-CL-01 | 27/12/2026 | API | Codex | Lớp mở ở trạng thái ENROLLING, có 4 buổi T01–T04. Hoàn tác trả 200 và lớp biến mất. | PASS | — |
+| TC-CL-02 | 27/12/2026 | API | Codex | Buổi 22 giờ bị chặn với mã 400 vì ngoài giờ hoạt động. | PASS | — |
+| TC-CL-03 | 27/12/2026 | API | Codex | Lớp chờ duyệt ở trạng thái PREPARING, chưa ghi danh được. Duyệt xong chuyển sang ENROLLING. | PASS | — |
+| TC-CL-04 | 27/12/2026 | API | Codex | P-102 có 4/5 đàn tốt, sức chứa hiệu dụng của K13 là 4. | PASS | — |
+| TC-CL-05 | 27/12/2026 | API | Codex | Gửi 9 đàn tốt, máy chủ lưu 5/5. Lớp Thanh nhạc có 2 micro vẫn nhận tối đa 5 người. | PASS | — |
+| TC-CL-06 | 27/12/2026 | API | Codex | Giảm xuống 3 đàn làm 1 buổi bị ảnh hưởng. Giảng viên vẫn mở được danh sách điểm danh. Đã trả về 4 đàn tốt. | PASS | — |
+| TC-EN-01 | 27/12/2026 | API | Codex | GD-2026-0020 và PT-2026-0904 được tạo. Sĩ số tăng từ 2 lên 3, doanh thu tăng 2.400.000 ₫. | PASS | — |
+| TC-EN-02 | 27/12/2026 | API | Codex | Kiểm tra trước ghi danh phát hiện trùng lớp và trùng lịch. Xác nhận bị từ chối (400). | PASS | — |
+| TC-EN-03 | 27/12/2026 | API | Codex | Chuyển khoản thiếu mã đối soát bị từ chối (400). | PASS | — |
+| TC-EN-04 | 27/12/2026 | API | Codex | K13 hết chỗ với 3 học viên chính thức và 1 học viên học bù. | PASS | — |
+| TC-EN-05 | 27/12/2026 | API | Codex | Hà My ghi danh thành công. Khoản của Bình vào tiền chờ. Lớp còn 0 chỗ. | PASS | — |
+| TC-EN-06 | 27/12/2026 | API | Codex | Hai lần gửi đồng thời và một lần thử lại cùng nhận PT-2026-0905. Chỉ thêm 1 phiếu. | PASS | — |
+| TC-EN-07 | 27/12/2026 | API | Codex | Dùng lại mã chuyển khoản nhận 409. Số phiếu giữ nguyên ở 23. | PASS | — |
+| TC-EN-08 | 27/12/2026 | API | Codex | Tiền chờ của Bình được phân bổ sang K15. Số dư về 0, giữ nguyên 25 phiếu. | PASS | — |
+| TC-EN-09 | 27/12/2026 | UI | Codex | Bản in PT-2026-0904 của TC-EN-01 có lớp GT-CB1-K05, người nộp và 2.400.000 ₫ nhưng thiếu lịch cam kết. | FAIL | BUG-06 |
+| TC-AT-01 | 27/12/2026 | API | Codex | Nam thấy 13 buổi của mình, đủ hai hình thức. Lọc theo giảng viên khác không lộ lịch. | PASS | — |
+| TC-AT-02 | 27/12/2026 | API | Codex | Gửi đánh giá cho học viên vắng bị từ chối (400). Buổi vẫn ở trạng thái SCHEDULED. | PASS | — |
+| TC-AT-03 | 27/12/2026 | API | Codex | Chốt thành công (201), hồ sơ có đánh giá mới. Chốt lại nhận 400. Giáo vụ nhận 403. | PASS | — |
+| TC-AT-04 | 27/12/2026 | API | Codex | Dùng lịch bù có sẵn của Thảo Nhi tại K13. Quyền chuyển sang USED và hồ sơ theo ghi danh có nhận xét mới. | PASS | — |
+| TC-AT-05 | 27/12/2026 | API | Codex | Báo muộn rồi chốt vắng không tạo quyền bù. | PASS | — |
+| TC-AT-06 | 27/12/2026 | API | Codex | Hà My báo trước 48 giờ, có nhãn đã báo nghỉ. Sau khi chốt có mặt ở TC-AT-03, không phát sinh quyền bù. | PASS | — |
+| TC-AT-07 | 27/12/2026 | API | Codex | Đề nghị sửa ở trạng thái PENDING, điểm danh vẫn PRESENT. Giảng viên khác nhận 403. | PASS | — |
+| TC-AT-08 | 27/12/2026 | UI | Codex | Bản in của An ở K12 có kỹ năng, mức hiện tại, lịch sử nhận xét và trạng thái “Đang học”. | PASS | — |
+| TC-MK-01 | 27/12/2026 | API | Codex | Khôi báo trước 26 giờ. Hệ thống dùng giờ thực báo và ghi nhận hợp lệ. | PASS | — |
+| TC-MK-02 | 27/12/2026 | API | Codex | Bảo Ngọc báo trước 10 giờ. Hệ thống ghi nhận báo muộn. | PASS | — |
+| TC-MK-03 | 27/12/2026 | API | Codex | Chốt vắng sinh 1 quyền PENDING_SLOT đến 26/01/2027 và 1 việc nhắc. Báo lại nhận 400. | PASS | — |
+| TC-MK-04 | 27/12/2026 | API | Codex | Mỗi ứng viên có 6 tiêu chí. K14 xếp đầu, K13 bị loại vì hết chỗ, lớp Guitar khác bộ môn. | PASS | — |
+| TC-MK-05 | 27/12/2026 | UI | Codex | Với quyền của An, lý do loại K13 buổi 2 chỉ hiện sau khi mở “Xem điều kiện và lý do”. | FAIL | BUG-04 |
+| TC-MK-06 | 27/12/2026 | API | Codex | Cả An và Bình đạt 6 tiêu chí cho chỗ cuối của K15. Bình nhận 201 và thấy lịch, An nhận 409 vì hết chỗ. Sĩ số 5/5. | PASS | — |
+| TC-MK-07 | 27/12/2026 | API | Codex | Tạo buổi 1:1 không tăng số phiếu. Mai Anh thấy buổi, Nam không thấy. Quyền chuyển sang SCHEDULED. | PASS | — |
+| TC-MK-08 | 27/12/2026 | API | Codex | Hủy lịch đã xác nhận vẫn trả 201 và đưa quyền về PENDING_SLOT. Vắng buổi bù riêng chuyển sang NO_SHOW và không sinh thêm quyền. | FAIL | BUG-01 |
+| TC-MK-09 | 27/12/2026 | API | Codex | Đề nghị ngoại lệ lần đầu nhận 201, gửi trùng nhận 400. Duyệt xong có quyền PENDING_SLOT. | PASS | — |
+| TC-AP-01 | 27/12/2026 | API | Codex | Cả 4 đề nghị chờ duyệt có dữ liệu trước và sau, lý do, người gửi và thời điểm. | PASS | — |
+| TC-AP-02 | 27/12/2026 | API | Codex | Duyệt đổi sang Có mặt thu hồi quyền bù (REVOKED). Duyệt lại bị từ chối (400). | PASS | — |
+| TC-AP-03 | 27/12/2026 | API | Codex | Khoản hoàn chuyển sang REFUNDED, dư 0. Doanh thu giữ nguyên 58.800.000 ₫. | PASS | — |
+| TC-AP-04 | 27/12/2026 | UI | Codex | Khung so sánh hiện “Học viên”, “Kỹ năng”, “Mức đánh giá · Đạt” và “Số dư” bằng tiếng Việt. | PASS | — |
+| TC-ST-01 | 27/12/2026 | API | Codex | Cả 4 API học viên trả 200. Lịch của An có 8 buổi, mỗi buổi đều có chủ đề. | PASS | — |
+| TC-ST-02 | 27/12/2026 | API | Codex | Lịch không chứa đường dẫn họp. Bình lấy đường dẫn riêng của buổi online thành công (200). | PASS | — |
+| TC-ST-03 | 27/12/2026 | API | Codex | An gọi đường dẫn buổi online của Bình nhận 403, phản hồi không chứa đường dẫn. | PASS | — |
+| TC-PA-01 | 27/12/2026 | API | Codex | Quản lý đổi đệm phòng từ 10 lên 15 phút và khôi phục về 10. Giáo vụ nhận 403. Có 2 dòng nhật ký. | PASS | — |
