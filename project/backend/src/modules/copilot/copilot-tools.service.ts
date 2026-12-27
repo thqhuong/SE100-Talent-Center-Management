@@ -70,7 +70,7 @@ export class CopilotToolsService {
 
   buildRbacRefusal(role: CopilotRole, title: string, message: string, allowedRoleHint: string): ToolExecutionResult {
     return {
-      replyLines: [`**${title}**`, message],
+      replyLines: ['Yêu cầu này nằm ngoài phạm vi phân quyền của tài khoản hiện tại.'],
       cards: [
         {
           type: 'rbac_notice',
@@ -311,8 +311,8 @@ export class CopilotToolsService {
         deliveryMode: 'ONSITE',
         statusLabel: isReady ? 'Sẵn sàng' : 'Đang bảo trì',
         tone: isReady ? 'mint' : 'coral',
-        occupiedSeats: mainEq ? Math.max(0, mainEq.totalQuantity - mainEq.goodQuantity) : 0,
-        maxCapacity: summary ? summary.effectiveCapacity : room.maxHumanCapacity,
+        occupiedSeats: mainEq ? mainEq.goodQuantity : room.maxHumanCapacity,
+        maxCapacity: mainEq ? mainEq.totalQuantity : room.maxHumanCapacity,
         metrics: [
           { label: 'Sức chứa người', value: `${room.maxHumanCapacity} người` },
           {
@@ -806,13 +806,19 @@ export class CopilotToolsService {
       const isOnline = s.courseClass.deliveryMode === 'ONLINE';
       const minutesUntil = (s.startTime.getTime() - now.getTime()) / 60_000;
       const linkAvailable = isOnline && Boolean(s.onlineMeetingUrl) && (actor.role !== 'STUDENT' || minutesUntil <= 30);
+      const platformLabel =
+        s.meetingPlatform === 'GOOGLE_MEET'
+          ? 'Google Meet'
+          : s.meetingPlatform === 'ZOOM'
+            ? 'Zoom'
+            : s.meetingPlatform || 'Meet/Zoom';
       return {
         type: 'schedule_item',
         id: s.id,
         title: `${s.courseClass.name} · Buổi #${s.sessionNumber}`,
         subtitle: `${s.courseClass.classCode} · ${s.topic.title}`,
         timeText: formatVnDateTime(s.startTime),
-        location: isOnline ? `${s.meetingPlatform ?? 'Meet/Zoom'} (Trực tuyến)` : s.room ? `${s.room.roomCode} · ${s.room.name}` : 'Phòng trung tâm',
+        location: isOnline ? `${platformLabel} (Trực tuyến)` : s.room ? `${s.room.roomCode} · ${s.room.name}` : 'Phòng trung tâm',
         teacherName: s.assignedTeacher.fullName,
         deliveryMode: s.courseClass.deliveryMode,
         badgeLabel: isOnline ? (linkAvailable ? 'Link đã mở' : 'Mở trước 30 phút') : 'Tại trung tâm',
