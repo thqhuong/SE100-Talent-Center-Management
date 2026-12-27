@@ -3,7 +3,7 @@
 > Người ghi: Dương Nguyễn Phú Quý · Ngày: 10/12/2026 · Môi trường: Docker local, `develop@1fbf7cf`, dữ liệu seed sạch. Chi tiết từng ca ở [nhật ký thực thi](./qa_round1_execution_log.md).
 > Mức độ: **Major** = sai quy tắc nghiệp vụ đã chốt; **Minor** = sai hiển thị, không sai dữ liệu; **Trivial** = chỉ ảnh hưởng thẩm mỹ.
 > Người xử lý ghi theo phân công ngày 04/11. Mục chưa rõ người nhận để trưởng nhóm phân.
-> Trạng thái cập nhật theo [kiểm thử hồi quy vòng 2](./qa_round2_regression_log.md).
+> Bảng dưới ghi trạng thái tại [vòng 2 ngày 20/12](./qa_round2_regression_log.md). Xem [kết quả đối chiếu ngày 27/12](./qa_round2_regression_log.md#5-đối-chiếu-khi-rà-soát-pr-25-ngày-27122026) cho bản đã gộp #17 và #18.
 
 ## Tổng hợp
 

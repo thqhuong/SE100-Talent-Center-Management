@@ -50,7 +50,7 @@ export function createRecorder() {
     const started = Date.now();
     try {
       const out = await fn();
-      const pass = out.pass !== false;
+      const pass = out.pass === true;
       results.push({ id, title, status: out.status || (pass ? 'PASS' : 'FAIL'), actual: out.actual || '', ms: Date.now() - started });
     } catch (err) {
       results.push({ id, title, status: 'ERROR', actual: String(err?.stack || err).slice(0, 500), ms: Date.now() - started });
