@@ -544,8 +544,6 @@ export default function AppShell({
               <span className="hm-kbd">⌘ K</span>
             </button>
 
-            <HarmonyCopilot user={user} variant="topbar" />
-
             <ThemeToggle compact />
 
             <Popover
@@ -955,6 +953,7 @@ export default function AppShell({
           </div>
         </div>
       </Modal>
+      <HarmonyCopilot user={user} />
     </div>
   );
 }

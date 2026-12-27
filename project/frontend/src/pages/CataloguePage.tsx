@@ -1077,7 +1077,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
           </div>
         </div>
       </footer>
-      <HarmonyCopilot user={null} variant="floating" />
+      <HarmonyCopilot user={user} />
     </div>
   );
 }
