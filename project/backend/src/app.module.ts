@@ -15,6 +15,9 @@ import { GovernanceController } from './modules/governance/governance.controller
 import { MakeupAssistantController } from './modules/makeup-assistant/makeup-assistant.controller';
 import { MakeupAssistantService } from './modules/makeup-assistant/makeup-assistant.service';
 import { CenterRulesService } from './modules/shared/center-rules.service';
+import { CopilotController } from './modules/copilot/copilot.controller';
+import { CopilotService } from './modules/copilot/copilot.service';
+import { CopilotToolsService } from './modules/copilot/copilot-tools.service';
 import { ScheduleController } from './schedule/schedule.controller';
 
 @Module({
@@ -27,6 +30,8 @@ import { ScheduleController } from './schedule/schedule.controller';
     MusicProgressService,
     MakeupAssistantService,
     CenterRulesService,
+    CopilotToolsService,
+    CopilotService,
   ],
   controllers: [
     CatalogController,
@@ -38,6 +43,7 @@ import { ScheduleController } from './schedule/schedule.controller';
     AttendanceProgressController,
     MakeupAssistantController,
     GovernanceController,
+    CopilotController,
   ],
 })
 export class AppModule { }

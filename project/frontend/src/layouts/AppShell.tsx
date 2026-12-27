@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, type Role, type User } from '../api';
 import { useToast } from '../components/ToastContext';
+import HarmonyCopilot from '../components/HarmonyCopilot';
 import {
   BellIcon,
   BookIcon,
@@ -542,6 +543,8 @@ export default function AppShell({
               </span>
               <span className="hm-kbd">⌘ K</span>
             </button>
+
+            <HarmonyCopilot user={user} variant="topbar" />
 
             <ThemeToggle compact />
 

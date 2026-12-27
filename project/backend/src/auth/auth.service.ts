@@ -70,6 +70,21 @@ export class AuthService {
     return {...identity(session.account),studentId:session.account.studentId,staffId:session.account.staffId};
   }
 
+  async optionalActor(req: Request): Promise<Actor | null> {
+    const hash = tokenHash(req);
+    if (!hash) return null;
+    const session = await this.db.authSession.findFirst({
+      where: { tokenHash: hash, expiresAt: { gt: new Date() } },
+      include: { account: { include: profile } },
+    });
+    if (!session) return null;
+    try {
+      return { ...identity(session.account), studentId: session.account.studentId, staffId: session.account.staffId };
+    } catch {
+      return null;
+    }
+  }
+
   async logout(req: Request, res: Response) {
     const hash = tokenHash(req);
     if (hash) await this.db.authSession.deleteMany({where:{tokenHash:hash}});

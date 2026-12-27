@@ -39,7 +39,8 @@ Mở [Bảng GitHub Issues](https://github.com/thqhuong/SE100-Talent-Center-Mana
 | Sửa chữ hoặc cách hiển thị trên web | [Giao diện React](./project/frontend/src/) |
 | Tìm đoạn máy chủ kiểm tra người đăng nhập và trả lịch | [Máy chủ NestJS](./project/backend/src/) |
 | Xem 27 bảng Prisma, migration và dữ liệu mẫu | [Dữ liệu PostgreSQL](./project/backend/prisma/) |
-| Chạy 24 domain unit tests backend | `npm --prefix project/backend run test:unit` |
+| Chạy 24+ domain & copilot unit tests backend | `npm --prefix project/backend run test:unit` |
+| Bật chế độ Gemini cho Harmony Copilot *(tùy chọn)* | Đặt biến môi trường `GEMINI_API_KEY` (và tùy chọn `GEMINI_MODEL`, mặc định `gemini-2.5-flash`). Khi không đặt key hoặc mất mạng, Copilot tự chuyển sang chế độ dữ liệu trực tiếp cục bộ. |
 | Đối chiếu khung Báo cáo cuối kỳ 5 chương, ERD & Screen Flow | [Khung Báo cáo](./docs/report/dot2/report_dot2_skeleton.md) · [Đặc tả ERD](./docs/diagrams/DATABASE_ERD_SPECIFICATION.md) · [Screen Flow](./docs/diagrams/SCREEN_FLOW_AND_INVENTORY.md) |
 | Tạo nhánh, gửi phần mình làm để nhóm kiểm tra | [Cách làm việc nhóm](./CONTRIBUTING.md) |
 | Đưa bản chung lên máy Linux của nhóm | [Hướng dẫn triển khai](./deploy/README.md) |

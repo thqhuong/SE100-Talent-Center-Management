@@ -23,6 +23,7 @@ import {
   ViolinIcon,
 } from '../components/Icons';
 import { useToast } from '../components/ToastContext';
+import HarmonyCopilot from '../components/HarmonyCopilot';
 import { NoticeBanner, StatusPill, ThemeToggle } from '../components/UiPrimitives';
 
 type HeroTab = 'makeup' | 'rooms' | 'progress';
@@ -1076,6 +1077,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
           </div>
         </div>
       </footer>
+      <HarmonyCopilot user={null} variant="floating" />
     </div>
   );
 }
