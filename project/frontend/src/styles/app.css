@@ -3641,8 +3641,12 @@ textarea {
 }
 
 /* ==========================================================================
-   HARMONY COPILOT (Hybrid Role-Aware Drawer & Rich Cards)
+   HARMONY COPILOT (Non-Blocking Right Side Panel & Fixed Bottom-Right FAB)
    ========================================================================== */
+:root {
+  --hm-copilot-w: 392px;
+}
+
 .hm-copilot-fab-circle {
   position: fixed;
   right: 24px;
@@ -3659,8 +3663,7 @@ textarea {
   background: var(--kpi-brand-bg);
   color: #fff;
   box-shadow: 0 14px 32px -8px rgba(89, 53, 184, 0.55), 0 0 0 4px rgba(116, 80, 213, 0.14);
-  cursor: grab;
-  touch-action: none;
+  cursor: pointer;
   user-select: none;
   transition: transform 150ms ease, box-shadow 150ms ease;
 }
@@ -3670,89 +3673,181 @@ textarea {
   box-shadow: 0 18px 38px -8px rgba(89, 53, 184, 0.65), 0 0 0 6px rgba(116, 80, 213, 0.22);
 }
 
-.hm-copilot-fab-circle.is-dragging {
-  cursor: grabbing;
-  transform: scale(1.08);
-  transition: none;
-  box-shadow: 0 22px 44px -8px rgba(89, 53, 184, 0.7), 0 0 0 6px rgba(116, 80, 213, 0.26);
-}
-
-.hm-copilot-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1400;
-  display: flex;
-  background: var(--scrim);
-  backdrop-filter: blur(4px);
-}
-
-.hm-copilot-backdrop.is-floating {
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.hm-copilot-backdrop.is-drawer {
-  align-items: stretch;
-  justify-content: flex-end;
-  padding: 0;
-}
-
 .hm-copilot-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1350;
+  width: min(var(--hm-copilot-w), 100vw);
+  height: 100vh;
   display: flex;
   flex-direction: column;
   background: var(--bg-surface);
-  box-shadow: var(--shadow-float);
-  overflow: hidden;
-}
-
-.hm-copilot-panel.is-floating {
-  width: min(740px, calc(100vw - 28px));
-  height: min(650px, calc(100vh - 40px));
-  border-radius: 20px;
-  border: 1px solid var(--border-frame);
-  animation: hm-copilot-float-in 190ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.hm-copilot-panel.is-drawer {
-  width: min(468px, 100vw);
-  height: 100vh;
-  border-radius: 0;
   border-left: 1px solid var(--border-frame);
-  animation: hm-copilot-slide-in 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: -8px 0 28px -12px rgba(40, 36, 61, 0.16);
+  overflow: hidden;
+  animation: hm-copilot-slide-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.hm-copilot-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border-control);
-  background: var(--bg-surface);
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+[data-theme="dark"] .hm-copilot-panel {
+  box-shadow: -10px 0 32px -10px rgba(0, 0, 0, 0.48);
 }
 
-.hm-copilot-mode-switch:hover {
-  border-color: var(--brand);
-  background: var(--brand-soft);
-  color: var(--brand-soft-fg);
-}
-
-@keyframes hm-copilot-float-in {
-  from {
-    transform: translateY(14px) scale(0.97);
-    opacity: 0;
+@media (min-width: 901px) {
+  body {
+    transition: padding-right 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
-  to {
-    transform: translateY(0) scale(1);
-    opacity: 1;
+
+  body.hm-copilot-open {
+    padding-right: var(--hm-copilot-w);
+  }
+
+  body.hm-copilot-open .hm-floating-dock {
+    left: calc((100vw - var(--hm-copilot-w)) / 2);
+    max-width: calc(100vw - var(--hm-copilot-w) - 48px);
+  }
+
+  body.hm-copilot-open .hm-toast-stack {
+    right: calc(var(--hm-copilot-w) + 18px);
+  }
+}
+
+/* Mirror <=1180px layout when side panel reduces left workspace below ~1188px */
+@media (min-width: 901px) and (max-width: 1580px) {
+  body.hm-copilot-open .hm-kpi-grid,
+  body.hm-copilot-open .hm-skel-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  body.hm-copilot-open .hm-split-main,
+  body.hm-copilot-open .hm-split-master-detail {
+    grid-template-columns: 1fr;
+  }
+
+  body.hm-copilot-open .hm-rooms-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Prevent topbar, session rows, public hero, and week grid overflow on 1280x720..1440px laptops */
+@media (min-width: 901px) and (max-width: 1440px) {
+  body.hm-copilot-open .hm-topbar {
+    padding: 0 18px;
+    gap: 10px;
+  }
+
+  body.hm-copilot-open .hm-user-divider {
+    display: none;
+  }
+
+  body.hm-copilot-open .hm-user-meta strong,
+  body.hm-copilot-open .hm-user-meta small {
+    white-space: nowrap;
+  }
+
+  body.hm-copilot-open .hm-public-container {
+    width: calc(100% - 40px);
+  }
+
+  body.hm-copilot-open .hm-search-trigger {
+    width: auto;
+    padding: 0 10px;
+  }
+
+  body.hm-copilot-open .hm-search-trigger-text,
+  body.hm-copilot-open .hm-kbd {
+    display: none;
+  }
+
+  body.hm-copilot-open .hm-content {
+    padding: 18px 20px 36px;
+  }
+
+  body.hm-copilot-open .hm-session-table-head,
+  body.hm-copilot-open .hm-session-row {
+    grid-template-columns: 60px minmax(140px, 1.8fr) 104px 116px 76px 16px;
+    gap: 8px;
+  }
+
+  body.hm-copilot-open .hm-shell.sidebar-pinned .hm-session-table-head {
+    display: none;
+  }
+
+  body.hm-copilot-open .hm-shell.sidebar-pinned .hm-session-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 14px;
+  }
+
+  body.hm-copilot-open .hm-table-responsive thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  body.hm-copilot-open .hm-table-responsive,
+  body.hm-copilot-open .hm-table-responsive tbody {
+    display: block;
+    width: 100%;
+  }
+
+  body.hm-copilot-open .hm-table-responsive tbody {
+    display: grid;
+    gap: 12px;
+  }
+
+  body.hm-copilot-open .hm-table-responsive tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 14px;
+    border: 1px solid var(--border-frame);
+    border-radius: var(--r-md);
+    background: var(--bg-surface);
+  }
+
+  body.hm-copilot-open .hm-table-responsive tr.row-recommended {
+    background: var(--bg-active-row);
+    border-color: var(--border-brand-subtle);
+  }
+
+  body.hm-copilot-open .hm-table-responsive td {
+    display: grid;
+    gap: 4px;
+    padding: 0;
+    border-bottom: 0;
+    min-width: 0;
+    max-width: 100% !important;
+    white-space: normal !important;
+  }
+
+  body.hm-copilot-open .hm-table-responsive td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  body.hm-copilot-open .hm-table-responsive td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-label);
+  }
+
+  body.hm-copilot-open .hm-public-hero,
+  body.hm-copilot-open .hm-public-consult-split,
+  body.hm-copilot-open .hm-program-list {
+    grid-template-columns: 1fr;
+  }
+
+  body.hm-copilot-open .hm-cal-week-grid {
+    grid-template-columns: repeat(7, minmax(115px, 1fr));
+    overflow-x: auto;
+    padding-bottom: 6px;
   }
 }
 
@@ -4025,24 +4120,6 @@ textarea {
 .hm-copilot-cards {
   display: grid;
   gap: 8px;
-}
-
-.hm-copilot-panel.is-floating .hm-copilot-cards {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.hm-copilot-panel.is-floating .hm-copilot-cards > .hm-copilot-card:only-child {
-  grid-column: 1 / -1;
-}
-
-.hm-copilot-panel.is-floating .hm-copilot-suggestions {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.hm-copilot-panel.is-floating .hm-copilot-suggestions-label {
-  grid-column: 1 / -1;
 }
 
 .hm-copilot-card {
@@ -4371,36 +4448,25 @@ textarea {
     bottom: 84px;
   }
 
-  .hm-copilot-backdrop.is-floating,
-  .hm-copilot-backdrop.is-drawer {
-    align-items: flex-end;
-    justify-content: stretch;
-    padding: 0;
-  }
-
-  .hm-copilot-panel.is-floating,
-  .hm-copilot-panel.is-drawer {
+  .hm-copilot-panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
     width: 100vw;
-    height: 86vh;
+    height: 82vh;
     border-left: 0;
-    border-right: 0;
-    border-bottom: 0;
     border-top: 1px solid var(--border-frame);
     border-radius: 18px 18px 0 0;
     animation-name: hm-copilot-sheet-in;
   }
-
-  .hm-copilot-panel.is-floating .hm-copilot-cards,
-  .hm-copilot-panel.is-floating .hm-copilot-suggestions {
-    grid-template-columns: 1fr;
-  }
-
-  .hm-copilot-mode-switch {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
+  }
+
   .hm-copilot-panel,
   .hm-copilot-dot {
     animation: none;

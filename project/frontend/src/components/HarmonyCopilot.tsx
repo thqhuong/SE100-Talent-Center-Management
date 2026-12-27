@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -20,41 +20,6 @@ interface ChatMessage {
   isError?: boolean;
 }
 
-type CopilotViewMode = 'floating' | 'drawer';
-
-interface FabPosition {
-  left: number;
-  top: number;
-}
-
-const FAB_SIZE = 56;
-const FAB_MARGIN = 12;
-const DRAG_THRESHOLD_PX = 6;
-const FAB_POS_KEY = 'harmony.copilot.fabPos';
-
-function clampFabPosition(left: number, top: number): FabPosition {
-  const maxLeft = Math.max(FAB_MARGIN, window.innerWidth - FAB_SIZE - FAB_MARGIN);
-  const maxTop = Math.max(FAB_MARGIN, window.innerHeight - FAB_SIZE - FAB_MARGIN);
-  return {
-    left: Math.min(Math.max(FAB_MARGIN, left), maxLeft),
-    top: Math.min(Math.max(FAB_MARGIN, top), maxTop),
-  };
-}
-
-function loadSavedFabPosition(): FabPosition | null {
-  try {
-    const raw = sessionStorage.getItem(FAB_POS_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<FabPosition>;
-    if (typeof parsed.left === 'number' && typeof parsed.top === 'number' && Number.isFinite(parsed.left) && Number.isFinite(parsed.top)) {
-      return clampFabPosition(parsed.left, parsed.top);
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 function CopilotEmblem({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -68,25 +33,6 @@ function CopilotEmblem({ size = 24 }: { size?: number }) {
         opacity="0.95"
       />
       <circle cx="19.6" cy="4.4" r="1.3" fill="currentColor" opacity="0.88" />
-    </svg>
-  );
-}
-
-function DockRightIcon({ size = 15 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M12 3.5v13" stroke="currentColor" strokeWidth="1.6" />
-      <rect x="12.6" y="4.1" width="4.3" height="11.8" rx="1.6" fill="currentColor" opacity="0.22" />
-    </svg>
-  );
-}
-
-function CenterFloatIcon({ size = 15 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.6" opacity="0.55" />
-      <rect x="5.5" y="6" width="9" height="8" rx="1.8" fill="currentColor" opacity="0.22" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -327,13 +273,8 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
   const storageKey = `harmony.copilot.history.${user?.id ?? 'guest'}`;
 
   const [open, setOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<CopilotViewMode>('floating');
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [fabPos, setFabPos] = useState<FabPosition | null>(() =>
-    typeof window !== 'undefined' ? loadSavedFabPosition() : null,
-  );
-  const [isDragging, setIsDragging] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
       const raw = sessionStorage.getItem(storageKey);
@@ -345,14 +286,6 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const dragRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    originLeft: number;
-    originTop: number;
-    moved: boolean;
-  } | null>(null);
 
   useEffect(() => {
     try {
@@ -372,30 +305,17 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
   }, [messages, storageKey]);
 
   useEffect(() => {
-    const onResize = () => {
-      setFabPos((prev) => (prev ? clampFabPosition(prev.left, prev.top) : null));
+    document.body.classList.toggle('hm-copilot-open', open);
+    return () => {
+      document.body.classList.remove('hm-copilot-open');
     };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  useEffect(() => {
-    if (!fabPos) return;
-    try {
-      sessionStorage.setItem(FAB_POS_KEY, JSON.stringify(fabPos));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [fabPos]);
+  }, [open]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault();
-        setOpen((prev) => {
-          if (!prev) setViewMode('floating');
-          return !prev;
-        });
+        setOpen((prev) => !prev);
       } else if (e.key === 'Escape' && open) {
         setOpen(false);
       }
@@ -409,7 +329,7 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
       setTimeout(() => inputRef.current?.focus(), 80);
       endRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [open, messages.length, sending, viewMode]);
+  }, [open, messages.length, sending]);
 
   const suggestionsQuery = useQuery({
     queryKey: ['copilot-suggestions', user?.id ?? 'guest', location.pathname],
@@ -417,57 +337,6 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
     enabled: open,
     staleTime: 20_000,
   });
-
-  function handleFabPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      originLeft: rect.left,
-      originTop: rect.top,
-      moved: false,
-    };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-
-  function handleFabPointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
-      drag.moved = true;
-      setIsDragging(true);
-    }
-    if (drag.moved) {
-      setFabPos(clampFabPosition(drag.originLeft + dx, drag.originTop + dy));
-    }
-  }
-
-  function handleFabPointerUp(e: ReactPointerEvent<HTMLButtonElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    const wasDrag = drag.moved;
-    dragRef.current = null;
-    setIsDragging(false);
-    if (!wasDrag) {
-      setViewMode('floating');
-      setOpen(true);
-    }
-  }
-
-  function handleFabPointerCancel(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    dragRef.current = null;
-    setIsDragging(false);
-  }
 
   async function sendPrompt(rawPrompt: string) {
     const text = rawPrompt.trim();
@@ -519,7 +388,9 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
     if (path !== location.pathname) {
       navigate(path);
     }
-    setOpen(false);
+    if (window.innerWidth <= 900) {
+      setOpen(false);
+    }
   }
 
   function handleClear() {
@@ -533,29 +404,15 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
 
   const modeBadge = suggestionsQuery.data?.modeAvailable === 'gemini' ? 'Gemini Hybrid' : 'Dữ liệu trực tiếp';
   const roleLabel = suggestionsQuery.data?.roleLabel ?? (user ? user.role : 'Khách');
-  const fabStyle = fabPos
-    ? { left: `${fabPos.left}px`, top: `${fabPos.top}px`, right: 'auto', bottom: 'auto' }
-    : undefined;
 
   return createPortal(
     <>
       {!open && (
         <button
           type="button"
-          className={`hm-copilot-fab-circle ${isDragging ? 'is-dragging' : ''}`}
-          style={fabStyle}
-          onPointerDown={handleFabPointerDown}
-          onPointerMove={handleFabPointerMove}
-          onPointerUp={handleFabPointerUp}
-          onPointerCancel={handleFabPointerCancel}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setViewMode('floating');
-              setOpen(true);
-            }
-          }}
-          title="Harmony Copilot — Kéo để di chuyển, bấm để mở (Ctrl+J)"
+          className="hm-copilot-fab-circle"
+          onClick={() => setOpen(true)}
+          title="Mở Harmony Copilot (Ctrl+J)"
           aria-label="Mở trợ lý Harmony Copilot (Ctrl+J)"
         >
           <CopilotEmblem size={24} />
@@ -563,48 +420,22 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
       )}
 
       {open && (
-        <div
-          className={`hm-copilot-backdrop is-${viewMode}`}
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false);
-          }}
-        >
-          <aside className={`hm-copilot-panel is-${viewMode}`} role="dialog" aria-modal="true" aria-label="Harmony Copilot">
-            <header className="hm-copilot-header">
-              <div className="hm-copilot-header-left">
-                <span className="hm-copilot-avatar">
-                  <SparklesIcon size={16} />
-                </span>
-                <div>
-                  <div className="hm-copilot-title-row">
-                    <strong>Harmony Copilot</strong>
-                    <span className="hm-copilot-mode-badge">{modeBadge}</span>
-                  </div>
-                  <small>Quyền hiện tại: {roleLabel}</small>
+        <aside className="hm-copilot-panel" role="complementary" aria-label="Harmony Copilot">
+          <header className="hm-copilot-header">
+            <div className="hm-copilot-header-left">
+              <span className="hm-copilot-avatar">
+                <SparklesIcon size={16} />
+              </span>
+              <div>
+                <div className="hm-copilot-title-row">
+                  <strong>Harmony Copilot</strong>
+                  <span className="hm-copilot-mode-badge">{modeBadge}</span>
                 </div>
+                <small>Quyền hiện tại: {roleLabel}</small>
               </div>
-              <div className="hm-copilot-header-actions">
-                <button
-                  type="button"
-                  className="hm-copilot-mode-switch"
-                  onClick={() => setViewMode((m) => (m === 'floating' ? 'drawer' : 'floating'))}
-                  title={viewMode === 'floating' ? 'Hiển thị ở bên phải màn hình' : 'Hiển thị ô chat giữa màn hình'}
-                  aria-label={viewMode === 'floating' ? 'Hiển thị ở bên phải màn hình' : 'Hiển thị ô chat giữa màn hình'}
-                >
-                  {viewMode === 'floating' ? (
-                    <>
-                      <DockRightIcon size={15} />
-                      <span>Ghim phải</span>
-                    </>
-                  ) : (
-                    <>
-                      <CenterFloatIcon size={15} />
-                      <span>Ra giữa</span>
-                    </>
-                  )}
-                </button>
-                {messages.length > 0 && (
+            </div>
+            <div className="hm-copilot-header-actions">
+              {messages.length > 0 && (
                   <button
                     type="button"
                     className="hm-copilot-icon-btn"
@@ -740,7 +571,7 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
                     void sendPrompt(input);
                   }
                 }}
-                placeholder="Hỏi về lớp mở, học bù, phòng đàn, lịch học…"
+                placeholder="Hỏi về lớp, học bù, phòng đàn…"
                 disabled={sending}
                 maxLength={600}
               />
@@ -752,8 +583,7 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
                 Gửi
               </button>
             </form>
-          </aside>
-        </div>
+        </aside>
       )}
     </>,
     document.body,
