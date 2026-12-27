@@ -6,6 +6,8 @@ x-api-env: &api-env
   PUBLIC_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN to the server DNS name}
   COOKIE_SECURE: "true"
   PORT: "3001"
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
 services:
   db:
     image: postgres:16-alpine

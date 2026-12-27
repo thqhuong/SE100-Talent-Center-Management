@@ -218,7 +218,7 @@ export class CopilotService {
   ): Promise<string | null> {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) return null;
-    const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+    const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
     const prompt = [
@@ -241,16 +241,17 @@ export class CopilotService {
         },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 280 },
+          generationConfig: { temperature: 0.2, maxOutputTokens: 512 },
         }),
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) return null;
       const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
       };
       const text = json.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text ?? '')
+        ?.filter((p) => !p.thought)
+        .map((p) => p.text ?? '')
         .join('')
         .trim();
       return text || null;
