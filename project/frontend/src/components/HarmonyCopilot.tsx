@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -412,15 +413,16 @@ export default function HarmonyCopilot({
         </button>
       )}
 
-      {open && (
-        <div
-          className="hm-copilot-backdrop"
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false);
-          }}
-        >
-          <aside className="hm-copilot-drawer" role="dialog" aria-modal="true" aria-label="Harmony Copilot">
+      {open &&
+        createPortal(
+          <div
+            className="hm-copilot-backdrop"
+            role="presentation"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setOpen(false);
+            }}
+          >
+            <aside className="hm-copilot-drawer" role="dialog" aria-modal="true" aria-label="Harmony Copilot">
             <header className="hm-copilot-header">
               <div className="hm-copilot-header-left">
                 <span className="hm-copilot-avatar">
@@ -499,7 +501,7 @@ export default function HarmonyCopilot({
                                   className={`hm-copilot-trace ${step.status === 'blocked' ? 'is-blocked' : ''}`}
                                   title={step.detail}
                                 >
-                                  <CheckIcon size={12} />
+                                  {step.status === 'blocked' ? <XIcon size={12} /> : <CheckIcon size={12} />}
                                   <span>{step.label}</span>
                                 </span>
                               ))}
@@ -571,7 +573,7 @@ export default function HarmonyCopilot({
                     void sendPrompt(input);
                   }
                 }}
-                placeholder="Hỏi về lớp mở, học bù 6 tiêu chí, phòng đàn, lịch học…"
+                placeholder="Hỏi về lớp mở, học bù, phòng đàn, lịch học…"
                 disabled={sending}
                 maxLength={600}
               />
@@ -584,7 +586,8 @@ export default function HarmonyCopilot({
               </button>
             </form>
           </aside>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

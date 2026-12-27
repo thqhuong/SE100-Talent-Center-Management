@@ -3710,7 +3710,7 @@ textarea {
 .hm-copilot-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1100;
+  z-index: 1400;
   display: flex;
   justify-content: flex-end;
   background: var(--scrim);
@@ -4294,9 +4294,9 @@ textarea {
 
 .hm-copilot-composer textarea {
   flex: 1;
-  min-height: 40px;
+  min-height: 42px;
   max-height: 110px;
-  padding: 9px 12px;
+  padding: 10px 12px;
   border-radius: var(--r-md);
   border: 1px solid var(--border-control);
   background: var(--bg-canvas);
@@ -4304,6 +4304,7 @@ textarea {
   font-size: 13.5px;
   line-height: 1.4;
   resize: none;
+  overflow: hidden;
 }
 
 .hm-copilot-composer textarea:focus {
