@@ -105,13 +105,13 @@ textarea {
 
 .hm-btn-secondary {
   background: var(--bg-surface);
-  color: var(--brand-soft-fg);
+  color: var(--ink-1);
   border-color: var(--border-control);
 }
 
 .hm-btn-secondary:hover:not(:disabled) {
-  background: var(--bg-tint);
-  border-color: var(--border-brand-hover);
+  background: var(--bg-subtle);
+  border-color: var(--border-control);
 }
 
 .hm-btn-ghost {
@@ -864,40 +864,76 @@ textarea {
   pointer-events: none;
 }
 
-/* Rich Expressive Solid KPI Cards & Soft Tinted Operational Panels */
+/* Architectural Neutral KPI Cards & Unified Operational Panels */
 .hm-kpi-solid {
-  color: var(--brand-on-solid);
-  border: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-frame);
+  color: var(--ink-1);
 }
 
-.hm-kpi-solid.tone-brand { background: var(--kpi-brand-bg); }
-.hm-kpi-solid.tone-mint { background: var(--kpi-mint-bg); }
-.hm-kpi-solid.tone-peach { background: var(--kpi-peach-bg); }
-.hm-kpi-solid.tone-indigo { background: var(--kpi-indigo-bg); }
+.hm-kpi-solid.tone-brand {
+  box-shadow: inset 0 3px 0 var(--brand);
+}
+
+.hm-kpi-solid.tone-mint {
+  box-shadow: inset 0 3px 0 var(--mint-accent);
+}
+
+.hm-kpi-solid.tone-peach {
+  box-shadow: inset 0 3px 0 var(--peach-accent);
+}
+
+.hm-kpi-solid.tone-indigo {
+  box-shadow: inset 0 3px 0 var(--slate-accent);
+}
 
 .hm-kpi-solid .hm-kpi-top {
-  color: var(--on-brand-muted);
+  color: var(--ink-2);
 }
 
 .hm-kpi-solid .hm-kpi-val strong,
 .hm-kpi-solid .hm-kpi-val span {
-  color: var(--brand-on-solid);
+  color: var(--ink-1);
 }
 
 .hm-kpi-solid .hm-kpi-foot p {
-  color: var(--brand-sub-on-solid);
+  color: var(--ink-3);
+}
+
+.hm-kpi-solid .hm-kpi-watermark {
+  display: none;
 }
 
 .hm-kpi-solid-icon {
   width: 36px;
   height: 36px;
   border-radius: var(--r-md);
-  background: rgba(255, 255, 255, 0.18);
-  color: var(--brand-on-solid);
+  background: var(--bg-subtle);
+  color: var(--ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.hm-kpi-solid.tone-brand .hm-kpi-solid-icon {
+  background: var(--brand-soft);
+  color: var(--brand-soft-fg);
+}
+
+.hm-kpi-solid.tone-mint .hm-kpi-solid-icon {
+  background: var(--mint-bg);
+  color: var(--mint-fg);
+}
+
+.hm-kpi-solid.tone-peach .hm-kpi-solid-icon {
+  background: var(--peach-bg);
+  color: var(--peach-fg);
+}
+
+.hm-kpi-solid.tone-indigo .hm-kpi-solid-icon {
+  background: var(--slate-bg);
+  color: var(--slate-fg);
 }
 
 .hm-card-tinted.tone-brand {
@@ -908,6 +944,7 @@ textarea {
 .hm-card-tinted.tone-peach {
   background: var(--card-tint-peach);
   border-color: var(--card-tint-peach-border);
+  border-left: 3px solid var(--peach-accent);
 }
 
 .hm-card-tinted.tone-mint {
@@ -921,16 +958,16 @@ textarea {
 }
 
 .hm-card-tinted .hm-session-row {
-  border-bottom-color: rgba(116, 80, 213, 0.12);
+  border-bottom-color: var(--border-row);
 }
 
 .hm-card-tinted .hm-session-row.highlight {
-  background: var(--bg-surface);
+  background: var(--bg-tint);
   border: 1px solid var(--border-brand-subtle);
 }
 
 .hm-card-tinted .hm-session-row:hover {
-  background: var(--bg-surface);
+  background: var(--bg-active-row);
 }
 
 .hm-card-tinted.tone-peach .hm-action-list {
@@ -938,7 +975,7 @@ textarea {
 }
 
 .hm-card-tinted.tone-peach .hm-action-item {
-  background: var(--bg-surface);
+  background: var(--bg-canvas);
   border: 1px solid var(--border-frame);
   border-radius: var(--r-md);
   padding: 12px 14px;
@@ -1841,8 +1878,8 @@ textarea {
 }
 
 .hm-login-aside {
-  background: var(--brand);
-  color: var(--brand-on-solid);
+  background: #0E191E;
+  color: var(--on-photo-ink);
   padding: 48px;
   display: flex;
   flex-direction: column;
@@ -1882,9 +1919,9 @@ textarea {
   pointer-events: none;
   background: linear-gradient(
     125deg,
-    rgba(84, 51, 200, 0.86) 0%,
-    rgba(108, 71, 224, 0.56) 58%,
-    rgba(62, 37, 158, 0.34) 100%
+    rgba(11, 22, 27, 0.88) 0%,
+    rgba(14, 34, 42, 0.60) 48%,
+    rgba(11, 18, 22, 0.34) 100%
   );
 }
 
@@ -1896,16 +1933,16 @@ textarea {
 }
 
 .hm-login-brand {
-  color: var(--brand-on-solid);
+  color: var(--on-photo-ink);
   padding: 0;
 }
 
 .hm-login-brand small {
-  color: var(--brand-sub-on-solid);
+  color: var(--on-photo-sub);
 }
 
 .hm-login-logo-box {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.14);
   border-radius: var(--r-md);
   padding: 2px;
 }
@@ -1915,12 +1952,12 @@ textarea {
   line-height: 1.12;
   letter-spacing: -0.025em;
   max-width: 14ch;
-  color: var(--brand-on-solid);
+  color: var(--on-photo-ink);
 }
 
 .hm-login-aside p {
   margin-top: 14px;
-  color: var(--brand-sub-on-solid);
+  color: var(--on-photo-sub);
   max-width: 40ch;
 }
 
@@ -1932,7 +1969,7 @@ textarea {
 
 .hm-login-aside-foot span {
   font-size: var(--fs-sm);
-  color: var(--brand-sub-on-solid);
+  color: var(--on-photo-sub);
 }
 
 .hm-login-main {
@@ -2704,15 +2741,15 @@ textarea {
 
 /* Dark Mode subtle polish on flat surfaces */
 [data-theme="dark"] .hm-login-aside {
-  background: var(--kpi-brand-bg);
+  background: #0A1115;
 }
 
 [data-theme="dark"] .hm-login-aside::after {
   background: linear-gradient(
     125deg,
-    rgba(35, 22, 92, 0.9) 0%,
-    rgba(56, 36, 138, 0.62) 58%,
-    rgba(28, 17, 74, 0.42) 100%
+    rgba(8, 15, 19, 0.90) 0%,
+    rgba(12, 26, 33, 0.64) 50%,
+    rgba(8, 13, 17, 0.42) 100%
   );
 }
 
@@ -3603,7 +3640,7 @@ textarea {
 .hm-toast-progress-bar {
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, var(--brand) 0%, var(--brand-hover) 100%);
+  background: var(--brand);
   transform-origin: left center;
   transform: scaleX(1);
   will-change: transform;
@@ -3647,10 +3684,10 @@ textarea {
   height: 56px;
   padding: 0;
   border-radius: 999px;
-  border: 2px solid rgba(255, 255, 255, 0.28);
-  background: var(--kpi-brand-bg);
-  color: #fff;
-  box-shadow: 0 14px 32px -8px rgba(89, 53, 184, 0.55), 0 0 0 4px rgba(116, 80, 213, 0.14);
+  border: 1px solid color-mix(in srgb, var(--brand-on-solid) 16%, transparent);
+  background: var(--brand);
+  color: var(--brand-on-solid);
+  box-shadow: 0 10px 26px -6px rgba(10, 16, 20, 0.34), 0 2px 6px rgba(10, 16, 20, 0.16);
   cursor: pointer;
   user-select: none;
   transition: transform 150ms ease, box-shadow 150ms ease;
@@ -3658,7 +3695,7 @@ textarea {
 
 .hm-copilot-fab-circle:hover {
   transform: translateY(-2px) scale(1.04);
-  box-shadow: 0 18px 38px -8px rgba(89, 53, 184, 0.65), 0 0 0 6px rgba(116, 80, 213, 0.22);
+  box-shadow: 0 14px 32px -6px rgba(10, 16, 20, 0.42), 0 4px 10px rgba(10, 16, 20, 0.18);
 }
 
 .hm-copilot-panel {
@@ -3673,7 +3710,7 @@ textarea {
   flex-direction: column;
   background: var(--bg-surface);
   border-left: 1px solid var(--border-frame);
-  box-shadow: -8px 0 28px -12px rgba(40, 36, 61, 0.16);
+  box-shadow: -8px 0 28px -12px rgba(17, 24, 27, 0.14);
   overflow: hidden;
   animation: hm-copilot-slide-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -3891,8 +3928,8 @@ textarea {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: var(--kpi-brand-bg);
-  color: #fff;
+  background: var(--brand);
+  color: var(--brand-on-solid);
   flex-shrink: 0;
 }
 
