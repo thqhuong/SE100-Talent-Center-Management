@@ -238,8 +238,38 @@ textarea {
   min-height: 100vh;
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
-  background: var(--bg-canvas);
+  position: relative;
+  background: transparent;
   transition: grid-template-columns 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hm-app-pattern-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.hm-app-pattern-bg .hm-lp-pattern-mask {
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.hm-app-pattern-bg .hm-lp-hero-svg--pattern {
+  color: var(--brand);
+  opacity: 0.11;
+}
+
+[data-theme="dark"] .hm-app-pattern-bg .hm-lp-hero-svg--pattern {
+  color: #B49AFF;
+  opacity: 0.14;
+}
+
+.hm-app-pattern-bg .hm-lp-sprite-stage {
+  opacity: 0.6;
+  mask-image: none;
+  -webkit-mask-image: none;
 }
 
 .hm-shell.sidebar-pinned {
@@ -532,6 +562,8 @@ textarea {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  position: relative;
+  z-index: 1;
 }
 
 .hm-topbar {

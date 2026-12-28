@@ -24,6 +24,14 @@ import {
 } from '../components/Icons';
 import { useToast } from '../components/ToastContext';
 import HarmonyCopilot from '../components/HarmonyCopilot';
+import {
+  HeroBackground,
+  HeroBgSwitcher,
+  getNextHeroBgVariant,
+  persistHeroBgVariant,
+  resolveInitialHeroBg,
+  type HeroBgVariant,
+} from '../components/HeroBackground';
 import { NoticeBanner, StatusPill, ThemeToggle } from '../components/UiPrimitives';
 
 type HeroTab = 'makeup' | 'rooms' | 'progress';
@@ -160,8 +168,33 @@ const PRICING_TIERS = [
 export default function CataloguePage({ user }: { user: User | null }) {
   const toast = useToast();
   const [heroTab, setHeroTab] = useState<HeroTab>('makeup');
+  const [heroBg, setHeroBg] = useState<HeroBgVariant>(() => resolveInitialHeroBg());
   const [activeRole, setActiveRole] = useState<Role>('MANAGER');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  function clearBgParamIfPresent() {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('bg')) {
+      url.searchParams.delete('bg');
+      window.history.replaceState({}, '', url.toString());
+    }
+  }
+
+  function handleHeroBgChange(next: HeroBgVariant) {
+    setHeroBg(next);
+    persistHeroBgVariant(next);
+    clearBgParamIfPresent();
+  }
+
+  function handleHeroSectionClick() {
+    setHeroBg((prev) => {
+      const next = getNextHeroBgVariant(prev);
+      persistHeroBgVariant(next);
+      return next;
+    });
+    clearBgParamIfPresent();
+  }
 
   // B2B Demo Consultation Form State
   const [centerOrName, setCenterOrName] = useState('');
@@ -251,6 +284,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
 
   return (
     <div className="hm-lp-page">
+      <HeroBackground variant={heroBg} />
       {/* Top Sticky Editorial Navbar (Preview 02) */}
       <header className="hm-lp-band hm-lp-header">
         <div className="hm-lp-container hm-lp-nav-inner">
@@ -346,7 +380,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
 
       <main id="main">
         {/* Section 1: Veloxa Preview 02 — Hero & Interactive App Showcase */}
-        <section className="hm-lp-band hm-lp-hero-band">
+        <section className="hm-lp-band hm-lp-hero-band" onClick={handleHeroSectionClick}>
           <div className="hm-lp-hero-glow" aria-hidden="true" />
           <div className="hm-lp-container hm-lp-hero-inner">
             <div className="hm-lp-hero-intro">
@@ -1078,6 +1112,7 @@ export default function CataloguePage({ user }: { user: User | null }) {
         </div>
       </footer>
       <HarmonyCopilot user={user} />
+      <HeroBgSwitcher variant={heroBg} onChange={handleHeroBgChange} />
     </div>
   );
 }
