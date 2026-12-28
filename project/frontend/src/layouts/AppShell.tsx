@@ -233,10 +233,9 @@ export default function AppShell({
     pwMutation.mutate();
   }
 
-  const usesUnifiedNav = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
-  const sidebarFixed = usesUnifiedNav || sidebarPinned;
-  const isSidebarExpanded = sidebarFixed || sidebarHovered || sidebarFocused;
-  const dockHidden = (!usesUnifiedNav && isSidebarExpanded) || drawerOpen;
+  const mergesApprovalsIntoTasks = user.role === 'MANAGER' || user.role === 'ACADEMIC_STAFF';
+  const isSidebarExpanded = sidebarPinned || sidebarHovered || sidebarFocused;
+  const dockHidden = isSidebarExpanded || drawerOpen;
 
   const summary = useQuery({
     queryKey: ['dashboard-summary', user.id],
@@ -363,7 +362,7 @@ export default function AppShell({
     if (key === 'pendingFunds') return summary.data.kpis.pendingFundsCount ?? 0;
     if (key === 'approvals') return user.role === 'TEACHER' ? 0 : (summary.data.kpis.pendingApprovalsCount ?? 0);
     if (key === 'tasks') {
-      return (summary.data.kpis.openTasksCount ?? 0) + (usesUnifiedNav ? summary.data.kpis.pendingApprovalsCount ?? 0 : 0);
+      return (summary.data.kpis.openTasksCount ?? 0) + (mergesApprovalsIntoTasks ? summary.data.kpis.pendingApprovalsCount ?? 0 : 0);
     }
     return 0;
   };
@@ -405,7 +404,7 @@ export default function AppShell({
             >
               <XIcon size={18} />
             </button>
-          ) : !usesUnifiedNav && (
+          ) : (
             <button
               type="button"
               className={`hm-pin-btn ${sidebarPinned ? 'active' : ''}`}
@@ -467,7 +466,7 @@ export default function AppShell({
   };
 
   return (
-    <div className={`hm-shell ${sidebarFixed ? 'sidebar-pinned' : 'rail-mode'}${usesUnifiedNav ? ' hm-unified-navigation' : ''}`}>
+    <div className={`hm-shell ${sidebarPinned ? 'sidebar-pinned' : 'rail-mode'}`}>
       <a href="#main" className="hm-skip-link">
         Bỏ qua tới nội dung chính
       </a>
@@ -486,7 +485,7 @@ export default function AppShell({
         <aside
           aria-label="Thanh điều hướng trái"
           className={`hm-sidebar ${isSidebarExpanded ? 'is-expanded' : 'is-collapsed'} ${
-            !sidebarFixed && isSidebarExpanded ? 'is-hover-overlay' : ''
+            !sidebarPinned && isSidebarExpanded ? 'is-hover-overlay' : ''
           }`}
         >
           {renderNavContent(false)}
