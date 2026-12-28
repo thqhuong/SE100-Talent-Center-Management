@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from 'antd';
 import { ArrowLeftIcon, ArrowRightIcon } from './Icons';
-import { formatClock, formatDateVi, StatusPill, subjectColorVar, type Tone } from './UiPrimitives';
+import { formatClock, formatDateVi, type Tone } from './UiPrimitives';
+import { calendarDates, centerDate, layoutWeek, shiftPeriod, toDayKey } from './calendarLayout';
 
 export interface HarmonyCalEvent {
   id: string;
@@ -18,57 +19,108 @@ export interface HarmonyCalEvent {
 
 const WEEKDAY_LABELS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN'];
 
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
-}
-
-function endOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
-}
-
-function addDays(d: Date, days: number): Date {
-  const next = new Date(d);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
-export function toDayKey(dateLike: Date | string): string {
-  const d = new Date(dateLike);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 export function getCalendarRange(view: 'week' | 'month', anchorDate: Date) {
-  const anchor = startOfDay(anchorDate);
-  if (view === 'week') {
-    const dayIdx = (anchor.getDay() + 6) % 7; // Mon=0..Sun=6
-    const weekStart = addDays(anchor, -dayIdx);
-    const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-    const weekEnd = endOfDay(weekDays[6]);
-    const label = `Tuần ${formatDateVi(weekStart)} – ${formatDateVi(weekDays[6])}`;
-    return {
-      from: weekStart,
-      to: weekEnd,
-      days: weekDays,
-      label,
-    };
-  }
+  const range = calendarDates(view, anchorDate);
+  const { year, month } = centerDate(anchorDate);
+  const label = view === 'week'
+    ? `Tuần ${formatDateVi(range.from)} – ${formatDateVi(range.to)}`
+    : `Tháng ${month + 1} / ${year}`;
+  return { ...range, label };
+}
 
-  const monthFirst = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-  const monthLast = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
-  const startPad = (monthFirst.getDay() + 6) % 7;
-  const endPad = 6 - ((monthLast.getDay() + 6) % 7);
-  const gridStart = addDays(monthFirst, -startPad);
-  const gridEnd = endOfDay(addDays(monthLast, endPad));
-  const totalDays = Math.round((gridEnd.getTime() - gridStart.getTime()) / (24 * 3600_000)) + 1;
-  const days = Array.from({ length: totalDays }, (_, i) => addDays(gridStart, i));
-  const label = `Tháng ${anchor.getMonth() + 1} / ${anchor.getFullYear()}`;
-  return {
-    from: gridStart,
-    to: gridEnd,
-    days,
-    label,
-  };
+function slotLabel(minutes: number) {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${minutes % 60 === 0 ? '00' : '30'}`;
+}
+
+function WeekGrid({ days, byDay, todayKey, onEventClick }: {
+  days: Date[];
+  byDay: Map<string, HarmonyCalEvent[]>;
+  todayKey: string;
+  onEventClick?: (ev: HarmonyCalEvent) => void;
+}) {
+  const { start, end, slots, columns } = useMemo(() => layoutWeek(days, byDay), [days, byDay]);
+  const widths = columns.map(({ maxLanes }) => `minmax(${Math.max(136, maxLanes * 80)}px, 1fr)`);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const axisRef = useRef<HTMLDivElement>(null);
+  // Reveal the first lesson on sparse or evening-only weeks without scrolling the page.
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    const axis = axisRef.current;
+    if (!grid || !axis) return;
+    grid.scrollTo(0, 0);
+    const blocks = Array.from(grid.querySelectorAll<HTMLElement>('.hm-cal-block'));
+    const firstDay = blocks[0]?.parentElement;
+    if (!firstDay) return;
+    if (firstDay.offsetLeft + firstDay.offsetWidth > grid.clientWidth) {
+      grid.scrollLeft = firstDay.offsetLeft - axis.offsetWidth;
+    }
+    const earliest = blocks.reduce((best, block) => {
+      const day = block.parentElement;
+      const visible = day && day.offsetLeft + day.offsetWidth <= grid.scrollLeft + grid.clientWidth;
+      return visible && block.offsetTop < best.offsetTop ? block : best;
+    });
+    if (firstDay.offsetTop + earliest.offsetTop + earliest.offsetHeight > grid.clientHeight) {
+      grid.scrollTop = earliest.offsetTop - grid.clientHeight / 3;
+    }
+  }, [days]);
+  return (
+    <div ref={gridRef} className="hm-cal-week-grid" role="region" aria-label="Thời khóa biểu theo tuần" tabIndex={0}>
+      <div className="hm-cal-timetable" style={{ gridTemplateColumns: `var(--axis-width) ${widths.join(' ')}` }}>
+        <div className="hm-cal-day-head hm-cal-corner">Giờ</div>
+        {columns.map(({ day }, idx) => {
+          const key = toDayKey(day);
+          const { date, month } = centerDate(day);
+          return (
+            <div key={key} className="hm-cal-day-head" aria-current={key === todayKey ? 'date' : undefined}>
+              <span>{WEEKDAY_LABELS[idx]}</span>
+              <strong className="tabular">{date}/{month + 1}</strong>
+            </div>
+          );
+        })}
+        <div className="hm-cal-axis tabular" ref={axisRef} aria-hidden="true">
+          {slots.map((minute) => <div className="hm-cal-tick" key={minute}><span>{slotLabel(minute)}</span></div>)}
+          <div className="hm-cal-tick"><span>{slotLabel(end)}</span></div>
+        </div>
+        {columns.map(({ day, items }, idx) => {
+          const key = toDayKey(day);
+          const label = `${WEEKDAY_LABELS[idx]}, ${formatDateVi(day)}`;
+          return (
+            <section key={key} className={`hm-cal-day-col${key === todayKey ? ' is-today' : ''}`} aria-label={label}>
+              {slots.map((minute) => <div className="hm-cal-slot" key={minute} aria-hidden="true" />)}
+              {items.map(({ event: ev, start: from, end: to, lane, laneCount }) => {
+                const time = `${formatClock(ev.startTime)}–${formatClock(ev.endTime)}`;
+                const detail = [time, ev.title, ev.subtitle, ev.badgeText].filter(Boolean).join(' · ');
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    className="hm-cal-event-card hm-cal-block"
+                    style={{
+                      '--event-accent': ev.accentColor ?? 'var(--brand)',
+                      top: `${100 * (from - start) / (end - start)}%`,
+                      height: `${100 * (to - from) / (end - start)}%`,
+                      left: `${100 * lane / laneCount}%`,
+                      width: `${100 / laneCount}%`,
+                    } as React.CSSProperties}
+                    title={detail}
+                    aria-label={`${label} · ${detail}`}
+                    onClick={() => onEventClick?.(ev)}
+                  >
+                    <span className="hm-cal-block-content">
+                      <span className="hm-cal-event-time tabular">{time}</span>
+                      <strong className="hm-cal-event-title">{ev.title}</strong>
+                      {ev.badgeText && <span className="hm-cal-badge">{ev.badgeText}</span>}
+                      {ev.subtitle && <span className="hm-cal-event-sub">{ev.subtitle}</span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export default function HarmonyCalendar({
@@ -91,9 +143,8 @@ export default function HarmonyCalendar({
 
   const range = useMemo(() => getCalendarRange(view, anchorDate), [view, anchorDate]);
 
-  const { allDayEvents, timedByDay, allByDay } = useMemo(() => {
+  const { allDayEvents, allByDay } = useMemo(() => {
     const allDay: HarmonyCalEvent[] = [];
-    const timedMap = new Map<string, HarmonyCalEvent[]>();
     const allMap = new Map<string, HarmonyCalEvent[]>();
 
     const sorted = [...events].sort(
@@ -106,23 +157,13 @@ export default function HarmonyCalendar({
       listAll.push(ev);
       allMap.set(key, listAll);
 
-      if (ev.allDay) {
-        allDay.push(ev);
-      } else {
-        const list = timedMap.get(key) ?? [];
-        list.push(ev);
-        timedMap.set(key, list);
-      }
+      if (ev.allDay) allDay.push(ev);
     }
-    return { allDayEvents: allDay, timedByDay: timedMap, allByDay: allMap };
+    return { allDayEvents: allDay, allByDay: allMap };
   }, [events]);
 
   function stepRange(direction: -1 | 1) {
-    if (view === 'week') {
-      onAnchorDateChange(addDays(anchorDate, direction * 7));
-    } else {
-      onAnchorDateChange(new Date(anchorDate.getFullYear(), anchorDate.getMonth() + direction, 1));
-    }
+    onAnchorDateChange(shiftPeriod(view, anchorDate, direction));
   }
 
   const rangeHasAnyEvent = useMemo(
@@ -170,51 +211,8 @@ export default function HarmonyCalendar({
             </div>
           )}
 
-          <div className="hm-cal-week-grid">
-            {range.days.map((day, idx) => {
-              const key = toDayKey(day);
-              const isToday = key === todayKey;
-              const dayEvents = timedByDay.get(key) ?? [];
-              return (
-                <section key={key} className={`hm-cal-day-col ${isToday ? 'is-today' : ''}`}>
-                  <header className="hm-cal-day-head">
-                    <span>{WEEKDAY_LABELS[idx]}</span>
-                    <strong>{day.getDate()}/{day.getMonth() + 1}</strong>
-                  </header>
-                  <div className="hm-cal-day-events">
-                    {dayEvents.length === 0 ? (
-                      <div className="hm-cal-day-empty">—</div>
-                    ) : (
-                      dayEvents.map((ev) => (
-                        <button
-                          key={ev.id}
-                          type="button"
-                          className={`hm-cal-event-card tone-${ev.tone ?? 'brand'}`}
-                          style={{
-                            borderLeftColor: ev.accentColor || subjectColorVar(undefined),
-                          }}
-                          onClick={() => onEventClick?.(ev)}
-                        >
-                          <div className="hm-cal-event-time tabular">
-                            {formatClock(ev.startTime)} – {formatClock(ev.endTime)}
-                          </div>
-                          <strong className="hm-cal-event-title">{ev.title}</strong>
-                          {ev.subtitle && <span className="hm-cal-event-sub">{ev.subtitle}</span>}
-                          {ev.badgeText && (
-                            <div style={{ marginTop: 4 }}>
-                              <StatusPill tone={ev.tone ?? 'neutral'}>{ev.badgeText}</StatusPill>
-                            </div>
-                          )}
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-
           {!rangeHasAnyEvent && <p className="hm-cal-empty-note">{emptyText}</p>}
+          <WeekGrid days={range.days} byDay={allByDay} todayKey={todayKey} onEventClick={onEventClick} />
         </div>
       ) : (
         <div className="hm-cal-month-shell">
@@ -226,7 +224,8 @@ export default function HarmonyCalendar({
           <div className="hm-cal-month-grid">
             {range.days.map((day) => {
               const key = toDayKey(day);
-              const inMonth = day.getMonth() === anchorDate.getMonth();
+              const { date, month } = centerDate(day);
+              const inMonth = month === centerDate(anchorDate).month;
               const isToday = key === todayKey;
               const dayItems = allByDay.get(key) ?? [];
               const visible = dayItems.slice(0, 3);
@@ -238,7 +237,7 @@ export default function HarmonyCalendar({
                   className={`hm-cal-month-cell ${inMonth ? '' : 'is-outside'} ${isToday ? 'is-today' : ''}`}
                 >
                   <div className="hm-cal-month-date">
-                    <span>{day.getDate()}</span>
+                    <span>{date}</span>
                     {dayItems.length > 0 && <small className="tabular">{dayItems.length}</small>}
                   </div>
                   <div className="hm-cal-month-pills">

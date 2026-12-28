@@ -39,7 +39,7 @@ const studentAn: Actor = {
   studentId: 'stu-an',
 };
 
-function createFakeDeps() {
+function createFakeTools(pianoClassCount = 1) {
   const futureStart = new Date(Date.now() + 2 * 24 * 3600_000);
   const futureEnd = new Date(futureStart.getTime() + 60 * 60_000);
   const expiresAt = new Date(Date.now() + 20 * 24 * 3600_000);
@@ -48,10 +48,10 @@ function createFakeDeps() {
     courseClass: {
       count: async () => 2,
       findMany: async () => [
-        {
-          id: 'cls-piano-1',
-          classCode: 'PN-CB1-K15',
-          name: 'Piano Cơ bản K15',
+        ...Array.from({ length: pianoClassCount }, (_, i) => ({
+          id: `cls-piano-${i + 1}`,
+          classCode: `PN-CB1-K${15 + i}`,
+          name: `Piano Cơ bản K${15 + i}`,
           deliveryMode: 'ONSITE',
           classType: 'GROUP',
           status: 'ENROLLING',
@@ -59,7 +59,7 @@ function createFakeDeps() {
           committedTuitionFee: 2400000,
           program: { name: 'Piano Cơ bản', levelName: 'Cấp độ 1', subject: { name: 'Piano', code: 'PIANO' } },
           enrollments: [{ id: 'e1' }],
-        },
+        })),
         {
           id: 'cls-vocal-1',
           classCode: 'TN-CB1-K02',
@@ -241,6 +241,11 @@ function createFakeDeps() {
     new MusicProgressService(),
     mockRules,
   );
+  return { mockDb, tools };
+}
+
+function createFakeDeps() {
+  const { mockDb, tools } = createFakeTools();
   return new CopilotService(mockDb, tools);
 }
 
@@ -262,6 +267,47 @@ describe('Harmony Copilot (Hybrid + RBAC)', () => {
     assert.equal(res.role, 'GUEST');
     assert.ok(res.cards.some((c) => c.type === 'class_capacity' && c.code === 'PN-CB1-K15'));
     assert.equal(res.toolTrace[0].status, 'ok');
+  });
+
+  it('Chỉ gửi số lớp đúng bộ môn cho Gemini, tách biệt tổng số khớp và số thẻ', async () => {
+    for (const count of [1, 5]) {
+      const { tools } = createFakeTools(count);
+      const result = await tools.getPublicCatalogue(null, 'Các lớp Piano đang mở ghi danh và học phí?');
+      const shown = Math.min(count, 4);
+      assert.equal(result.rawContext.openClassesCount, count);
+      assert.equal(result.rawContext.returnedCount, shown);
+      assert.equal(result.cards.length, shown);
+      assert.ok(result.cards.every((card) => card.type === 'class_capacity' && card.code.startsWith('PN-')));
+      assert.match(result.replyLines[0], new RegExp(`${count} lớp`));
+      if (count > shown) assert.match(result.replyLines.join(' '), /4 lớp/);
+    }
+  });
+
+  it('Không gợi ý lớp khác khi không có lớp đúng bộ môn và hình thức', async () => {
+    const { tools } = createFakeTools();
+    const result = await tools.getPublicCatalogue(null, 'Có lớp Piano online nào?');
+    assert.equal(result.rawContext.openClassesCount, 0);
+    assert.equal(result.rawContext.returnedCount, 0);
+    assert.deepEqual(result.rawContext.returned, []);
+    assert.deepEqual(result.cards, []);
+    assert.match(result.replyLines[0], /chưa có lớp.*phù hợp/i);
+    assert.match(result.toolTrace[0].detail, /0 lớp/);
+  });
+
+  it('Các câu gợi ý cho khách phân biệt lớp online, lớp Piano và toàn bộ lớp mở', async () => {
+    delete process.env.GEMINI_API_KEY;
+    const copilot = createFakeDeps();
+    const { suggestions } = await copilot.getSuggestions(null);
+    for (const { id, prompt } of suggestions) {
+      const result = await copilot.chat(null, { message: prompt });
+      assert.equal(result.cards.length, id === 'pub-all' ? 2 : 1, prompt);
+      if (id === 'pub-online') {
+        const card = result.cards[0];
+        assert.ok(card.type === 'class_capacity' && card.deliveryMode === 'ONLINE');
+      }
+    }
+    const drums = await copilot.chat(null, { message: 'Lớp Trống còn bao nhiêu chỗ trống?' });
+    assert.deepEqual(drums.cards, []);
   });
 
   it('2. GUEST bị chặn khi hỏi tiền chờ / hàng đợi nội bộ', async () => {

@@ -102,18 +102,25 @@ export class CopilotToolsService {
   async getPublicCatalogue(actor: Actor | null, query = ''): Promise<ToolExecutionResult> {
     const norm = normalizeTextVi(query);
     const filterOnline = norm.includes('online') || norm.includes('truc tuyen') || norm.includes('meet') || norm.includes('zoom');
-    const filterOnsite = norm.includes('onsite') || norm.includes('truc tiep') || norm.includes('trung tam');
+    const filterOnsite = norm.includes('onsite') || norm.includes('truc tiep') || /\b(tai|o) trung tam\b/.test(norm);
     const subjectHints = ['piano', 'guitar', 'thanh nhac', 'vocal', 'trong', 'drum', 'violin', 'organ'];
-    const matchedSubject = subjectHints.find((s) => norm.includes(s));
+    // "Chỗ trống" asks for available seats, not drum classes.
+    const subjectQuery = norm.replace(/\bcho trong\b/g, '');
+    const matchedSubject = subjectHints.find((s) => subjectQuery.includes(s));
 
     const classes = await this.db.courseClass.findMany({
       where: { status: 'ENROLLING' },
       orderBy: [{ startDate: 'asc' }, { classCode: 'asc' }],
-      include: {
-        program: { include: { subject: true } },
-        enrollments: { where: { status: 'ACTIVE' }, select: { id: true } },
+      select: {
+        id: true,
+        classCode: true,
+        name: true,
+        deliveryMode: true,
+        classType: true,
+        committedTuitionFee: true,
+        committedSessionsCount: true,
+        program: { select: { name: true, levelName: true, subject: { select: { name: true, code: true } } } },
       },
-      take: 12,
     });
 
     const filtered = classes.filter((c) => {
@@ -127,8 +134,8 @@ export class CopilotToolsService {
       return true;
     });
 
-    const list = filtered.length > 0 ? filtered.slice(0, 4) : classes.slice(0, 4);
-    const cards: CopilotCard[] = [];
+    const list = filtered.slice(0, 4);
+    const cards: Extract<CopilotCard, { type: 'class_capacity' }>[] = [];
     const lines: string[] = [];
 
     for (const c of list) {
@@ -156,10 +163,11 @@ export class CopilotToolsService {
       });
     }
 
-    if (cards.length === 0) {
-      lines.push('Hiện chưa có lớp mới ở trạng thái mở ghi danh trên hệ thống.');
+    if (filtered.length === 0) {
+      lines.push('Hiện chưa có lớp đang mở ghi danh phù hợp với yêu cầu của bạn.');
     } else {
-      lines.push(`Hiện có **${cards.length} lớp đang mở ghi danh** phù hợp với yêu cầu của bạn (số chỗ tính trực tiếp theo thiết bị/phòng đàn):`);
+      lines.push(`Hiện có **${filtered.length} lớp đang mở ghi danh** phù hợp với yêu cầu của bạn.`);
+      if (filtered.length > cards.length) lines.push(`Đang hiển thị ${cards.length} lớp khai giảng sớm nhất.`);
     }
 
     return {
@@ -169,14 +177,20 @@ export class CopilotToolsService {
         {
           tool: 'RoomCapacityService',
           label: 'Tra cứu lớp mở & sức chứa thực tế',
-          detail: `Quét ${classes.length} lớp ENROLLING, hiển thị ${cards.length} lớp khớp bộ lọc.`,
+          detail: `Tìm thấy ${filtered.length} lớp phù hợp, hiển thị ${cards.length} lớp.`,
           status: 'ok',
         },
       ],
       followUps: actor
         ? ['Phòng đàn nào còn trống?', 'Tình hình công việc hôm nay']
         : ['Lớp học online hiện có', 'Học phí khóa Piano là bao nhiêu?', 'Đăng nhập tài khoản học viên'],
-      rawContext: { openClassesCount: classes.length, returned: cards.map((c) => (c.type === 'class_capacity' ? { code: c.code, title: c.title, occupied: c.occupiedSeats, max: c.maxCapacity, metrics: c.metrics } : c)) },
+      rawContext: {
+        openClassesCount: filtered.length,
+        returnedCount: cards.length,
+        returned: cards.map((c) => ({
+          code: c.code, title: c.title, occupied: c.occupiedSeats, max: c.maxCapacity, metrics: c.metrics,
+        })),
+      },
     };
   }
 

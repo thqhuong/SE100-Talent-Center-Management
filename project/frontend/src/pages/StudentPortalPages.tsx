@@ -91,7 +91,7 @@ export function StudentSchedulePage() {
           <NoticeBanner tone="coral" onRetry={() => void query.refetch()}>
             Chưa tải được lịch học.
           </NoticeBanner>
-        ) : sessions.length === 0 ? (
+        ) : sessions.length === 0 && calView !== 'week' ? (
           <EmptyState title="Bạn chưa có buổi học nào" description="Hãy liên hệ Giáo vụ để kiểm tra ghi danh của bạn." />
         ) : calView !== 'list' ? (
           <HarmonyCalendar
@@ -100,6 +100,7 @@ export function StudentSchedulePage() {
             anchorDate={anchorDate}
             onAnchorDateChange={setAnchorDate}
             onEventClick={(ev) => setSelected(ev.raw as Session)}
+            emptyText={sessions.length ? undefined : 'Bạn chưa có buổi học nào. Hãy liên hệ Giáo vụ để kiểm tra ghi danh của bạn.'}
           />
         ) : (
           <div className="hm-table-wrap">

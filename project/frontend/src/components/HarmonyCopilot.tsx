@@ -410,12 +410,13 @@ export default function HarmonyCopilot({ user }: { user: User | null }) {
       {!open && (
         <button
           type="button"
-          className="hm-copilot-fab-circle"
+          className="hm-copilot-fab"
           onClick={() => setOpen(true)}
-          title="Mở Harmony Copilot (Ctrl+J)"
-          aria-label="Mở trợ lý Harmony Copilot (Ctrl+J)"
+          title="Hỏi Harmony Copilot (Ctrl+J)"
+          aria-keyshortcuts="Control+J Meta+J"
         >
-          <CopilotEmblem size={24} />
+          <CopilotEmblem size={20} />
+          Hỏi Harmony Copilot
         </button>
       )}
 
