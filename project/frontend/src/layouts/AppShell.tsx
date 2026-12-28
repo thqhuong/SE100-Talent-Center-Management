@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, type Role, type User } from '../api';
 import { useToast } from '../components/ToastContext';
+import { AppPatternBackground } from '../components/HeroBackground';
 import HarmonyCopilot from '../components/HarmonyCopilot';
 import {
   BellIcon,
@@ -467,6 +468,7 @@ export default function AppShell({
 
   return (
     <div className={`hm-shell ${sidebarPinned ? 'sidebar-pinned' : 'rail-mode'}`}>
+      <AppPatternBackground />
       <a href="#main" className="hm-skip-link">
         Bỏ qua tới nội dung chính
       </a>

@@ -7,10 +7,17 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-canvas);
+  position: relative;
+  background: transparent;
   color: var(--ink-1);
   font-family: var(--font-display);
   overflow-x: clip;
+}
+
+.hm-lp-page > main,
+.hm-lp-page > footer {
+  position: relative;
+  z-index: 1;
 }
 
 .hm-lp-band {
@@ -19,11 +26,11 @@
 }
 
 .hm-lp-band.band-surface {
-  background: var(--bg-surface);
+  background: color-mix(in srgb, var(--bg-surface) 80%, transparent);
 }
 
 .hm-lp-band.band-tint {
-  background: var(--bg-subtle);
+  background: color-mix(in srgb, var(--bg-subtle) 80%, transparent);
 }
 
 .hm-lp-container {
@@ -285,6 +292,490 @@
 .hm-lp-hero-band {
   border-top: 0;
   overflow: clip;
+}
+
+/* Simplistic Music Hero Background Variants (Fixed viewport + Cross-fade + Animated Sprites) */
+.hm-lp-hero-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.hm-lp-hero-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.65s cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: opacity;
+}
+
+.hm-lp-hero-layer.is-active {
+  opacity: 1;
+}
+
+.hm-lp-hero-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Variant 1: Minimalist side-framed line art */
+.hm-lp-hero-bg--line-art .hm-lp-hero-svg--line-art {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  max-width: 1680px;
+  height: auto;
+  color: var(--brand);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 1) 50%, rgba(0, 0, 0, 0.9) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 1) 50%, rgba(0, 0, 0, 0.9) 100%);
+}
+
+.hm-lp-hero-bg--line-art .hm-lp-staff-group {
+  color: var(--ink-2);
+  opacity: 0.1;
+}
+
+.hm-lp-hero-bg--line-art .hm-lp-instrument-group {
+  color: var(--brand);
+  opacity: 0.28;
+}
+
+.hm-lp-hero-bg--line-art .hm-lp-instrument-fill {
+  fill: var(--brand);
+  fill-opacity: 0.05;
+}
+
+.hm-lp-hero-bg--line-art .hm-lp-accent-notes {
+  color: var(--brand);
+  opacity: 0.34;
+}
+
+.hm-lp-float-a {
+  transform-origin: center;
+  animation: hm-lp-float-a 7.5s ease-in-out infinite alternate;
+}
+
+.hm-lp-float-b {
+  transform-origin: center;
+  animation: hm-lp-float-b 9s ease-in-out infinite alternate;
+}
+
+[data-theme="dark"] .hm-lp-hero-bg--line-art .hm-lp-staff-group {
+  color: #B49AFF;
+  opacity: 0.12;
+}
+
+[data-theme="dark"] .hm-lp-hero-bg--line-art .hm-lp-instrument-group {
+  color: #C4B1FF;
+  opacity: 0.34;
+}
+
+[data-theme="dark"] .hm-lp-hero-bg--line-art .hm-lp-instrument-fill {
+  fill: #B49AFF;
+  fill-opacity: 0.07;
+}
+
+[data-theme="dark"] .hm-lp-hero-bg--line-art .hm-lp-accent-notes {
+  color: #D2C3FF;
+  opacity: 0.38;
+}
+
+/* Variant 2: Delicate repeating musical instrument pattern gliding diagonally */
+.hm-lp-pattern-mask {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask-image:
+    radial-gradient(ellipse 68% 64% at 50% 42%, rgba(0, 0, 0, 0.34) 0%, rgba(0, 0, 0, 0.94) 72%, rgba(0, 0, 0, 0.85) 100%);
+  -webkit-mask-image:
+    radial-gradient(ellipse 68% 64% at 50% 42%, rgba(0, 0, 0, 0.34) 0%, rgba(0, 0, 0, 0.94) 72%, rgba(0, 0, 0, 0.85) 100%);
+}
+
+.hm-lp-pattern-mover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% + 240px);
+  height: calc(100% + 240px);
+  will-change: transform;
+  animation: hm-lp-pattern-glide 26s linear infinite;
+}
+
+.hm-lp-hero-bg--pattern .hm-lp-hero-svg--pattern {
+  color: var(--brand);
+  opacity: 0.18;
+}
+
+[data-theme="dark"] .hm-lp-hero-bg--pattern .hm-lp-hero-svg--pattern {
+  color: #B49AFF;
+  opacity: 0.22;
+}
+
+/* Variant 3: Softly veiled studio photo with gentle Ken Burns drift */
+.hm-lp-hero-bg--studio-photo .hm-lp-hero-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+  opacity: 0.3;
+  filter: saturate(0.75) brightness(1.08) contrast(1.04);
+  transform-origin: center center;
+  will-change: transform;
+  animation: hm-lp-ken-burns 22s ease-in-out infinite alternate;
+}
+
+[data-theme="dark"] .hm-lp-hero-bg--studio-photo .hm-lp-hero-bg-img {
+  opacity: 0.44;
+  filter: saturate(0.95) brightness(0.86);
+}
+
+.hm-lp-hero-bg--studio-photo .hm-lp-hero-bg-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 52% 46% at 50% 34%, color-mix(in srgb, var(--bg-canvas) 82%, transparent) 0%, color-mix(in srgb, var(--bg-canvas) 36%, transparent) 72%, color-mix(in srgb, var(--bg-canvas) 22%, transparent) 100%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--bg-canvas) 16%, transparent) 0%, transparent 45%, color-mix(in srgb, var(--bg-canvas) 34%, transparent) 100%);
+}
+
+[data-theme="dark"] .hm-lp-hero-bg--studio-photo .hm-lp-hero-bg-veil {
+  background:
+    radial-gradient(ellipse 52% 46% at 50% 34%, color-mix(in srgb, var(--bg-canvas) 66%, transparent) 0%, color-mix(in srgb, var(--bg-canvas) 22%, transparent) 72%, color-mix(in srgb, var(--bg-canvas) 16%, transparent) 100%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--bg-canvas) 16%, transparent) 0%, transparent 45%, color-mix(in srgb, var(--bg-canvas) 30%, transparent) 100%);
+}
+
+.hm-lp-hero-bg--studio-photo .hm-lp-hero-svg--wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 42%;
+  transform: translateY(-50%);
+  height: 240px;
+  width: 100%;
+  color: var(--brand);
+}
+
+[data-theme="dark"] .hm-lp-hero-bg--studio-photo .hm-lp-hero-svg--wave {
+  color: #B49AFF;
+}
+
+/* Always-on Animated Music Sprites Layer */
+.hm-lp-sprite-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  mask-image:
+    radial-gradient(ellipse 46% 38% at 50% 36%, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.96) 70%, rgba(0, 0, 0, 0.9) 100%);
+  -webkit-mask-image:
+    radial-gradient(ellipse 46% 38% at 50% 36%, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.96) 70%, rgba(0, 0, 0, 0.9) 100%);
+}
+
+.hm-lp-sprite {
+  position: absolute;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.hm-lp-sprite svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+[data-theme="dark"] .hm-lp-sprite {
+  color: #C7B6FF;
+}
+
+.hm-sprite-drift-right {
+  animation-name: hm-lp-drift-right;
+}
+
+.hm-sprite-drift-left {
+  animation-name: hm-lp-drift-left;
+}
+
+.hm-sprite-diag-up-right {
+  animation-name: hm-lp-diag-up-right;
+}
+
+.hm-sprite-diag-up-left {
+  animation-name: hm-lp-diag-up-left;
+}
+
+@keyframes hm-lp-drift-right {
+  0% {
+    transform: translate3d(-12vw, 0, 0) rotate(-6deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.24;
+  }
+  90% {
+    opacity: 0.24;
+  }
+  100% {
+    transform: translate3d(112vw, -18px, 0) rotate(6deg);
+    opacity: 0;
+  }
+}
+
+@keyframes hm-lp-drift-left {
+  0% {
+    transform: translate3d(112vw, 0, 0) rotate(6deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.24;
+  }
+  90% {
+    opacity: 0.24;
+  }
+  100% {
+    transform: translate3d(-12vw, -14px, 0) rotate(-6deg);
+    opacity: 0;
+  }
+}
+
+@keyframes hm-lp-diag-up-right {
+  0% {
+    transform: translate3d(-10vw, 460px, 0) rotate(-12deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.28;
+  }
+  86% {
+    opacity: 0.28;
+  }
+  100% {
+    transform: translate3d(108vw, -90px, 0) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+@keyframes hm-lp-diag-up-left {
+  0% {
+    transform: translate3d(108vw, 480px, 0) rotate(12deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.28;
+  }
+  86% {
+    opacity: 0.28;
+  }
+  100% {
+    transform: translate3d(-10vw, -80px, 0) rotate(-10deg);
+    opacity: 0;
+  }
+}
+
+@keyframes hm-lp-pattern-glide {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-240px, -240px, 0);
+  }
+}
+
+@keyframes hm-lp-float-a {
+  from {
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    transform: translate3d(0, 8px, 0);
+  }
+}
+
+@keyframes hm-lp-float-b {
+  from {
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes hm-lp-ken-burns {
+  from {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.07) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hm-lp-hero-layer {
+    transition: none;
+  }
+  .hm-lp-float-a,
+  .hm-lp-float-b,
+  .hm-lp-pattern-mover,
+  .hm-lp-hero-bg--studio-photo .hm-lp-hero-bg-img,
+  .hm-lp-sprite {
+    animation: none !important;
+  }
+  .hm-lp-sprite-stage {
+    display: none;
+  }
+}
+
+/* Floating Hero Background Switcher (bottom-left, clear of Copilot FAB) */
+.hm-lp-bg-switcher {
+  position: fixed;
+  left: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  transform: none;
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+  background: var(--bg-floating);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-control);
+  box-shadow: var(--shadow-float);
+  max-width: calc(100vw - 260px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+body.hm-copilot-open .hm-lp-bg-switcher {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+}
+
+.hm-lp-bg-switcher.is-collapsed {
+  padding: 6px;
+}
+
+.hm-lp-bg-switcher-label {
+  font-family: var(--font-mono-label);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  white-space: nowrap;
+  padding-right: 4px;
+}
+
+.hm-lp-bg-switcher-options {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hm-lp-bg-switcher-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.hm-lp-bg-label-compact {
+  display: none;
+}
+
+.hm-lp-bg-switcher-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-1);
+}
+
+.hm-lp-bg-switcher-btn.is-active {
+  background: var(--brand);
+  color: #FFFFFF;
+}
+
+.hm-lp-bg-switcher-hide {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--border-frame);
+  background: var(--bg-subtle);
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.hm-lp-bg-switcher-hide:hover {
+  background: var(--bg-tint);
+  color: var(--ink-1);
+}
+
+@media (max-width: 960px) {
+  .hm-lp-hero-bg--line-art .hm-lp-instrument-group {
+    opacity: 0.12;
+  }
+  .hm-lp-hero-bg--line-art .hm-lp-accent-notes {
+    opacity: 0.14;
+  }
+  .hm-lp-bg-switcher-label {
+    display: none;
+  }
+  .hm-lp-bg-switcher {
+    left: 16px;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 32px);
+    padding: 5px;
+  }
+  .hm-lp-bg-switcher-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .hm-lp-bg-label-full {
+    display: none;
+  }
+  .hm-lp-bg-label-compact {
+    display: inline;
+  }
+  .hm-lp-bg-switcher {
+    gap: 4px;
+    padding: 4px;
+  }
+  .hm-lp-bg-switcher-btn {
+    padding: 5px 10px;
+    font-size: 11.5px;
+  }
+  .hm-lp-bg-switcher-hide {
+    width: 24px;
+    height: 24px;
+    font-size: 14px;
+  }
 }
 
 .hm-lp-hero-glow {
