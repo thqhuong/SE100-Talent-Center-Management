@@ -17,14 +17,14 @@ const base = (size = 18): SVGProps<SVGSVGElement> => ({
 export function HarmonyLogoMark({ size = 38 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 38 38" fill="none" aria-hidden="true">
-      <rect width="38" height="38" rx="11" fill="var(--logo-bg, #007C91)" />
+      <rect width="38" height="38" rx="11" fill="#7450D5" />
       <rect x="7" y="10.5" width="5" height="18" rx="1.2" fill="#FFFFFF" />
       <rect x="13" y="10.5" width="5" height="18" rx="1.2" fill="#FFFFFF" />
       <rect x="19" y="10.5" width="5" height="18" rx="1.2" fill="#FFFFFF" />
       <rect x="25" y="10.5" width="5" height="18" rx="1.2" fill="#FFFFFF" />
-      <rect x="10.8" y="10.5" width="3" height="10.5" rx="0.8" fill="var(--logo-key-dark, #003947)" />
-      <rect x="16.8" y="10.5" width="3" height="10.5" rx="0.8" fill="var(--logo-key-dark, #003947)" />
-      <rect x="22.8" y="10.5" width="3" height="10.5" rx="0.8" fill="var(--logo-key-dark, #003947)" />
+      <rect x="10.8" y="10.5" width="3" height="10.5" rx="0.8" fill="#7450D5" />
+      <rect x="16.8" y="10.5" width="3" height="10.5" rx="0.8" fill="#7450D5" />
+      <rect x="22.8" y="10.5" width="3" height="10.5" rx="0.8" fill="#7450D5" />
     </svg>
   );
 }
@@ -57,10 +57,10 @@ export function StudioPianoArt() {
         <circle cx="72" cy="272" r="96" fill="var(--mint-bg)" />
         <rect x="52" y="44" width="356" height="232" rx="16" fill="var(--bg-surface)" />
         <rect x="76" y="68" width="308" height="38" rx="8" fill="var(--bg-subtle)" />
-        <circle cx="96" cy="87" r="5" fill="var(--brand)" />
-        <circle cx="114" cy="87" r="5" fill="var(--mint-accent)" />
+        <circle cx="96" cy="87" r="5" fill="#7450D5" />
+        <circle cx="114" cy="87" r="5" fill="#247A63" />
         <rect x="294" y="83" width="70" height="8" rx="4" fill="var(--border-control)" />
-        <rect x="76" y="122" width="308" height="128" rx="10" fill="#161D21" />
+        <rect x="76" y="122" width="308" height="128" rx="10" fill="#28243D" />
         {Array.from({ length: 12 }, (_, i) => (
           <rect key={i} x={86 + i * 24.5} y="130" width="21.5" height="110" rx="3" fill="#FFFFFF" />
         ))}
@@ -72,7 +72,7 @@ export function StudioPianoArt() {
             width="14"
             height="68"
             rx="2.5"
-            fill={i === 4 ? 'var(--brand)' : '#161D21'}
+            fill={i === 4 ? '#7450D5' : '#28243D'}
           />
         ))}
       </g>

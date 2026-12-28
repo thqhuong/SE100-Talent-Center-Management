@@ -8,6 +8,7 @@ import {
   ArrowRightIcon,
   BookIcon,
   CalendarIcon,
+  CheckIcon,
   CheckSquareIcon,
   ChevronRightIcon,
   ClockIcon,
@@ -33,7 +34,30 @@ import {
   SegmentedFilter,
   StatusPill,
   subjectColorVar,
+  type Tone,
 } from '../components/UiPrimitives';
+
+const OPS_TASK_TYPE_META: Record<string, { label: string; tone: Tone }> = {
+  MAKEUP_EXPIRING_SOON: { label: 'Học bù', tone: 'brand' },
+  PENDING_FUND_FOLLOWUP: { label: 'Tiền chờ', tone: 'peach' },
+  CONSECUTIVE_ABSENCE: { label: 'Chuyên cần', tone: 'coral' },
+  SCHEDULE_CHANGE_NOTIFY: { label: 'Bảo trì / Lịch', tone: 'mint' },
+};
+
+function getOpsTaskDueMeta(dueAt: unknown): { label: string; tone: Tone } | null {
+  if (typeof dueAt !== 'string' || !dueAt.trim()) return null;
+  const parsed = new Date(dueAt);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfDue = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()).getTime();
+  const diffDays = Math.round((startOfDue - startOfToday) / 86_400_000);
+  const shortDate = `${String(parsed.getDate()).padStart(2, '0')}/${String(parsed.getMonth() + 1).padStart(2, '0')}`;
+  if (diffDays < 0) return { label: `Quá hạn · ${shortDate}`, tone: 'coral' };
+  if (diffDays === 0) return { label: `Hôm nay · ${shortDate}`, tone: 'peach' };
+  if (diffDays <= 2) return { label: `Gấp · ${shortDate}`, tone: 'peach' };
+  return { label: `Hạn ${shortDate}`, tone: 'neutral' };
+}
 
 export default function DashboardPage({ user }: { user: User }) {
   const navigate = useNavigate();
@@ -52,7 +76,7 @@ export default function DashboardPage({ user }: { user: User }) {
   const urgentTasks = (tasksQuery.data ?? [])
     .filter((task) => task.status === 'OPEN' || task.status === 'IN_PROGRESS')
     .sort((a, b) => String(a.dueAt ?? '9999').localeCompare(String(b.dueAt ?? '9999')))
-    .slice(0, 3);
+    .slice(0, 4);
 
   const filteredTodaySessions = useMemo(() => {
     const list = data?.todaySessions ?? [];
@@ -305,37 +329,204 @@ export default function DashboardPage({ user }: { user: User }) {
         }
       />
 
-      {isManager && (
-        <section className="hm-card hm-card-tinted tone-peach">
-          <div className="hm-card-head">
-            <div>
-              <h2>Cần xử lý</h2>
-              <p>{data.actionQueue?.openTasksCount ?? 0} đầu việc đang mở</p>
+      {isManager && (() => {
+        const pendingApprovals = data.actionQueue?.pendingApprovalsCount ?? 0;
+        const pendingFunds = data.actionQueue?.pendingFundsCount ?? 0;
+        const pendingFundTotal = data.actionQueue?.pendingFundTotal ?? 0;
+        const maintRooms = data.actionQueue?.maintenanceRoomsCount ?? 0;
+        const openTasksCount = data.actionQueue?.openTasksCount ?? 0;
+        const totalNeedsAttention = pendingApprovals + pendingFunds + openTasksCount;
+        const isRefreshing = summaryQuery.isFetching || tasksQuery.isFetching;
+
+        return (
+          <section className="hm-card hm-ops-card" aria-labelledby="hm-ops-heading">
+            <div className="hm-ops-head">
+              <div className="hm-ops-title-group">
+                <div className="hm-ops-title-row">
+                  <h2 id="hm-ops-heading">Cần xử lý</h2>
+                  <StatusPill tone={totalNeedsAttention > 0 ? 'peach' : 'mint'}>
+                    <span className="tabular">
+                      {totalNeedsAttention > 0 ? `${totalNeedsAttention} mục đang chờ` : 'Đã xử lý hết'}
+                    </span>
+                  </StatusPill>
+                </div>
+                <p>Phê duyệt ngoại lệ, đối soát tiền chờ và đầu việc sát hạn</p>
+              </div>
+              <div className="hm-ops-actions">
+                <button
+                  type="button"
+                  className={`hm-ops-refresh-btn${isRefreshing ? ' is-spinning' : ''}`}
+                  aria-label="Làm mới hàng đợi"
+                  title="Làm mới hàng đợi"
+                  disabled={isRefreshing}
+                  onClick={() => {
+                    void summaryQuery.refetch();
+                    void tasksQuery.refetch();
+                  }}
+                >
+                  <RefreshIcon size={15} />
+                </button>
+                <Link className="hm-ops-all-link" to="/app/tasks">
+                  Mở bảng việc
+                  <ArrowRightIcon size={14} />
+                </Link>
+              </div>
             </div>
-            <Link className="hm-btn-link" to="/app/tasks">Xem tất cả <ArrowRightIcon size={14} /></Link>
-          </div>
-          <div className="hm-action-list">
-            {(data.actionQueue?.pendingApprovalsCount ?? 0) > 0 && (
-              <Link className="hm-btn-link" to="/app/tasks?tab=approvals">
-                {data.actionQueue?.pendingApprovalsCount} yêu cầu chờ duyệt <ArrowRightIcon size={14} />
+
+            <div className="hm-ops-lanes">
+              <Link className="hm-ops-lane" to="/app/tasks?tab=approvals">
+                <span className="hm-icon-tile tone-brand hm-ops-lane-icon">
+                  <CheckSquareIcon size={18} />
+                </span>
+                <div className="hm-ops-lane-body">
+                  <div className="hm-ops-lane-top">
+                    <strong className="hm-ops-lane-count tabular">{pendingApprovals}</strong>
+                    <span className="hm-ops-lane-label">Yêu cầu chờ duyệt</span>
+                  </div>
+                  <span className="hm-ops-lane-sub">
+                    {pendingApprovals > 0 ? 'Sửa sau chốt, hoàn tiền & ngoại lệ' : 'Không có đơn chờ duyệt'}
+                  </span>
+                </div>
+                <ChevronRightIcon size={16} className="hm-ops-chevron" />
               </Link>
-            )}
-            {(data.actionQueue?.pendingFundsCount ?? 0) > 0 && (
-              <Link className="hm-btn-link" to="/app/pending-funds">
-                {data.actionQueue?.pendingFundsCount} khoản tiền chờ · {formatVnd(data.actionQueue?.pendingFundTotal ?? 0)}
+
+              <Link className="hm-ops-lane" to="/app/pending-funds">
+                <span className="hm-icon-tile tone-peach hm-ops-lane-icon">
+                  <ReceiptIcon size={18} />
+                </span>
+                <div className="hm-ops-lane-body">
+                  <div className="hm-ops-lane-top">
+                    <strong className="hm-ops-lane-count tabular">{pendingFunds}</strong>
+                    <span className="hm-ops-lane-label">Khoản tiền chờ</span>
+                  </div>
+                  <span className="hm-ops-lane-sub">
+                    {pendingFunds > 0 ? (
+                      <>
+                        Tổng <span className="tabular">{formatVnd(pendingFundTotal)}</span>
+                      </>
+                    ) : (
+                      'Đã đối soát gọn'
+                    )}
+                  </span>
+                </div>
+                <ChevronRightIcon size={16} className="hm-ops-chevron" />
               </Link>
-            )}
-            {tasksQuery.isError && (
-              <NoticeBanner tone="coral" onRetry={() => void tasksQuery.refetch()}>Chưa tải được đầu việc.</NoticeBanner>
-            )}
-            {urgentTasks.map((task) => (
-              <Link className="hm-btn-link" key={String(task.id)} to={`/app/tasks?taskId=${encodeURIComponent(String(task.id))}`}>
-                {String(task.title)}{task.dueAt ? ` · Hạn ${formatDateVi(String(task.dueAt))}` : ''}
+
+              <Link className="hm-ops-lane" to={maintRooms > 0 ? '/app/rooms' : '/app/tasks'}>
+                <span className={`hm-icon-tile ${maintRooms > 0 ? 'tone-coral' : 'tone-mint'} hm-ops-lane-icon`}>
+                  <ToolIcon size={18} />
+                </span>
+                <div className="hm-ops-lane-body">
+                  <div className="hm-ops-lane-top">
+                    <strong className="hm-ops-lane-count tabular">{maintRooms}</strong>
+                    <span className="hm-ops-lane-label">Phòng cần kiểm tra</span>
+                  </div>
+                  <span className="hm-ops-lane-sub tabular">
+                    {openTasksCount} đầu việc học vụ đang mở
+                  </span>
+                </div>
+                <ChevronRightIcon size={16} className="hm-ops-chevron" />
               </Link>
-            ))}
-          </div>
-        </section>
-      )}
+            </div>
+
+            <div className="hm-ops-list-wrap">
+              <div className="hm-ops-subbar">
+                <span>Đầu việc ưu tiên theo hạn xử lý</span>
+                <span className="tabular">
+                  {urgentTasks.length > 0
+                    ? `Hiển thị ${urgentTasks.length}/${openTasksCount} việc mở`
+                    : `${openTasksCount} việc mở`}
+                </span>
+              </div>
+
+              {tasksQuery.isPending ? (
+                <div className="hm-ops-rows" aria-busy="true" aria-label="Đang tải danh sách đầu việc">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="hm-ops-row-skel">
+                      <span className="hm-ops-skel-pill" />
+                      <span className="hm-ops-skel-text" />
+                      <span className="hm-ops-skel-due" />
+                    </div>
+                  ))}
+                </div>
+              ) : tasksQuery.isError ? (
+                <div className="hm-ops-feedback">
+                  <NoticeBanner tone="coral" onRetry={() => void tasksQuery.refetch()}>
+                    Chưa tải được danh sách đầu việc.
+                  </NoticeBanner>
+                </div>
+              ) : urgentTasks.length === 0 ? (
+                <div className="hm-ops-empty">
+                  <span className="hm-ops-empty-icon">
+                    <CheckIcon size={14} />
+                  </span>
+                  <span>Tất cả đầu việc học vụ hiện đã được xử lý gọn.</span>
+                </div>
+              ) : (
+                <div className="hm-ops-rows">
+                  {urgentTasks.map((task) => {
+                    const taskId = String(task.id ?? '');
+                    const taskType = typeof task.taskType === 'string' ? task.taskType : '';
+                    const typeMeta = OPS_TASK_TYPE_META[taskType] ?? { label: 'Học vụ', tone: 'neutral' as Tone };
+                    const title = typeof task.title === 'string' && task.title.trim() ? task.title : 'Đầu việc học vụ';
+                    const studentName =
+                      typeof task.studentName === 'string' && task.studentName.trim() ? task.studentName : 'Hệ thống';
+                    const refCode = typeof task.referenceCode === 'string' ? task.referenceCode.trim() : '';
+                    const latestNote =
+                      typeof task.latestContactResult === 'string' ? task.latestContactResult.trim() : '';
+                    const isInProgress = task.status === 'IN_PROGRESS';
+                    const dueMeta = getOpsTaskDueMeta(task.dueAt);
+
+                    return (
+                      <Link
+                        key={taskId}
+                        className="hm-ops-row"
+                        to={`/app/tasks?taskId=${encodeURIComponent(taskId)}`}
+                      >
+                        <div className="hm-ops-row-type">
+                          <StatusPill tone={typeMeta.tone}>{typeMeta.label}</StatusPill>
+                        </div>
+                        <div className="hm-ops-row-main">
+                          <strong className="hm-ops-row-title">{title}</strong>
+                          <span className="hm-ops-row-meta">
+                            <span>{studentName}</span>
+                            {refCode && (
+                              <>
+                                <i aria-hidden="true">·</i>
+                                <span className="hm-ops-ref">{refCode}</span>
+                              </>
+                            )}
+                            {latestNote && (
+                              <>
+                                <i aria-hidden="true">·</i>
+                                <span className="hm-ops-note">{latestNote}</span>
+                              </>
+                            )}
+                          </span>
+                        </div>
+                        <div className="hm-ops-row-status">
+                          <span className={`hm-ops-dot ${isInProgress ? 'is-progress' : 'is-open'}`} aria-hidden="true" />
+                          <span>{isInProgress ? 'Đang theo dõi' : 'Mới'}</span>
+                        </div>
+                        <div className="hm-ops-row-due">
+                          {dueMeta ? (
+                            <StatusPill tone={dueMeta.tone}>
+                              <span className="tabular">{dueMeta.label}</span>
+                            </StatusPill>
+                          ) : (
+                            <span className="hm-ops-due-none">Chưa đặt hạn</span>
+                          )}
+                        </div>
+                        <ChevronRightIcon size={16} className="hm-ops-chevron" />
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })()}
 
       <div className={isManager ? 'hm-kpi-grid-3' : 'hm-kpi-grid'}>
         <KpiCard
