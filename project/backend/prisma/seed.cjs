@@ -47,6 +47,9 @@ async function seed() {
         { id: 'demo-staff-teacher', email: 'teacher@harmony.test', code: 'GV-01', name: 'Nguyễn Hoàng Nam', phone: '0901 234 503', role: 'TEACHER' },
         { id: 'demo-staff-mai', email: 'teacher.mai@harmony.test', code: 'GV-02', name: 'Phạm Mai Anh', phone: '0901 234 504', role: 'TEACHER' },
         { id: 'demo-staff-minh', email: 'teacher.minh@harmony.test', code: 'GV-03', name: 'Trần Đức Minh', phone: '0901 234 505', role: 'TEACHER' },
+        { id: 'demo-staff-thao', email: 'teacher.thao@harmony.test', code: 'GV-04', name: 'Lê Thanh Thảo', phone: '0901 234 506', role: 'TEACHER' },
+        { id: 'demo-staff-hung', email: 'teacher.hung@harmony.test', code: 'GV-05', name: 'Đỗ Quốc Hưng', phone: '0901 234 507', role: 'TEACHER' },
+        { id: 'demo-staff-linh', email: 'staff.linh@harmony.test', code: 'GVU-02', name: 'Nguyễn Ngọc Linh', phone: '0901 234 508', role: 'ACADEMIC_STAFF' },
       ];
       for (const s of staffDefs) {
         await tx.account.create({
@@ -89,6 +92,11 @@ async function seed() {
         ['demo-staff-mai', 'VIOLIN', 'Cơ bản'],
         ['demo-staff-minh', 'GUITAR', 'Cơ bản'],
         ['demo-staff-minh', 'DRUMS', 'Cơ bản'],
+        ['demo-staff-thao', 'VOCAL', 'Cơ bản'],
+        ['demo-staff-thao', 'PIANO', 'Cơ bản'],
+        ['demo-staff-thao', 'PIANO', 'Trung cấp'],
+        ['demo-staff-hung', 'DRUMS', 'Cơ bản'],
+        ['demo-staff-hung', 'GUITAR', 'Cơ bản'],
       ];
       for (const [teacherId, subCode, levelName] of qualPairs) {
         await tx.teacherQualification.create({
@@ -105,6 +113,8 @@ async function seed() {
         ['P-201', 'Phòng Guitar & Trống', 5, 'READY', null, 'GUITAR', 'Guitar classic & acoustic chuẩn', 5, 5, true],
         ['P-301', 'Studio Thanh nhạc', 5, 'READY', null, 'VOCAL', 'Hệ thống âm thanh & micro phòng thu', 2, 2, false],
         ['P-106', 'Phòng Piano 06', 5, 'MAINTENANCE', 'Kiểm tra pedal và phím số 36', 'PIANO', 'Đàn piano điện Korg B2', 5, 3, true],
+        ['P-202', 'Phòng Violin & Hòa tấu', 4, 'READY', null, 'VIOLIN', 'Đàn Violin 4/4 chuẩn phòng tập', 4, 4, true],
+        ['P-302', 'Phòng Piano 03 · Kèm 1:1 & Thu âm', 3, 'READY', null, 'PIANO', 'Đàn Piano cơ Kawai K-300', 3, 3, true],
       ];
       for (const [code, name, maxHumanCapacity, maintenanceStatus, maintenanceNote, subCode, eqName, totalQty, goodQty, isInd] of roomDefs) {
         const room = await tx.room.create({
@@ -140,6 +150,16 @@ async function seed() {
           totalQuantity: 2,
           goodQuantity: 2,
           isIndividualUnit: true,
+        },
+      });
+      await tx.roomEquipment.create({
+        data: {
+          roomId: rooms['P-302'].id,
+          subjectId: subjects['VOCAL'].id,
+          equipmentName: 'Hệ thống âm thanh phòng thu K-300',
+          totalQuantity: 2,
+          goodQuantity: 2,
+          isIndividualUnit: false,
         },
       });
 
@@ -338,6 +358,16 @@ async function seed() {
         { alias: 'thaonhi', code: 'HV-08', name: 'Bùi Thảo Nhi', dob: '2017-12-03', notes: 'Học nhóm sáng cuối tuần.', contact: 'Bùi Thanh Tùng', rel: 'Phụ huynh (Ba)', phone: '0903 111 208' },
         { alias: 'quangvinh', code: 'HV-09', name: 'Ngô Quang Vinh', dob: '2009-03-25', notes: 'Yêu thích Guitar đệm hát.', contact: 'Ngô Thị Hạnh', rel: 'Phụ huynh (Mẹ)', phone: '0903 111 209' },
         { alias: 'baotram', code: 'HV-10', name: 'Lý Bảo Trâm', dob: '2012-07-14', notes: 'Học kèm 1:1 trung cấp Piano.', contact: 'Lý Quốc Việt', rel: 'Phụ huynh (Ba)', phone: '0903 111 210' },
+        { alias: 'minhthu', code: 'HV-11', name: 'Trần Minh Thư', dob: '2014-05-19', notes: 'Đã hoàn thành Piano cơ bản K11, đang học thêm Violin khởi đầu.', contact: 'Trần Quốc Dũng', rel: 'Phụ huynh (Ba)', phone: '0903 111 211', emailAccount: 'minhthu@harmony.test' },
+        { alias: 'giakhang', code: 'HV-12', name: 'Lê Gia Khang', dob: '2011-08-14', notes: 'Đam mê Trống hiện đại, quan tâm học thêm Guitar cuối tuần.', contact: 'Lê Thị Hương', rel: 'Phụ huynh (Mẹ)', phone: '0903 111 212' },
+        { alias: 'thaochi', code: 'HV-13', name: 'Phạm Thảo Chi', dob: '2005-03-22', notes: 'Sinh viên học kết hợp Violin và Thanh nhạc trực tuyến.', contact: 'Phạm Thảo Chi', rel: 'Bản thân', phone: '0903 111 213', emailAccount: 'thaochi@harmony.test' },
+        { alias: 'duyanh', code: 'HV-14', name: 'Nguyễn Duy Anh', dob: '2013-11-08', notes: 'Có 1 quyền học bù Trống sắp hết hạn trong 4 ngày.', contact: 'Nguyễn Văn Tùng', rel: 'Phụ huynh (Ba)', phone: '0903 111 214' },
+        { alias: 'phuonglinh', code: 'HV-15', name: 'Vũ Phương Linh', dob: '2015-09-30', notes: 'Nắm cao độ nhanh, đã hoàn thành 1 buổi học bù Violin.', contact: 'Vũ Thị Ngọc', rel: 'Phụ huynh (Mẹ)', phone: '0903 111 215' },
+        { alias: 'hoangnam_hv', code: 'HV-16', name: 'Đoàn Hoàng Nam', dob: '2007-02-11', notes: 'Học Trống hiện đại K02 tối thứ 3 và thứ 6.', contact: 'Đoàn Minh Hải', rel: 'Phụ huynh (Ba)', phone: '0903 111 216' },
+        { alias: 'khanhlinh', code: 'HV-17', name: 'Trương Khánh Linh', dob: '2016-06-27', notes: 'Học song song kèm 1:1 Piano online qua Zoom và Thanh nhạc K04.', contact: 'Trương Văn Sơn', rel: 'Phụ huynh (Ba)', phone: '0903 111 217' },
+        { alias: 'tuananh', code: 'HV-18', name: 'Bùi Tuấn Anh', dob: '2008-12-04', notes: 'Học viên mới đăng ký tư vấn, chưa ghi danh lớp nào.', contact: 'Bùi Thị Mai', rel: 'Phụ huynh (Mẹ)', phone: '0903 111 218' },
+        { alias: 'giabao', code: 'HV-19', name: 'Đỗ Gia Bảo', dob: '2012-04-09', notes: 'Đăng ký trước cả Trống K03 và Violin K02 cuối tuần.', contact: 'Đỗ Quốc Hùng', rel: 'Phụ huynh (Ba)', phone: '0903 111 219' },
+        { alias: 'ngochan', code: 'HV-20', name: 'Hồ Ngọc Hân', dob: '2014-10-16', notes: 'Thích nhạc cụ dây và nhịp điệu sôi động.', contact: 'Hồ Thị Lan', rel: 'Phụ huynh (Mẹ)', phone: '0903 111 220' },
       ];
       for (const sd of studentDefs) {
         const st = await tx.student.create({
@@ -487,6 +517,118 @@ async function seed() {
           committedDurationMinutes: 60,
           committedTuitionFee: 6000000,
           startDate: vnTime(-5, 10, 0),
+        },
+      });
+      classes['VL-CB1-K01'] = await tx.courseClass.create({
+        data: {
+          classCode: 'VL-CB1-K01',
+          name: 'Violin khởi đầu · K01',
+          programId: programs['VIOLIN-CB1'].id,
+          deliveryMode: 'ONSITE',
+          classType: 'GROUP',
+          status: 'ONGOING',
+          minCapacity: 2,
+          maxCapacity: 4,
+          committedSessionsCount: 24,
+          committedDurationMinutes: 60,
+          committedTuitionFee: 2600000,
+          startDate: vnTime(-6, 17, 0),
+        },
+      });
+      classes['DR-CB1-K02'] = await tx.courseClass.create({
+        data: {
+          classCode: 'DR-CB1-K02',
+          name: 'Trống hiện đại · K02',
+          programId: programs['DRUMS-CB1'].id,
+          deliveryMode: 'ONSITE',
+          classType: 'GROUP',
+          status: 'ONGOING',
+          minCapacity: 2,
+          maxCapacity: 3,
+          committedSessionsCount: 24,
+          committedDurationMinutes: 60,
+          committedTuitionFee: 2500000,
+          startDate: vnTime(-5, 18, 0),
+        },
+      });
+      classes['TN-CB1-K04'] = await tx.courseClass.create({
+        data: {
+          classCode: 'TN-CB1-K04',
+          name: 'Thanh nhạc nền tảng · K04 (Online)',
+          programId: programs['VOCAL-CB1'].id,
+          deliveryMode: 'ONLINE',
+          classType: 'GROUP',
+          status: 'ENROLLING',
+          minCapacity: 2,
+          maxCapacity: 5,
+          committedSessionsCount: 24,
+          committedDurationMinutes: 60,
+          committedTuitionFee: 2400000,
+          startDate: vnTime(1, 19, 30),
+        },
+      });
+      classes['DR-CB1-K03'] = await tx.courseClass.create({
+        data: {
+          classCode: 'DR-CB1-K03',
+          name: 'Trống hiện đại · K03 (Sắp khai giảng)',
+          programId: programs['DRUMS-CB1'].id,
+          deliveryMode: 'ONSITE',
+          classType: 'GROUP',
+          status: 'ENROLLING',
+          minCapacity: 2,
+          maxCapacity: 3,
+          committedSessionsCount: 24,
+          committedDurationMinutes: 60,
+          committedTuitionFee: 2500000,
+          startDate: vnTime(1, 10, 0),
+        },
+      });
+      classes['VL-CB1-K02'] = await tx.courseClass.create({
+        data: {
+          classCode: 'VL-CB1-K02',
+          name: 'Violin khởi đầu · K02 (Cuối tuần)',
+          programId: programs['VIOLIN-CB1'].id,
+          deliveryMode: 'ONSITE',
+          classType: 'GROUP',
+          status: 'ENROLLING',
+          minCapacity: 2,
+          maxCapacity: 4,
+          committedSessionsCount: 24,
+          committedDurationMinutes: 60,
+          committedTuitionFee: 2600000,
+          startDate: vnTime(1, 8, 30),
+        },
+      });
+      classes['PN-11-K04'] = await tx.courseClass.create({
+        data: {
+          classCode: 'PN-11-K04',
+          name: 'Piano kèm 1:1 · K04 (Online Zoom)',
+          programId: programs['PIANO-CB1'].id,
+          deliveryMode: 'ONLINE',
+          classType: 'ONE_ON_ONE',
+          status: 'ONGOING',
+          minCapacity: 1,
+          maxCapacity: 1,
+          committedSessionsCount: 24,
+          committedDurationMinutes: 60,
+          committedTuitionFee: 6000000,
+          startDate: vnTime(-4, 19, 0),
+        },
+      });
+      classes['PN-CB1-K11'] = await tx.courseClass.create({
+        data: {
+          classCode: 'PN-CB1-K11',
+          name: 'Piano cơ bản · K11 (Hoàn thành)',
+          programId: programs['PIANO-CB1'].id,
+          deliveryMode: 'ONSITE',
+          classType: 'GROUP',
+          status: 'COMPLETED',
+          minCapacity: 2,
+          maxCapacity: 5,
+          committedSessionsCount: 24,
+          committedDurationMinutes: 60,
+          committedTuitionFee: 2400000,
+          startDate: vnTime(-14, 14, 0),
         },
       });
 
@@ -750,10 +892,298 @@ async function seed() {
         status: 'SCHEDULED',
       });
 
+      // VL-CB1-K01 (Violin ONGOING — GV Mai Anh, P-202)
+      await mkSession('vl1-s1', {
+        classId: classes['VL-CB1-K01'].id,
+        sessionNumber: 1,
+        topicId: topicsByKey['VIOLIN-CB1'][0].id,
+        roomId: rooms['P-202'].id,
+        assignedTeacherId: 'demo-staff-mai',
+        startTime: vnTime(-6, 17, 0),
+        endTime: vnTime(-6, 18, 0),
+        status: 'LOCKED',
+      });
+      await mkSession('vl1-makeup-past', {
+        classId: classes['VL-CB1-K01'].id,
+        sessionNumber: 99,
+        topicId: topicsByKey['VIOLIN-CB1'][0].id,
+        roomId: rooms['P-202'].id,
+        assignedTeacherId: 'demo-staff-mai',
+        startTime: vnTime(-4, 10, 0),
+        endTime: vnTime(-4, 11, 0),
+        status: 'LOCKED',
+        isPrivateMakeupSession: true,
+        roomNote: 'Buổi học bù riêng đã hoàn thành của Vũ Phương Linh.',
+      });
+      await mkSession('vl1-s2', {
+        classId: classes['VL-CB1-K01'].id,
+        sessionNumber: 2,
+        topicId: topicsByKey['VIOLIN-CB1'][1].id,
+        roomId: rooms['P-202'].id,
+        assignedTeacherId: 'demo-staff-mai',
+        startTime: vnTime(-3, 17, 0),
+        endTime: vnTime(-3, 18, 0),
+        status: 'LOCKED',
+      });
+      await mkSession('vl1-s3-today', {
+        classId: classes['VL-CB1-K01'].id,
+        sessionNumber: 3,
+        topicId: topicsByKey['VIOLIN-CB1'][2].id,
+        roomId: rooms['P-202'].id,
+        assignedTeacherId: 'demo-staff-mai',
+        startTime: vnTime(0, 17, 0),
+        endTime: vnTime(0, 18, 0),
+        status: 'SCHEDULED',
+      });
+      await mkSession('vl1-s4', {
+        classId: classes['VL-CB1-K01'].id,
+        sessionNumber: 4,
+        topicId: topicsByKey['VIOLIN-CB1'][3].id,
+        roomId: rooms['P-202'].id,
+        assignedTeacherId: 'demo-staff-mai',
+        startTime: vnTime(3, 17, 0),
+        endTime: vnTime(3, 18, 0),
+        status: 'SCHEDULED',
+      });
+      await mkSession('vl1-s5', {
+        classId: classes['VL-CB1-K01'].id,
+        sessionNumber: 5,
+        topicId: topicsByKey['VIOLIN-CB1'][0].id,
+        roomId: rooms['P-202'].id,
+        assignedTeacherId: 'demo-staff-mai',
+        startTime: vnTime(7, 17, 0),
+        endTime: vnTime(7, 18, 0),
+        status: 'SCHEDULED',
+      });
+
+      // DR-CB1-K02 (Drums ONGOING — GV Quốc Hưng, P-201)
+      await mkSession('dr2-s1', {
+        classId: classes['DR-CB1-K02'].id,
+        sessionNumber: 1,
+        topicId: topicsByKey['DRUMS-CB1'][0].id,
+        roomId: rooms['P-201'].id,
+        assignedTeacherId: 'demo-staff-hung',
+        startTime: vnTime(-5, 18, 0),
+        endTime: vnTime(-5, 19, 0),
+        status: 'LOCKED',
+      });
+      await mkSession('dr2-s2', {
+        classId: classes['DR-CB1-K02'].id,
+        sessionNumber: 2,
+        topicId: topicsByKey['DRUMS-CB1'][1].id,
+        roomId: rooms['P-201'].id,
+        assignedTeacherId: 'demo-staff-hung',
+        startTime: vnTime(-1, 18, 0),
+        endTime: vnTime(-1, 19, 0),
+        status: 'LOCKED',
+      });
+      await mkSession('dr2-s3-today', {
+        classId: classes['DR-CB1-K02'].id,
+        sessionNumber: 3,
+        topicId: topicsByKey['DRUMS-CB1'][2].id,
+        roomId: rooms['P-201'].id,
+        assignedTeacherId: 'demo-staff-hung',
+        startTime: vnTime(0, 18, 30),
+        endTime: vnTime(0, 19, 30),
+        status: 'SCHEDULED',
+      });
+      await mkSession('dr2-s4', {
+        classId: classes['DR-CB1-K02'].id,
+        sessionNumber: 4,
+        topicId: topicsByKey['DRUMS-CB1'][3].id,
+        roomId: rooms['P-201'].id,
+        assignedTeacherId: 'demo-staff-hung',
+        startTime: vnTime(2, 18, 0),
+        endTime: vnTime(2, 19, 0),
+        status: 'SCHEDULED',
+      });
+      await mkSession('dr2-s5', {
+        classId: classes['DR-CB1-K02'].id,
+        sessionNumber: 5,
+        topicId: topicsByKey['DRUMS-CB1'][0].id,
+        roomId: rooms['P-201'].id,
+        assignedTeacherId: 'demo-staff-hung',
+        startTime: vnTime(5, 18, 0),
+        endTime: vnTime(5, 19, 0),
+        status: 'SCHEDULED',
+      });
+
+      // TN-CB1-K04 (Vocal ONLINE ENROLLING — GV Thanh Thảo)
+      await mkSession('tn4-s1', {
+        classId: classes['TN-CB1-K04'].id,
+        sessionNumber: 1,
+        topicId: topicsByKey['VOCAL-CB1'][0].id,
+        roomId: null,
+        assignedTeacherId: 'demo-staff-thao',
+        startTime: vnTime(1, 19, 30),
+        endTime: vnTime(1, 20, 30),
+        status: 'SCHEDULED',
+        onlineMeetingUrl: 'https://meet.google.com/harmony-tn-cb1-k04',
+        meetingPlatform: 'GOOGLE_MEET',
+      });
+      await mkSession('tn4-s2', {
+        classId: classes['TN-CB1-K04'].id,
+        sessionNumber: 2,
+        topicId: topicsByKey['VOCAL-CB1'][1].id,
+        roomId: null,
+        assignedTeacherId: 'demo-staff-thao',
+        startTime: vnTime(4, 19, 30),
+        endTime: vnTime(4, 20, 30),
+        status: 'SCHEDULED',
+        onlineMeetingUrl: 'https://meet.google.com/harmony-tn-cb1-k04',
+        meetingPlatform: 'GOOGLE_MEET',
+      });
+      await mkSession('tn4-s3', {
+        classId: classes['TN-CB1-K04'].id,
+        sessionNumber: 3,
+        topicId: topicsByKey['VOCAL-CB1'][2].id,
+        roomId: null,
+        assignedTeacherId: 'demo-staff-thao',
+        startTime: vnTime(8, 19, 30),
+        endTime: vnTime(8, 20, 30),
+        status: 'SCHEDULED',
+        onlineMeetingUrl: 'https://meet.google.com/harmony-tn-cb1-k04',
+        meetingPlatform: 'GOOGLE_MEET',
+      });
+
+      // DR-CB1-K03 (Drums ENROLLING — GV Quốc Hưng, P-201)
+      await mkSession('dr3-s1', {
+        classId: classes['DR-CB1-K03'].id,
+        sessionNumber: 1,
+        topicId: topicsByKey['DRUMS-CB1'][0].id,
+        roomId: rooms['P-201'].id,
+        assignedTeacherId: 'demo-staff-hung',
+        startTime: vnTime(1, 10, 0),
+        endTime: vnTime(1, 11, 0),
+        status: 'SCHEDULED',
+      });
+      await mkSession('dr3-s2', {
+        classId: classes['DR-CB1-K03'].id,
+        sessionNumber: 2,
+        topicId: topicsByKey['DRUMS-CB1'][1].id, // T02 — eligible makeup for Duy Anh!
+        roomId: rooms['P-201'].id,
+        assignedTeacherId: 'demo-staff-hung',
+        startTime: vnTime(4, 10, 0),
+        endTime: vnTime(4, 11, 0),
+        status: 'SCHEDULED',
+      });
+      await mkSession('dr3-s3', {
+        classId: classes['DR-CB1-K03'].id,
+        sessionNumber: 3,
+        topicId: topicsByKey['DRUMS-CB1'][2].id,
+        roomId: rooms['P-201'].id,
+        assignedTeacherId: 'demo-staff-hung',
+        startTime: vnTime(8, 10, 0),
+        endTime: vnTime(8, 11, 0),
+        status: 'SCHEDULED',
+      });
+
+      // VL-CB1-K02 (Violin ENROLLING — GV Mai Anh, P-202, 08:30–09:30 to keep 30m gap from 10:00)
+      await mkSession('vl2-s1', {
+        classId: classes['VL-CB1-K02'].id,
+        sessionNumber: 1,
+        topicId: topicsByKey['VIOLIN-CB1'][0].id,
+        roomId: rooms['P-202'].id,
+        assignedTeacherId: 'demo-staff-mai',
+        startTime: vnTime(1, 8, 30),
+        endTime: vnTime(1, 9, 30),
+        status: 'SCHEDULED',
+      });
+      await mkSession('vl2-s2', {
+        classId: classes['VL-CB1-K02'].id,
+        sessionNumber: 2,
+        topicId: topicsByKey['VIOLIN-CB1'][1].id,
+        roomId: rooms['P-202'].id,
+        assignedTeacherId: 'demo-staff-mai',
+        startTime: vnTime(5, 8, 30),
+        endTime: vnTime(5, 9, 30),
+        status: 'SCHEDULED',
+      });
+      await mkSession('vl2-s3', {
+        classId: classes['VL-CB1-K02'].id,
+        sessionNumber: 3,
+        topicId: topicsByKey['VIOLIN-CB1'][2].id,
+        roomId: rooms['P-202'].id,
+        assignedTeacherId: 'demo-staff-mai',
+        startTime: vnTime(8, 8, 30),
+        endTime: vnTime(8, 9, 30),
+        status: 'SCHEDULED',
+      });
+
+      // PN-11-K04 (Piano 1:1 ONLINE Zoom — GV Thanh Thảo)
+      await mkSession('pn11k4-s1', {
+        classId: classes['PN-11-K04'].id,
+        sessionNumber: 1,
+        topicId: topicsByKey['PIANO-CB1'][0].id,
+        roomId: null,
+        assignedTeacherId: 'demo-staff-thao',
+        startTime: vnTime(-4, 19, 0),
+        endTime: vnTime(-4, 20, 0),
+        status: 'LOCKED',
+        onlineMeetingUrl: 'https://zoom.us/j/98451236789',
+        meetingPlatform: 'ZOOM',
+      });
+      await mkSession('pn11k4-s2-today', {
+        classId: classes['PN-11-K04'].id,
+        sessionNumber: 2,
+        topicId: topicsByKey['PIANO-CB1'][1].id,
+        roomId: null,
+        assignedTeacherId: 'demo-staff-thao',
+        startTime: vnTime(0, 14, 0),
+        endTime: vnTime(0, 15, 0),
+        status: 'SCHEDULED',
+        onlineMeetingUrl: 'https://zoom.us/j/98451236789',
+        meetingPlatform: 'ZOOM',
+      });
+      await mkSession('pn11k4-s3', {
+        classId: classes['PN-11-K04'].id,
+        sessionNumber: 3,
+        topicId: topicsByKey['PIANO-CB1'][2].id,
+        roomId: null,
+        assignedTeacherId: 'demo-staff-thao',
+        startTime: vnTime(3, 19, 0),
+        endTime: vnTime(3, 20, 0),
+        status: 'SCHEDULED',
+        onlineMeetingUrl: 'https://zoom.us/j/98451236789',
+        meetingPlatform: 'ZOOM',
+      });
+
+      // PN-CB1-K11 (Piano COMPLETED — GV Thanh Thảo, P-302, all past LOCKED)
+      await mkSession('k11-s1', {
+        classId: classes['PN-CB1-K11'].id,
+        sessionNumber: 1,
+        topicId: topicsByKey['PIANO-CB1'][0].id,
+        roomId: rooms['P-302'].id,
+        assignedTeacherId: 'demo-staff-thao',
+        startTime: vnTime(-14, 14, 0),
+        endTime: vnTime(-14, 15, 0),
+        status: 'LOCKED',
+      });
+      await mkSession('k11-s2', {
+        classId: classes['PN-CB1-K11'].id,
+        sessionNumber: 2,
+        topicId: topicsByKey['PIANO-CB1'][1].id,
+        roomId: rooms['P-302'].id,
+        assignedTeacherId: 'demo-staff-thao',
+        startTime: vnTime(-10, 14, 0),
+        endTime: vnTime(-10, 15, 0),
+        status: 'LOCKED',
+      });
+      await mkSession('k11-s3', {
+        classId: classes['PN-CB1-K11'].id,
+        sessionNumber: 3,
+        topicId: topicsByKey['PIANO-CB1'][5].id,
+        roomId: rooms['P-302'].id,
+        assignedTeacherId: 'demo-staff-thao',
+        startTime: vnTime(-7, 14, 0),
+        endTime: vnTime(-7, 15, 0),
+        status: 'LOCKED',
+      });
+
       // 8. Enrollments & Receipts
       const enrollments = {};
       let enrollIdx = 1;
-      const createEnrollmentWithReceipt = async (key, studentAlias, classCode, fee, method, bankRef = null) => {
+      const createEnrollmentWithReceipt = async (key, studentAlias, classCode, fee, method, bankRef = null, status = 'ACTIVE') => {
         const idx = enrollIdx++;
         const codeNum = String(idx).padStart(2, '0');
         const st = students[studentAlias];
@@ -763,7 +1193,7 @@ async function seed() {
             enrollmentCode: `GD-2026-${codeNum}`,
             studentId: st.id,
             classId: cls.id,
-            status: 'ACTIVE',
+            status,
             agreedTuitionFee: fee,
             appliedMinLeaveNoticeHours: 24,
             appliedMakeupExpiryDays: 30,
@@ -817,6 +1247,35 @@ async function seed() {
 
       // PN-11-K03 (1:1): Bảo Trâm (1/1)
       await createEnrollmentWithReceipt('baotram-11', 'baotram', 'PN-11-K03', 6000000, 'BANK_TRANSFER', 'VCB-202611-0008');
+
+      // VL-CB1-K01 (Violin): Minh Thư, Thảo Chi, Phương Linh (3/4)
+      await createEnrollmentWithReceipt('minhthu-vl1', 'minhthu', 'VL-CB1-K01', 2600000, 'BANK_TRANSFER', 'VCB-202611-0009');
+      await createEnrollmentWithReceipt('thaochi-vl1', 'thaochi', 'VL-CB1-K01', 2600000, 'BANK_TRANSFER', 'TCB-202611-0010');
+      await createEnrollmentWithReceipt('phuonglinh-vl1', 'phuonglinh', 'VL-CB1-K01', 2600000, 'CASH');
+
+      // DR-CB1-K02 (Drums FULL 3/3): Gia Khang, Duy Anh, Hoàng Nam
+      await createEnrollmentWithReceipt('giakhang-dr2', 'giakhang', 'DR-CB1-K02', 2500000, 'CASH');
+      await createEnrollmentWithReceipt('duyanh-dr2', 'duyanh', 'DR-CB1-K02', 2500000, 'BANK_TRANSFER', 'ACB-202611-0011');
+      await createEnrollmentWithReceipt('hoangnam-dr2', 'hoangnam_hv', 'DR-CB1-K02', 2500000, 'BANK_TRANSFER', 'MB-202611-0012');
+
+      // TN-CB1-K04 (Online Vocal ENROLLING): Thảo Chi, Khánh Linh (2/5)
+      await createEnrollmentWithReceipt('thaochi-tn4', 'thaochi', 'TN-CB1-K04', 2400000, 'BANK_TRANSFER', 'VCB-202611-0013');
+      await createEnrollmentWithReceipt('khanhlinh-tn4', 'khanhlinh', 'TN-CB1-K04', 2400000, 'CASH');
+
+      // DR-CB1-K03 (Drums ENROLLING): Gia Bảo, Ngọc Hân (2/3)
+      await createEnrollmentWithReceipt('giabao-dr3', 'giabao', 'DR-CB1-K03', 2500000, 'BANK_TRANSFER', 'VCB-202611-0014');
+      await createEnrollmentWithReceipt('ngochan-dr3', 'ngochan', 'DR-CB1-K03', 2500000, 'CASH');
+
+      // VL-CB1-K02 (Violin ENROLLING): Gia Bảo, Ngọc Hân (2/4)
+      await createEnrollmentWithReceipt('giabao-vl2', 'giabao', 'VL-CB1-K02', 2600000, 'CASH');
+      await createEnrollmentWithReceipt('ngochan-vl2', 'ngochan', 'VL-CB1-K02', 2600000, 'BANK_TRANSFER', 'TCB-202611-0015');
+
+      // PN-11-K04 (1:1 Online Zoom): Khánh Linh (1/1)
+      await createEnrollmentWithReceipt('khanhlinh-pn11k4', 'khanhlinh', 'PN-11-K04', 6000000, 'BANK_TRANSFER', 'VCB-202611-0016');
+
+      // PN-CB1-K11 (COMPLETED): Minh Thư, Thảo Chi
+      await createEnrollmentWithReceipt('minhthu-k11', 'minhthu', 'PN-CB1-K11', 2400000, 'CASH', null, 'COMPLETED');
+      await createEnrollmentWithReceipt('thaochi-k11', 'thaochi', 'PN-CB1-K11', 2400000, 'BANK_TRANSFER', 'MB-202611-0017', 'COMPLETED');
 
       // 9. Attendance, Skill Assessments, Leave Requests & Makeup Rights
       // K12 S1 (LOCKED): An, Hà My, Gia Huy present + assessments
@@ -1474,6 +1933,287 @@ async function seed() {
         },
       });
 
+      // ---------------------------------------------------------------
+      // Enriched Attendance, Progress, Leave & Full Makeup Lifecycle
+      // ---------------------------------------------------------------
+      // A. VL-CB1-K01 S1 (LOCKED): Minh Thư & Thảo Chi PRESENT; Phương Linh ABSENT with valid leave (>=24h) -> USED via past private makeup!
+      for (const [alias, enKey] of [['minhthu', 'minhthu-vl1'], ['thaochi', 'thaochi-vl1']]) {
+        await tx.attendance.create({
+          data: {
+            sessionId: sessions['vl1-s1'].id,
+            studentId: students[alias].id,
+            enrollmentId: enrollments[enKey].id,
+            status: 'PRESENT',
+            note: 'Tư thế đặt đàn vững, kéo vĩ thẳng đều trên dây buông.',
+            lockedByTeacherId: 'demo-staff-mai',
+            lockedAt: vnTime(-6, 18, 5),
+          },
+        });
+      }
+      await tx.attendance.create({
+        data: {
+          sessionId: sessions['vl1-s1'].id,
+          studentId: students['phuonglinh'].id,
+          enrollmentId: enrollments['phuonglinh-vl1'].id,
+          status: 'ABSENT',
+          note: 'Đã báo nghỉ trước 36 giờ, chờ xếp bù bài T01.',
+          lockedByTeacherId: 'demo-staff-mai',
+          lockedAt: vnTime(-6, 18, 5),
+        },
+      });
+      const linhLeave = await tx.leaveRequest.create({
+        data: {
+          enrollmentId: enrollments['phuonglinh-vl1'].id,
+          originalSessionId: sessions['vl1-s1'].id,
+          reason: 'Tham gia sinh hoạt ngoại khóa tại trường',
+          contactChannel: 'Zalo phụ huynh',
+          reportedAt: vnTime(-8, 5, 0),
+          recordedAt: vnTime(-8, 5, 20),
+          recordedByStaffId: 'demo-staff-linh',
+        },
+      });
+      const linhRight = await tx.makeupRight.create({
+        data: {
+          enrollmentId: enrollments['phuonglinh-vl1'].id,
+          originalSessionId: sessions['vl1-s1'].id,
+          leaveRequestId: linhLeave.id,
+          expiresAt: vnTime(24, 18, 0),
+          status: 'USED',
+          revocationOrExtensionReason: 'Đã gia hạn thêm 5 ngày và hoàn tất buổi bù riêng.',
+        },
+      });
+      const linhBooking = await tx.makeupBooking.create({
+        data: {
+          makeupRightId: linhRight.id,
+          targetSessionId: sessions['vl1-makeup-past'].id,
+          status: 'ATTENDED',
+          confirmedByStaffId: 'demo-staff-linh',
+          confirmedAt: vnTime(-5, 10, 0),
+        },
+      });
+      await tx.attendance.create({
+        data: {
+          sessionId: sessions['vl1-makeup-past'].id,
+          studentId: students['phuonglinh'].id,
+          enrollmentId: enrollments['phuonglinh-vl1'].id,
+          makeupBookingId: linhBooking.id,
+          status: 'PRESENT',
+          note: 'Hoàn thành buổi học bù bài T01, kéo vĩ ổn định.',
+          lockedByTeacherId: 'demo-staff-mai',
+          lockedAt: vnTime(-4, 11, 5),
+        },
+      });
+      // VL-CB1-K01 S2 (LOCKED): all 3 students PRESENT
+      for (const [alias, enKey] of [['minhthu', 'minhthu-vl1'], ['thaochi', 'thaochi-vl1'], ['phuonglinh', 'phuonglinh-vl1']]) {
+        await tx.attendance.create({
+          data: {
+            sessionId: sessions['vl1-s2'].id,
+            studentId: students[alias].id,
+            enrollmentId: enrollments[enKey].id,
+            status: 'PRESENT',
+            note: 'Bấm chuẩn ngón 1-2-3 trên dây La và Rê.',
+            lockedByTeacherId: 'demo-staff-mai',
+            lockedAt: vnTime(-3, 18, 5),
+          },
+        });
+      }
+      await tx.skillAssessment.createMany({
+        data: [
+          { studentId: students['minhthu'].id, enrollmentId: enrollments['minhthu-vl1'].id, actualSessionId: sessions['vl1-s1'].id, skillReferenceId: skillsByKey['VIOLIN-CB1'][0].id, practiceSegment: 'Kéo dây buông A – D', level: 'PRACTICING', comment: 'Giữ vĩ tương đối thẳng, cần giảm lực ép gần gót vĩ.', assessedByTeacherId: 'demo-staff-mai', assessedAt: vnTime(-6, 18, 5) },
+          { studentId: students['minhthu'].id, enrollmentId: enrollments['minhthu-vl1'].id, actualSessionId: sessions['vl1-s2'].id, skillReferenceId: skillsByKey['VIOLIN-CB1'][0].id, practiceSegment: 'Kéo dây buông A – D – G', level: 'ACHIEVED', comment: 'Đường vĩ thẳng và âm thanh sáng, tiến bộ rõ rệt.', assessedByTeacherId: 'demo-staff-mai', assessedAt: vnTime(-3, 18, 5) },
+          { studentId: students['minhthu'].id, enrollmentId: enrollments['minhthu-vl1'].id, actualSessionId: sessions['vl1-s2'].id, skillReferenceId: skillsByKey['VIOLIN-CB1'][1].id, practiceSegment: 'Suzuki Book 1 · Bài 1', level: 'PRACTICING', comment: 'Cao độ ngón 1-2 chuẩn, đang chỉnh ngón 3 dây La.', assessedByTeacherId: 'demo-staff-mai', assessedAt: vnTime(-3, 18, 5) },
+          { studentId: students['thaochi'].id, enrollmentId: enrollments['thaochi-vl1'].id, actualSessionId: sessions['vl1-s1'].id, skillReferenceId: skillsByKey['VIOLIN-CB1'][0].id, practiceSegment: 'Dây buông 4 phách chậm', level: 'ACHIEVED', comment: 'Âm sắc ấm, vai trái thả lỏng tốt.', assessedByTeacherId: 'demo-staff-mai', assessedAt: vnTime(-6, 18, 5) },
+          { studentId: students['thaochi'].id, enrollmentId: enrollments['thaochi-vl1'].id, actualSessionId: sessions['vl1-s2'].id, skillReferenceId: skillsByKey['VIOLIN-CB1'][1].id, practiceSegment: 'Ngón 1-2-3 dây La & Rê', level: 'ACHIEVED', comment: 'Bấm chuẩn cao độ ngay lần đầu.', assessedByTeacherId: 'demo-staff-mai', assessedAt: vnTime(-3, 18, 5) },
+          // Phương Linh's assessment from the ATTENDED makeup session maps back to her original enrollment!
+          { studentId: students['phuonglinh'].id, enrollmentId: enrollments['phuonglinh-vl1'].id, actualSessionId: sessions['vl1-makeup-past'].id, skillReferenceId: skillsByKey['VIOLIN-CB1'][0].id, practiceSegment: 'Buổi học bù T01 · Dây buông A – D', level: 'PRACTICING', comment: 'Bù bài đầy đủ, nắm chắc tư thế cầm vĩ.', assessedByTeacherId: 'demo-staff-mai', assessedAt: vnTime(-4, 11, 5) },
+          { studentId: students['phuonglinh'].id, enrollmentId: enrollments['phuonglinh-vl1'].id, actualSessionId: sessions['vl1-s2'].id, skillReferenceId: skillsByKey['VIOLIN-CB1'][0].id, practiceSegment: 'Chuyển dây A sang D mượt mà', level: 'ACHIEVED', comment: 'Đường vĩ thẳng đều, đã theo kịp nhịp lớp.', assessedByTeacherId: 'demo-staff-mai', assessedAt: vnTime(-3, 18, 5) },
+          { studentId: students['phuonglinh'].id, enrollmentId: enrollments['phuonglinh-vl1'].id, actualSessionId: sessions['vl1-s2'].id, skillReferenceId: skillsByKey['VIOLIN-CB1'][1].id, practiceSegment: 'Suzuki Book 1 · Thế tay 1', level: 'PRACTICING', comment: 'Tiếp tục luyện tai nghe cao độ ngón 2.', assessedByTeacherId: 'demo-staff-mai', assessedAt: vnTime(-3, 18, 5) },
+        ],
+      });
+
+      // B. DR-CB1-K02 S1 (LOCKED): Gia Khang ABSENT with LATE leave (<24h) -> NO MakeupRight (pending exception approval)
+      await tx.attendance.create({
+        data: {
+          sessionId: sessions['dr2-s1'].id,
+          studentId: students['giakhang'].id,
+          enrollmentId: enrollments['giakhang-dr2'].id,
+          status: 'ABSENT',
+          note: 'Báo nghỉ muộn trước giờ học 6 tiếng do sốt nhẹ.',
+          lockedByTeacherId: 'demo-staff-hung',
+          lockedAt: vnTime(-5, 19, 5),
+        },
+      });
+      const giakhangLeave = await tx.leaveRequest.create({
+        data: {
+          enrollmentId: enrollments['giakhang-dr2'].id,
+          originalSessionId: sessions['dr2-s1'].id,
+          reason: 'Bị sốt nhẹ đột xuất trước giờ học',
+          contactChannel: 'Điện thoại phụ huynh',
+          reportedAt: vnTime(-5, 12, 0),
+          recordedAt: vnTime(-5, 12, 10),
+          recordedByStaffId: 'demo-staff-staff',
+        },
+      });
+      for (const [alias, enKey] of [['duyanh', 'duyanh-dr2'], ['hoangnam_hv', 'hoangnam-dr2']]) {
+        await tx.attendance.create({
+          data: {
+            sessionId: sessions['dr2-s1'].id,
+            studentId: students[alias].id,
+            enrollmentId: enrollments[enKey].id,
+            status: 'PRESENT',
+            note: 'Cầm dùi chuẩn, giữ nhịp 70 BPM ổn định.',
+            lockedByTeacherId: 'demo-staff-hung',
+            lockedAt: vnTime(-5, 19, 5),
+          },
+        });
+      }
+      // DR-CB1-K02 S2 (LOCKED): Duy Anh ABSENT with valid leave -> PENDING_SLOT expiring in 4 days!
+      await tx.attendance.create({
+        data: {
+          sessionId: sessions['dr2-s2'].id,
+          studentId: students['duyanh'].id,
+          enrollmentId: enrollments['duyanh-dr2'].id,
+          status: 'ABSENT',
+          note: 'Báo nghỉ trước 28 giờ do lịch học thêm.',
+          lockedByTeacherId: 'demo-staff-hung',
+          lockedAt: vnTime(-1, 19, 5),
+        },
+      });
+      const duyanhLeave = await tx.leaveRequest.create({
+        data: {
+          enrollmentId: enrollments['duyanh-dr2'].id,
+          originalSessionId: sessions['dr2-s2'].id,
+          reason: 'Trùng lịch ôn thi học sinh giỏi tại trường',
+          contactChannel: 'Zalo phụ huynh',
+          reportedAt: vnTime(-2, 14, 0),
+          recordedAt: vnTime(-2, 14, 15),
+          recordedByStaffId: 'demo-staff-linh',
+        },
+      });
+      const duyanhRight = await tx.makeupRight.create({
+        data: {
+          enrollmentId: enrollments['duyanh-dr2'].id,
+          originalSessionId: sessions['dr2-s2'].id,
+          leaveRequestId: duyanhLeave.id,
+          expiresAt: vnTime(4, 19, 0),
+          status: 'PENDING_SLOT',
+        },
+      });
+      for (const [alias, enKey] of [['giakhang', 'giakhang-dr2'], ['hoangnam_hv', 'hoangnam-dr2']]) {
+        await tx.attendance.create({
+          data: {
+            sessionId: sessions['dr2-s2'].id,
+            studentId: students[alias].id,
+            enrollmentId: enrollments[enKey].id,
+            status: 'PRESENT',
+            note: 'Phối hợp tay chân nhịp Rock 8 beat tốt.',
+            lockedByTeacherId: 'demo-staff-hung',
+            lockedAt: vnTime(-1, 19, 5),
+          },
+        });
+      }
+      await tx.skillAssessment.createMany({
+        data: [
+          { studentId: students['giakhang'].id, enrollmentId: enrollments['giakhang-dr2'].id, actualSessionId: sessions['dr2-s2'].id, skillReferenceId: skillsByKey['DRUMS-CB1'][1].id, practiceSegment: 'Rock Groove 8 beat', level: 'PRACTICING', comment: 'Giữ nhịp snare chắc, cần ổn định chân kick ở phách 3.', assessedByTeacherId: 'demo-staff-hung', assessedAt: vnTime(-1, 19, 5) },
+          { studentId: students['duyanh'].id, enrollmentId: enrollments['duyanh-dr2'].id, actualSessionId: sessions['dr2-s1'].id, skillReferenceId: skillsByKey['DRUMS-CB1'][0].id, practiceSegment: 'Single Stroke 70 BPM', level: 'ACHIEVED', comment: 'Cổ tay nảy tự nhiên, âm lượng hai tay đồng đều.', assessedByTeacherId: 'demo-staff-hung', assessedAt: vnTime(-5, 19, 5) },
+          { studentId: students['hoangnam_hv'].id, enrollmentId: enrollments['hoangnam-dr2'].id, actualSessionId: sessions['dr2-s1'].id, skillReferenceId: skillsByKey['DRUMS-CB1'][0].id, practiceSegment: 'Matched grip & Single Stroke', level: 'ACHIEVED', comment: 'Kỹ thuật cầm dùi rất chắc chắn.', assessedByTeacherId: 'demo-staff-hung', assessedAt: vnTime(-5, 19, 5) },
+          { studentId: students['hoangnam_hv'].id, enrollmentId: enrollments['hoangnam-dr2'].id, actualSessionId: sessions['dr2-s2'].id, skillReferenceId: skillsByKey['DRUMS-CB1'][1].id, practiceSegment: 'Groove 8 beat 85 BPM', level: 'ACHIEVED', comment: 'Giữ tempo rất đều khi chơi liên tục 16 ô nhịp.', assessedByTeacherId: 'demo-staff-hung', assessedAt: vnTime(-1, 19, 5) },
+        ],
+      });
+
+      // C. PN-11-K04 S1 (LOCKED Online Zoom): Khánh Linh PRESENT
+      await tx.attendance.create({
+        data: {
+          sessionId: sessions['pn11k4-s1'].id,
+          studentId: students['khanhlinh'].id,
+          enrollmentId: enrollments['khanhlinh-pn11k4'].id,
+          status: 'PRESENT',
+          note: 'Kết nối Zoom rõ, góc quay thấy rõ hai bàn tay.',
+          lockedByTeacherId: 'demo-staff-thao',
+          lockedAt: vnTime(-4, 20, 5),
+        },
+      });
+      await tx.skillAssessment.createMany({
+        data: [
+          { studentId: students['khanhlinh'].id, enrollmentId: enrollments['khanhlinh-pn11k4'].id, actualSessionId: sessions['pn11k4-s1'].id, skillReferenceId: skillsByKey['PIANO-CB1'][0].id, practiceSegment: 'Nhận diện khóa Sol online', level: 'PRACTICING', comment: 'Đọc nhanh nốt Đô-Son, luyện thêm quãng trầm.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-4, 20, 5) },
+          { studentId: students['khanhlinh'].id, enrollmentId: enrollments['khanhlinh-pn11k4'].id, actualSessionId: sessions['pn11k4-s1'].id, skillReferenceId: skillsByKey['PIANO-CB1'][3].id, practiceSegment: 'Dáng ngón cong qua camera', level: 'ACHIEVED', comment: 'Tư thế ngồi chuẩn dù học trực tuyến tại nhà.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-4, 20, 5) },
+        ],
+      });
+
+      // D. PN-CB1-K11 (COMPLETED): Minh Thư (ABSENT S1 -> EXPIRED makeup right) & Thảo Chi (all PRESENT, all ACHIEVED!)
+      await tx.attendance.create({
+        data: {
+          sessionId: sessions['k11-s1'].id,
+          studentId: students['minhthu'].id,
+          enrollmentId: enrollments['minhthu-k11'].id,
+          status: 'ABSENT',
+          note: 'Báo nghỉ hợp lệ nhưng không xếp lịch bù trong thời hạn.',
+          lockedByTeacherId: 'demo-staff-thao',
+          lockedAt: vnTime(-14, 15, 5),
+        },
+      });
+      const minhthuLeave = await tx.leaveRequest.create({
+        data: {
+          enrollmentId: enrollments['minhthu-k11'].id,
+          originalSessionId: sessions['k11-s1'].id,
+          reason: 'Gia đình đi công tác cuối tuần',
+          contactChannel: 'Zalo phụ huynh',
+          reportedAt: vnTime(-16, 8, 0),
+          recordedAt: vnTime(-16, 8, 15),
+          recordedByStaffId: 'demo-staff-staff',
+        },
+      });
+      await tx.makeupRight.create({
+        data: {
+          enrollmentId: enrollments['minhthu-k11'].id,
+          originalSessionId: sessions['k11-s1'].id,
+          leaveRequestId: minhthuLeave.id,
+          expiresAt: vnTime(-1, 15, 0),
+          status: 'EXPIRED',
+          revocationOrExtensionReason: 'Quá hạn 30 ngày chưa đăng ký ca học bù.',
+        },
+      });
+      await tx.attendance.create({
+        data: {
+          sessionId: sessions['k11-s1'].id,
+          studentId: students['thaochi'].id,
+          enrollmentId: enrollments['thaochi-k11'].id,
+          status: 'PRESENT',
+          note: 'Nắm bài rất nhanh.',
+          lockedByTeacherId: 'demo-staff-thao',
+          lockedAt: vnTime(-14, 15, 5),
+        },
+      });
+      for (const sessKey of ['k11-s2', 'k11-s3']) {
+        const offset = sessKey === 'k11-s2' ? -10 : -7;
+        for (const [alias, enKey] of [['minhthu', 'minhthu-k11'], ['thaochi', 'thaochi-k11']]) {
+          await tx.attendance.create({
+            data: {
+              sessionId: sessions[sessKey].id,
+              studentId: students[alias].id,
+              enrollmentId: enrollments[enKey].id,
+              status: 'PRESENT',
+              note: sessKey === 'k11-s3' ? 'Hoàn thành biểu diễn tổng ôn cuối khóa.' : 'Giữ nhịp rất ổn định.',
+              lockedByTeacherId: 'demo-staff-thao',
+              lockedAt: vnTime(offset, 15, 5),
+            },
+          });
+        }
+      }
+      await tx.skillAssessment.createMany({
+        data: [
+          { studentId: students['minhthu'].id, enrollmentId: enrollments['minhthu-k11'].id, actualSessionId: sessions['k11-s2'].id, skillReferenceId: skillsByKey['PIANO-CB1'][0].id, practiceSegment: 'Thị tấu C Major', level: 'ACHIEVED', comment: 'Đọc trôi chảy cả hai khóa.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-10, 15, 5) },
+          { studentId: students['minhthu'].id, enrollmentId: enrollments['minhthu-k11'].id, actualSessionId: sessions['k11-s2'].id, skillReferenceId: skillsByKey['PIANO-CB1'][1].id, practiceSegment: 'Metronome 76 BPM', level: 'PRACTICING', comment: 'Hơi nhanh ở 2 ô nhịp cuối.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-10, 15, 5) },
+          { studentId: students['minhthu'].id, enrollmentId: enrollments['minhthu-k11'].id, actualSessionId: sessions['k11-s3'].id, skillReferenceId: skillsByKey['PIANO-CB1'][1].id, practiceSegment: 'Biểu diễn tổng ôn 16 ô nhịp', level: 'ACHIEVED', comment: 'Giữ vững tốc độ 76 BPM trọn bài.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-7, 15, 5) },
+          { studentId: students['minhthu'].id, enrollmentId: enrollments['minhthu-k11'].id, actualSessionId: sessions['k11-s3'].id, skillReferenceId: skillsByKey['PIANO-CB1'][2].id, practiceSegment: 'Tiểu phẩm tổng hợp Piano Cơ bản', level: 'ACHIEVED', comment: 'Hoàn thành xuất sắc cuối khóa.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-7, 15, 5) },
+          { studentId: students['minhthu'].id, enrollmentId: enrollments['minhthu-k11'].id, actualSessionId: sessions['k11-s3'].id, skillReferenceId: skillsByKey['PIANO-CB1'][3].id, practiceSegment: 'Dáng ngón chuẩn cổ điển', level: 'ACHIEVED', comment: 'Dáng tay rất đẹp và chắc.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-7, 15, 5) },
+          { studentId: students['thaochi'].id, enrollmentId: enrollments['thaochi-k11'].id, actualSessionId: sessions['k11-s1'].id, skillReferenceId: skillsByKey['PIANO-CB1'][0].id, practiceSegment: 'Đọc nốt Đô-Son', level: 'ACHIEVED', comment: 'Nhanh nhạy, ít nhầm nốt.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-14, 15, 5) },
+          { studentId: students['thaochi'].id, enrollmentId: enrollments['thaochi-k11'].id, actualSessionId: sessions['k11-s3'].id, skillReferenceId: skillsByKey['PIANO-CB1'][1].id, practiceSegment: 'Biểu diễn tổng ôn', level: 'ACHIEVED', comment: 'Nhịp phách chắc chắn, sắc thái rõ.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-7, 15, 5) },
+          { studentId: students['thaochi'].id, enrollmentId: enrollments['thaochi-k11'].id, actualSessionId: sessions['k11-s3'].id, skillReferenceId: skillsByKey['PIANO-CB1'][2].id, practiceSegment: 'Phối hợp hai tay 16 ô nhịp', level: 'ACHIEVED', comment: 'Hai tay độc lập rất mượt.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-7, 15, 5) },
+          { studentId: students['thaochi'].id, enrollmentId: enrollments['thaochi-k11'].id, actualSessionId: sessions['k11-s3'].id, skillReferenceId: skillsByKey['PIANO-CB1'][3].id, practiceSegment: 'Tư thế & dáng ngón', level: 'ACHIEVED', comment: 'Đạt chuẩn tốt nghiệp cơ bản.', assessedByTeacherId: 'demo-staff-thao', assessedAt: vnTime(-7, 15, 5) },
+        ],
+      });
+
       // 10. Consultations & Waitlist
       await tx.consultationNeed.createMany({
         data: [
@@ -1493,6 +2233,30 @@ async function seed() {
             notes: 'Phụ huynh hẹn tư vấn thử đàn Violin cuối tuần.',
             status: 'CONSULTING',
           },
+          {
+            studentId: students['tuananh'].id,
+            subjectCode: 'PIANO',
+            desiredLevel: 'Cơ bản',
+            preferredTimeSlot: 'Thứ 3 & Thứ 5 · 18:00–19:00',
+            notes: 'Học viên mới đến quầy hỏi học Piano cơ bản, ưu tiên lớp nhóm nhỏ.',
+            status: 'CONSULTING',
+          },
+          {
+            studentId: students['baongoc'].id,
+            subjectCode: 'VIOLIN',
+            desiredLevel: 'Cơ bản',
+            preferredTimeSlot: 'Cuối tuần · Sáng',
+            notes: 'Đã học Thanh nhạc online, muốn thử đăng ký thêm Violin.',
+            status: 'CONSULTING',
+          },
+          {
+            studentId: students['giakhang'].id,
+            subjectCode: 'GUITAR',
+            desiredLevel: 'Cơ bản',
+            preferredTimeSlot: 'Thứ 7 · 16:00–17:00',
+            notes: 'Quan tâm Guitar đệm hát sau khi học xong Trống nhập môn.',
+            status: 'CONSULTING',
+          },
         ],
       });
       await tx.waitlistEntry.createMany({
@@ -1506,6 +2270,21 @@ async function seed() {
             studentId: students['quangvinh'].id,
             classId: classes['PN-CB1-K15'].id,
             status: 'CONTACTED',
+          },
+          {
+            studentId: students['tuananh'].id,
+            classId: classes['PN-CB1-K15'].id,
+            status: 'WAITING',
+          },
+          {
+            studentId: students['minhthu'].id,
+            classId: classes['TN-CB1-K04'].id,
+            status: 'CONTACTED',
+          },
+          {
+            studentId: students['phuonglinh'].id,
+            classId: classes['DR-CB1-K03'].id,
+            status: 'WAITING',
           },
         ],
       });
@@ -1552,6 +2331,72 @@ async function seed() {
           remainingBalance: 2400000,
           reason: 'Tranh chấp chỗ cuối lớp PN-CB1-K13, giữ tiền chờ phân bổ sang K15.',
           status: 'PENDING',
+        },
+      });
+      const pfReceipt3 = await tx.receipt.create({
+        data: {
+          receiptCode: 'PT-2026-903',
+          enrollmentId: null,
+          payerName: 'Nguyễn Văn Tùng (PH Duy Anh)',
+          amount: 2500000,
+          paymentMethod: 'BANK_TRANSFER',
+          bankReference: 'TCB-202612-771103',
+          idempotencyKey: 'seed-pf-3',
+          createdByStaffId: 'demo-staff-linh',
+        },
+      });
+      await tx.pendingFund.create({
+        data: {
+          receiptId: pfReceipt3.id,
+          studentId: students['duyanh'].id,
+          originalAmount: 2500000,
+          remainingBalance: 2500000,
+          reason: 'Chuyển khoản giữ chỗ sớm cho khóa Trống tiếp theo khi lớp K02 đã đầy 3/3.',
+          status: 'PENDING',
+        },
+      });
+      const pfReceipt4 = await tx.receipt.create({
+        data: {
+          receiptCode: 'PT-2026-904',
+          enrollmentId: null,
+          payerName: 'Đoàn Minh Hải (PH Hoàng Nam)',
+          amount: 2600000,
+          paymentMethod: 'BANK_TRANSFER',
+          bankReference: 'MB-202612-552204',
+          idempotencyKey: 'seed-pf-4',
+          createdByStaffId: 'demo-staff-staff',
+        },
+      });
+      await tx.pendingFund.create({
+        data: {
+          receiptId: pfReceipt4.id,
+          studentId: students['hoangnam_hv'].id,
+          originalAmount: 2600000,
+          remainingBalance: 0,
+          reason: 'Đã đối soát và phân bổ sang lớp phù hợp theo yêu cầu phụ huynh.',
+          status: 'ALLOCATED',
+        },
+      });
+      const pfReceipt5 = await tx.receipt.create({
+        data: {
+          receiptCode: 'PT-2026-905',
+          enrollmentId: null,
+          payerName: 'Bùi Thị Mai (PH Tuấn Anh)',
+          amount: 2400000,
+          paymentMethod: 'CASH',
+          idempotencyKey: 'seed-pf-5',
+          createdByStaffId: 'demo-staff-staff',
+        },
+      });
+      const pf5 = await tx.pendingFund.create({
+        data: {
+          receiptId: pfReceipt5.id,
+          studentId: students['tuananh'].id,
+          originalAmount: 2400000,
+          remainingBalance: 0,
+          reason: 'Đã hoàn trả tiền cọc theo duyệt của Quản lý do học viên dời kế hoạch học.',
+          status: 'REFUNDED',
+          approvedByManagerId: 'demo-staff-manager',
         },
       });
 
@@ -1617,10 +2462,53 @@ async function seed() {
             status: 'OPEN',
             dueAt: vnTime(1, 19, 0),
           },
+          {
+            taskType: 'MAKEUP_EXPIRING_SOON',
+            studentId: students['duyanh'].id,
+            referenceCode: duyanhRight.id,
+            title: 'Nhắc xếp học bù sắp hết hạn · Nguyễn Duy Anh (DR-CB1-K02)',
+            description: 'Quyền học bù bài T02 của Duy Anh chỉ còn 4 ngày nữa là hết hạn; đề xuất ghép lớp DR-CB1-K03 buổi 2.',
+            assignedStaffId: 'demo-staff-linh',
+            status: 'OPEN',
+            dueAt: vnTime(2, 16, 0),
+          },
+          {
+            taskType: 'PENDING_FUND_FOLLOWUP',
+            studentId: students['duyanh'].id,
+            referenceCode: 'PT-2026-903',
+            title: 'Theo dõi phân bổ tiền chờ 2.500.000 ₫ · Nguyễn Duy Anh',
+            description: 'Đã nhận chuyển khoản giữ chỗ mã TCB-202612-771103, chờ xác nhận khung giờ cuối tuần với phụ huynh.',
+            assignedStaffId: 'demo-staff-linh',
+            status: 'IN_PROGRESS',
+            latestContactResult: 'Đã gọi phụ huynh, hẹn phản hồi trước tối mai.',
+            dueAt: vnTime(3, 18, 0),
+          },
+          {
+            taskType: 'MAKEUP_EXPIRING_SOON',
+            studentId: students['phuonglinh'].id,
+            referenceCode: linhRight.id,
+            title: 'Hoàn tất xếp & điểm danh bù · Vũ Phương Linh (VL-CB1-K01)',
+            description: 'Đã sắp xếp buổi bù riêng T01 tại phòng P-202 và hoàn tất điểm danh Có mặt.',
+            assignedStaffId: 'demo-staff-linh',
+            status: 'RESOLVED',
+            latestContactResult: 'Học viên đã tham dự buổi bù đầy đủ, hồ sơ tiến bộ đã cập nhật.',
+            dueAt: vnTime(-3, 18, 0),
+          },
+          {
+            taskType: 'PENDING_FUND_FOLLOWUP',
+            studentId: students['tuananh'].id,
+            referenceCode: 'PT-2026-905',
+            title: 'Hoàn trả khoản tiền chờ 2.400.000 ₫ · Bùi Tuấn Anh',
+            description: 'Quản lý đã phê duyệt hoàn tiền, kế toán quầy đã hoàn tất chứng từ.',
+            assignedStaffId: 'demo-staff-staff',
+            status: 'RESOLVED',
+            latestContactResult: 'Đã bàn giao biên nhận hoàn tiền trực tiếp tại quầy.',
+            dueAt: vnTime(-2, 17, 0),
+          },
         ],
       });
 
-      // 14. Approval Requests (3 PENDING)
+      // 14. Approval Requests (4 PENDING + 3 HISTORY)
       await tx.approvalRequest.createMany({
         data: [
           {
@@ -1670,10 +2558,83 @@ async function seed() {
             proposedSnapshot: JSON.stringify({ classCode: 'GT-CB1-K05', status: 'ONGOING' }),
             status: 'PENDING',
           },
+          {
+            approvalType: 'LATE_LEAVE_MAKEUP_EXCEPTION',
+            referenceId: giakhangLeave.id,
+            requestedById: 'demo-staff-linh',
+            reason: 'Học viên Lê Gia Khang báo nghỉ muộn trước 6 giờ do sốt đột xuất, phụ huynh gửi kèm giấy khám bệnh.',
+            beforeSnapshot: JSON.stringify({
+              studentName: 'Lê Gia Khang',
+              classCode: 'DR-CB1-K02',
+              noticeHours: 6,
+              eligible: false,
+            }),
+            proposedSnapshot: JSON.stringify({
+              studentName: 'Lê Gia Khang',
+              classCode: 'DR-CB1-K02',
+              grantMakeupRight: true,
+              expiryDays: 30,
+            }),
+            status: 'PENDING',
+          },
+          {
+            approvalType: 'PENDING_FUND_REFUND',
+            referenceId: pf5.id,
+            requestedById: 'demo-staff-staff',
+            reviewedById: 'demo-staff-manager',
+            reason: 'Phụ huynh Bùi Tuấn Anh đề nghị hoàn trả cọc do bận lịch ôn thi học kỳ.',
+            beforeSnapshot: JSON.stringify({
+              receiptCode: 'PT-2026-905',
+              studentName: 'Bùi Tuấn Anh',
+              remainingBalance: 2400000,
+              status: 'PENDING',
+            }),
+            proposedSnapshot: JSON.stringify({
+              receiptCode: 'PT-2026-905',
+              studentName: 'Bùi Tuấn Anh',
+              refundAmount: 2400000,
+              status: 'REFUNDED',
+            }),
+            status: 'APPROVED',
+            reviewerNote: 'Đã xác nhận biên bản đối soát tại quầy.',
+            reviewedAt: vnTime(-2, 11, 30),
+          },
+          {
+            approvalType: 'MAKEUP_EXPIRY_EXTENSION',
+            referenceId: linhRight.id,
+            requestedById: 'demo-staff-linh',
+            reviewedById: 'demo-staff-manager',
+            reason: 'Gia hạn thêm 5 ngày để Vũ Phương Linh kịp tham dự buổi bù riêng cùng cô Mai Anh.',
+            beforeSnapshot: JSON.stringify({
+              studentName: 'Vũ Phương Linh',
+              classCode: 'VL-CB1-K01',
+              status: 'PENDING_SLOT',
+            }),
+            proposedSnapshot: JSON.stringify({
+              studentName: 'Vũ Phương Linh',
+              classCode: 'VL-CB1-K01',
+              extensionDays: 5,
+            }),
+            status: 'APPROVED',
+            reviewerNote: 'Đồng ý gia hạn theo lịch trống phòng P-202.',
+            reviewedAt: vnTime(-5, 9, 45),
+          },
+          {
+            approvalType: 'UNDER_MIN_CAPACITY_CLASS',
+            referenceId: classes['VL-CB1-K02'].id,
+            requestedById: 'demo-staff-linh',
+            reviewedById: 'demo-staff-manager',
+            reason: 'Xin mở sớm lớp Violin K02 với 1 học viên đăng ký trước.',
+            beforeSnapshot: JSON.stringify({ classCode: 'VL-CB1-K02', enrolledCount: 1, minCapacity: 2, status: 'ENROLLING' }),
+            proposedSnapshot: JSON.stringify({ classCode: 'VL-CB1-K02', status: 'ONGOING' }),
+            status: 'REJECTED',
+            reviewerNote: 'Chờ đủ tối thiểu 2 học viên để đảm bảo hiệu quả lớp nhóm.',
+            reviewedAt: vnTime(-3, 16, 10),
+          },
         ],
       });
 
-      // 15. Initial Audit Logs
+      // 15. Initial Audit Logs (14 entries spanning -14d to -1h)
       await tx.auditLog.createMany({
         data: [
           {
@@ -1682,7 +2643,71 @@ async function seed() {
             action: 'SEED_INITIALIZE',
             entityType: 'SYSTEM',
             entityId: 'harmony-full-v2',
-            summary: 'Khởi tạo dữ liệu chuẩn trung tâm âm nhạc Harmony (6 phòng, 5 bộ môn, 12 tham số).',
+            summary: 'Khởi tạo dữ liệu mẫu Harmony (8 phòng, 5 bộ môn, 13 lớp, 20 học viên, 12 tham số).',
+            createdAt: vnTime(-14, 8, 0),
+          },
+          {
+            actorName: 'Lê Thanh Thảo',
+            actorRole: 'TEACHER',
+            action: 'LOCK_SESSION',
+            entityType: 'ClassSession',
+            entityId: sessions['k11-s3'].id,
+            summary: 'Hoàn tất buổi tổng ôn cuối khóa lớp PN-CB1-K11 tại phòng P-302.',
+            createdAt: vnTime(-7, 15, 10),
+          },
+          {
+            actorName: 'Trần Quốc Bảo',
+            actorRole: 'MANAGER',
+            action: 'UPDATE_ROOM_MAINTENANCE',
+            entityType: 'Room',
+            entityId: rooms['P-106'].id,
+            summary: 'Chuyển phòng P-106 sang trạng thái Bảo trì để kiểm tra pedal và phím số 36.',
+            createdAt: vnTime(-6, 9, 15),
+          },
+          {
+            actorName: 'Lê Thu Hà',
+            actorRole: 'ACADEMIC_STAFF',
+            action: 'CREATE_CLASS',
+            entityType: 'CourseClass',
+            entityId: classes['TN-CB1-K04'].id,
+            summary: 'Mở lớp Thanh nhạc nền tảng K04 trực tuyến qua Google Meet (GV Lê Thanh Thảo).',
+            createdAt: vnTime(-5, 10, 0),
+          },
+          {
+            actorName: 'Trần Quốc Bảo',
+            actorRole: 'MANAGER',
+            action: 'APPROVAL_APPROVED',
+            entityType: 'ApprovalRequest',
+            entityId: linhRight.id,
+            summary: 'Phê duyệt gia hạn quyền học bù 5 ngày cho học viên Vũ Phương Linh (VL-CB1-K01).',
+            createdAt: vnTime(-5, 9, 45),
+          },
+          {
+            actorName: 'Nguyễn Ngọc Linh',
+            actorRole: 'ACADEMIC_STAFF',
+            action: 'CONFIRM_MAKEUP_BOOKING',
+            entityType: 'MakeupBooking',
+            entityId: linhBooking.id,
+            summary: 'Xếp lịch bù riêng bài T01 cho Vũ Phương Linh tại phòng P-202.',
+            createdAt: vnTime(-5, 10, 5),
+          },
+          {
+            actorName: 'Trần Quốc Bảo',
+            actorRole: 'MANAGER',
+            action: 'UPDATE_ROOM_EQUIPMENT',
+            entityType: 'RoomEquipment',
+            entityId: rooms['P-102'].id,
+            summary: 'Cập nhật số đàn tốt phòng P-102 còn 4/5 (1 đàn chờ thay dây pedal).',
+            createdAt: vnTime(-4, 8, 30),
+          },
+          {
+            actorName: 'Phạm Mai Anh',
+            actorRole: 'TEACHER',
+            action: 'LOCK_SESSION',
+            entityType: 'ClassSession',
+            entityId: sessions['vl1-makeup-past'].id,
+            summary: 'Chốt điểm danh buổi học bù riêng VL-CB1-K01; quyền bù Vũ Phương Linh chuyển USED.',
+            createdAt: vnTime(-4, 11, 5),
           },
           {
             actorName: 'Nguyễn Hoàng Nam',
@@ -1691,6 +2716,52 @@ async function seed() {
             entityType: 'ClassSession',
             entityId: sessions['k12-s2'].id,
             summary: 'Chốt điểm danh buổi 2 lớp PN-CB1-K12; cấp quyền học bù hợp lệ cho Nguyễn Minh An.',
+            createdAt: vnTime(-3, 19, 5),
+          },
+          {
+            actorName: 'Trần Quốc Bảo',
+            actorRole: 'MANAGER',
+            action: 'APPROVAL_REJECTED',
+            entityType: 'ApprovalRequest',
+            entityId: classes['VL-CB1-K02'].id,
+            summary: 'Từ chối mở sớm lớp Violin K02 khi mới có 1 học viên đăng ký trước.',
+            createdAt: vnTime(-3, 16, 10),
+          },
+          {
+            actorName: 'Lê Thu Hà',
+            actorRole: 'ACADEMIC_STAFF',
+            action: 'ALLOCATE_PENDING_FUND',
+            entityType: 'PendingFund',
+            entityId: pfReceipt4.id,
+            summary: 'Phân bổ khoản tiền chờ PT-2026-904 (2.600.000 ₫) của Đoàn Hoàng Nam.',
+            createdAt: vnTime(-2, 14, 20),
+          },
+          {
+            actorName: 'Trần Quốc Bảo',
+            actorRole: 'MANAGER',
+            action: 'APPROVAL_APPROVED',
+            entityType: 'ApprovalRequest',
+            entityId: pf5.id,
+            summary: 'Duyệt hoàn trả khoản tiền chờ PT-2026-905 (2.400.000 ₫) cho Bùi Tuấn Anh.',
+            createdAt: vnTime(-2, 11, 30),
+          },
+          {
+            actorName: 'Lê Thu Hà',
+            actorRole: 'ACADEMIC_STAFF',
+            action: 'PROVISION_STUDENT_ACCOUNT',
+            entityType: 'Account',
+            entityId: students['minhthu'].id,
+            summary: 'Cấp tài khoản Cổng Học viên cho Trần Minh Thư (minhthu@harmony.test).',
+            createdAt: vnTime(-1, 16, 0),
+          },
+          {
+            actorName: 'Đỗ Quốc Hưng',
+            actorRole: 'TEACHER',
+            action: 'LOCK_SESSION',
+            entityType: 'ClassSession',
+            entityId: sessions['dr2-s2'].id,
+            summary: 'Chốt điểm danh buổi 2 lớp DR-CB1-K02; cấp quyền bù sắp hết hạn cho Nguyễn Duy Anh.',
+            createdAt: vnTime(-1, 19, 5),
           },
         ],
       });
