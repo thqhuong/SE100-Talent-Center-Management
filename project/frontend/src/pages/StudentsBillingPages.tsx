@@ -572,7 +572,7 @@ export function StudentsPage() {
         open={enrollOpen}
         onCancel={() => setEnrollOpen(false)}
         footer={null}
-        width={840}
+        width={880}
         title="Ghi danh & Thu học phí trọn khóa một chạm"
       >
         {enrollResult ? (
@@ -606,7 +606,7 @@ export function StudentsPage() {
           </div>
         ) : (
           <div className="hm-split-2col" style={{ paddingTop: 10 }}>
-            <div style={{ display: 'grid', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, minWidth: 0 }}>
               <div>
                 <label htmlFor="enr-student" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Học viên *</label>
                 <Select

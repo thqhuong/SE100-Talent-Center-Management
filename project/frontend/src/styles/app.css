@@ -1332,9 +1332,14 @@ textarea {
 
 .hm-split-2col {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.95fr);
-  gap: 24px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.95fr);
+  gap: 28px;
   align-items: start;
+}
+
+.hm-split-2col > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .hm-context-panel {
