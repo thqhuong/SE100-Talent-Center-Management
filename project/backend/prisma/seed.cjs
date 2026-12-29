@@ -668,8 +668,8 @@ async function seed() {
         topicId: topicsByKey['PIANO-CB1'][2].id,
         roomId: rooms['P-101'].id,
         assignedTeacherId: 'demo-staff-teacher',
-        startTime: vnTime(0, 17, 30),
-        endTime: vnTime(0, 18, 30),
+        startTime: vnTime(-1, 17, 30),
+        endTime: vnTime(-1, 18, 30),
         status: 'SCHEDULED',
       });
       await mkSession('k12-s4', {
